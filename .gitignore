@@ -1,0 +1,16 @@
+# Rust
+target/
+
+# 本地专属说明（不入库）
+*.local.md
+
+# 临时目录（/tmp 是 tmpfs，别用系统 /tmp）
+/tmp/
+
+# 编辑器 / 工具缓存
+.claude/
+.cursor/
+.windsurf/
+.skill/
+__pycache__/
+*.pyc

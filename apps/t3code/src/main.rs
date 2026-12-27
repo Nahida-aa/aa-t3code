@@ -23,7 +23,8 @@ use t3_protocol::ws_url;
 
 const WINDOW_W: f32 = 1200.0;
 const WINDOW_H: f32 = 760.0;
-const TITLEBAR_H: f32 = 44.0;
+/// 对齐 aacode/zed 的 `TITLE_BAR_MIN_HEIGHT`（1.75×16px），比原来 44px 更紧凑。
+const TITLEBAR_H: f32 = 34.0;
 const POLL_MS: u64 = 100;
 
 struct ThreadRow {
@@ -392,37 +393,57 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         )
 }
 
+/// 标题栏：参考 aacode 的 `TitleBar`（Catppuccin crust 底色、项目 / 线程标题、状态右侧）。
+///
+/// 窗口三按钮不在这里自绘：Rune 的 `own_frame(true)` 按桌面 `button-layout`
+/// （GNOME gsettings / KWin kwinrc / XDG portal）决定按钮在左、右还是分列，
+/// 与 aacode `WindowButtonLayout` 一致。用 `cx.chrome_insets()` 让内容避开它们。
 fn titlebar(s: &AppState, cx: &Cx<AppState>, t: &tok::Theme) -> El {
     let insets = cx.chrome_insets();
-    let full = cx.is_full_screen();
-    let maximized = cx.is_maximized();
-    let button = |key: &'static str, label: &'static str, on_press: fn(&mut AppState, &mut Tx)| {
-        row()
-            .key(key)
-            .w(34.0)
-            .h(28.0)
-            .radius(6.0)
-            .center()
-            .fill(t.hover.alpha(0.45))
-            .hover(t.hover)
-            .press(t.press)
-            .role("button")
-            .label(label)
-            .on_press(on_press)
-            .child(text(label).font(type_::LABEL).color(t.text))
-    };
     let connected = s.rx.is_some();
-    row()
+    let thread_title = s
+        .selected_thread
+        .as_deref()
+        .and_then(|id| s.threads.iter().find(|row| row.id == id))
+        .map(|row| row.title.as_str())
+        .unwrap_or("New Thread")
+        .to_owned();
+    let bar = row()
         .key("titlebar")
         .w_full()
         .h(TITLEBAR_H)
-        .fill(t.card)
+        .fill(if cx.system_dark() {
+            // aacode: title_bar_background = crust #181926
+            oklch(0.175, 0.012, 265.0)
+        } else {
+            oklch(0.94, 0.008, 265.0)
+        })
         .window_drag()
         .items_center()
         .pl(insets.leading + 12.0)
         .pr(insets.trailing + 12.0)
-        .gap(8.0)
-        .child(text("aa-t3code").font(type_::TITLE).color(t.text))
+        .gap(6.0);
+    let mut bar = bar.child(text("aa-t3code").font(type_::LABEL).color(t.text_secondary));
+    if !s.projects.is_empty() {
+        bar = bar
+            .child(
+                text("/")
+                    .font(type_::LABEL)
+                    .color(t.text_secondary.alpha(0.6)),
+            )
+            .child(
+                text(s.projects[0].clone())
+                    .font(type_::LABEL)
+                    .color(t.text_secondary),
+            );
+    }
+    bar = bar
+        .child(
+            text("/")
+                .font(type_::LABEL)
+                .color(t.text_secondary.alpha(0.6)),
+        )
+        .child(text(thread_title).font(type_::LABEL).color(t.text))
         .child(el().grow(1.0))
         .child(
             text(if connected {
@@ -436,22 +457,8 @@ fn titlebar(s: &AppState, cx: &Cx<AppState>, t: &tok::Theme) -> El {
             } else {
                 t.text_secondary
             }),
-        )
-        .child(button(
-            "minimize",
-            "—",
-            |_: &mut AppState, tx: &mut Tx| tx.minimize(),
-        ))
-        .child(button(
-            "maximize",
-            if maximized { "❐" } else { "□" },
-            |_: &mut AppState, tx: &mut Tx| tx.toggle_maximized(),
-        ))
-        .child(button(
-            "fullscreen",
-            if full { "⤡" } else { "⛶" },
-            |_: &mut AppState, tx: &mut Tx| tx.toggle_full_screen(),
-        ))
+        );
+    bar
 }
 
 fn composer(s: &AppState, t: &tok::Theme) -> El {
@@ -511,4 +518,46 @@ fn main() {
     App::new(spec)
         .titlebar(Titlebar::new(TITLEBAR_H).own_frame(true))
         .run();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn empty_state() -> AppState {
+        AppState {
+            server_url: String::new(),
+            status: String::new(),
+            projects: Vec::new(),
+            threads: Vec::new(),
+            selected_thread: None,
+            timeline: Vec::new(),
+            composer: TextEdit::default(),
+            rx: None,
+            handle: None,
+        }
+    }
+
+    #[test]
+    fn transient_empty_snapshot_does_not_wipe_visible_rows() {
+        let mut s = empty_state();
+        apply_shell_snapshot(
+            &mut s,
+            ShellSnapshot {
+                event_log_id: Some("log-1".into()),
+                projects: vec![serde_json::json!({ "title": "t3code" })],
+                threads: vec![serde_json::json!({ "id": "t1", "title": "New thread" })],
+                archived_threads: Vec::new(),
+            },
+        );
+        assert_eq!(s.projects, ["t3code"]);
+        assert_eq!(s.threads.len(), 1);
+        assert_eq!(s.selected_thread.as_deref(), Some("t1"));
+
+        // HTTP 回退偶尔返回 eventLogId=None 的中间态空快照，不应清空已渲染列表。
+        apply_shell_snapshot(&mut s, ShellSnapshot::default());
+        assert_eq!(s.projects, ["t3code"]);
+        assert_eq!(s.threads.len(), 1);
+        assert_eq!(s.selected_thread.as_deref(), Some("t1"));
+    }
 }

@@ -77,6 +77,15 @@
 6. **命令幂等与重连不自动重放 mutation**：`dispatchCommand` 用 `commandId` 幂等；重连只恢复订阅，不重放写操作。
 7. **Agent reach**：用户触发的能力必须能被 MCP 工具和定时任务通过同一 service method 触达，不能在 WS handler 里私写。
 
+### 对「偶发空快照」的官方对照
+
+官方 `environmentShells.ts` 里 `httpSnapshotFallback` **只在带着已持有游标恢复时**才发，
+而且订阅总是带 `requestCompletionMarker: true`；无游标时直接让 server 给权威快照。
+我们之前无条件发 `httpSnapshotFallback: true`，把一次直接快照变成
+`snapshot-required` → HTTP 回退 → 重连，中间态可能返回 `eventLogId=None, threads=[]`。
+现按官方条件修正 `Cursor::subscribe_shell_input`，并在 GUI 侧让空快照不覆盖已渲染列表
+（[apps/t3code/src/main.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/main.rs) 有单测）。
+
 ## 7.5 我们能直接借鉴的「做法清单」
 
 - [x] 独立 `contracts` crate，先锁线协议再写 UI；未知字段忽略以兼容 server 演进。
@@ -103,3 +112,8 @@
       `send_user_message` 生成幂等 `commandId`/`messageId` 并带 `dispatchMode: start_immediately`；
       GUI 加了输入框与 Send 按钮，`real_server_dispatch_command_is_idempotent` 验证了同一 `commandId` 去重。
 - [x] 把 `docs/` 维护成对官方 `docs/internals/` 的 Rust-client 映射，每加一个能力先对照契约与 parity 规则。
+- [x] 标题栏与窗口按钮参考 [aacode](/home/aa/repos/ide_ls/aacode)（Catppuccin crust 底色、
+      `项目 / 线程` 标题、34px 紧凑高度）与 t3code（macOS 红绿灯在左上 `x=16`、Linux/Windows 用
+      `titleBarOverlay`）：**不固定三按钮在右上角**，由 Rune `own_frame(true)` 按桌面 `button-layout`
+      （GNOME / KWin / XDG portal）决定左/右/分列，与 aacode `WindowButtonLayout` 同策略；
+      `cx.chrome_insets()` 保证标题栏内容避开按钮。

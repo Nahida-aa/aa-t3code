@@ -371,6 +371,8 @@ pub struct SubscribeShellInput {
     pub after_sequence: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub http_snapshot_fallback: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request_completion_marker: Option<bool>,
 }
 
 /// `OrchestrationV2SubscribeThreadInput`（orchestrationV2.ts:4902）。
@@ -465,9 +467,11 @@ mod tests {
             event_log_id: Some("log-1".into()),
             after_sequence: Some(42),
             http_snapshot_fallback: Some(true),
+            request_completion_marker: Some(true),
         };
         let value = serde_json::to_value(&input).unwrap();
         assert_eq!(value["afterSequence"], 42);
+        assert_eq!(value["requestCompletionMarker"], true);
         assert_eq!(value["httpSnapshotFallback"], true);
 
         let resumable: HttpShellSnapshotResponse =

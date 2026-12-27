@@ -27,15 +27,12 @@ def main() -> int:
     check(titlebar is not None, "缺少 titlebar")
     if titlebar:
         check(
-            abs(titlebar["rect"][3] - 44.0) < 0.01,
-            f"titlebar 高度不是 44: {titlebar['rect']}",
+            abs(titlebar["rect"][3] - 34.0) < 0.01,
+            f"titlebar 高度不是 34: {titlebar['rect']}",
         )
 
-    for key in ("minimize", "maximize", "fullscreen"):
-        check(key in by_key, f"缺少窗口按钮 {key}")
-        if key in by_key:
-            check(by_key[key]["role"] == "button", f"{key} 不是 button")
-
+    # 窗口三按钮由 Rune 的 own_frame 按桌面 button-layout 绘制，不在视图树内；
+    # 不再断言自绘的 minimize/maximize/fullscreen（那会造成重复按钮）。
     check("aa-t3code" in texts, "titlebar 缺少应用名")
     check("● 已连接" in texts, "titlebar 未显示已连接状态")
 

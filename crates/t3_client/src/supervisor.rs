@@ -293,6 +293,16 @@ mod tests {
         assert_eq!(shell.after_sequence, Some(42));
         assert_eq!(shell.event_log_id.as_deref(), Some("log-1"));
         assert_eq!(shell.http_snapshot_fallback, Some(true));
+        assert_eq!(shell.request_completion_marker, Some(true));
+
+        // 无游标时不应请求 HTTP 回退，否则 server 会主动拒绝并产生额外快照。
+        let fresh = Cursor {
+            sequence: None,
+            event_log_id: None,
+        }
+        .subscribe_shell_input(true);
+        assert_eq!(fresh.http_snapshot_fallback, None);
+        assert_eq!(fresh.request_completion_marker, Some(true));
 
         let thread = cursor.subscribe_thread_input("t1".into());
         assert_eq!(thread.accept_text_deltas, Some(true));

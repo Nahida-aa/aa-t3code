@@ -84,11 +84,16 @@ pub struct Cursor {
 }
 
 impl Cursor {
+    /// 对齐官方 `environmentShells.ts`：只有「带着已持有的游标恢复」才允许
+    /// `httpSnapshotFallback`，否则 server 会拒绝游标让我们走 HTTP 快照，
+    /// 反而多一次往返和中间态空快照。每次订阅都请求 `synchronized` 完成标记。
     pub fn subscribe_shell_input(&self, http_fallback: bool) -> SubscribeShellInput {
+        let resuming = self.event_log_id.is_some() && self.sequence.is_some();
         SubscribeShellInput {
             event_log_id: self.event_log_id.clone(),
             after_sequence: self.sequence,
-            http_snapshot_fallback: http_fallback.then_some(true),
+            http_snapshot_fallback: (http_fallback && resuming).then_some(true),
+            request_completion_marker: Some(true),
         }
     }
 

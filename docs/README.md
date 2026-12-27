@@ -1,6 +1,7 @@
 # T3 Code 源码研究
 
-研究对象：`/home/aa/repos/ade_ls/learn_ls/t3code`，本次核对的 HEAD 为 `71a0e00402c`（main）。
+研究对象：`/home/aa/repos/ade_ls/learn_ls/t3code`，本次核对的 HEAD 为 `71a0e00402c`（main）；
+其内嵌 effect 克隆 `/home/aa/repos/ade_ls/learn_ls/t3code/.repos/effect` HEAD 为 `fb3857f198b`。
 所有结论均直接读源码核实，不直接采信其文档中的表述；每项都标出源码位置。
 
 本目录是「我们要写一个直连 t3code server 的原生 GUI 客户端」所需的协议与语义研究笔记，按主题拆分：

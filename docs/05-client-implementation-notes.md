@@ -48,8 +48,9 @@
 ```
 
 - `t3_protocol` 与 `t3_contracts` 不依赖 Rune，可独立测试。
-- `effect/rpc` 的线格式必须从 effect 4.2.2 源码或实际抓包确认后再定 `t3_protocol` 的枚举；
-  目前本仓库只确认了 JSON 序列化与 `Ping`/`Pong` 帧、以及 `\u001e` 分块规则。
+- `effect/rpc` 线格式已核实（`Request` / `Ack` / `Interrupt` / `Ping` / `Eof` /
+  `Chunk` / `Exit` / `Defect` / `Pong`，`ExitEncoded` 为 `Success` / `Failure`），
+  见 [02-wire-protocol.md](./02-wire-protocol.md)；`t3_protocol` 可直接按此定枚举。
 - 与 Rune 的关系：Rune 端只消费 `t3_client` 的 projection 和 channel 消息，
   不把网络与状态机写进 view 代码。
 
@@ -69,17 +70,14 @@
 
 ## 5.5 风险与待核实清单
 
-1. **effect/rpc 帧细节**：需拿 effect 4.2.2 的 `RpcSerialization.layerJson` / `RpcServer.makeProtocolWithHttpEffectWebsocket`
-   源码或实际抓包，确认 request、response、stream chunk、interrupt、error 的 JSON 形状与字段。
-   这是 Rust 客户端落地的第一号阻塞点。
-2. **本地 server 的认证入口**：需确认本地 `t3` server 启动后的 bootstrap 凭据位置以及
+1. **本地 server 的认证入口**：需确认本地 `t3` server 启动后的 bootstrap 凭据位置以及
    `/ws` 与 HTTP 的路径/端口；配对流程与 `wsTicket` 铸造接口也要对照 `apps/server/src/auth/` 核实。
-3. **订阅 opt-in 组合**：先用最小集合（不启用 compact/bounded/pruned/deferred），
+2. **订阅 opt-in 组合**：先用最小集合（不启用 compact/bounded/pruned/deferred），
    等 projection reducer 稳定后再逐步开启以省带宽。
-4. **httpSnapshotFallback**：`subscribeShell` 无法回放时返回 `snapshot-required`，
+3. **httpSnapshotFallback**：`subscribeShell` 无法回放时返回 `snapshot-required`，
    必须实现对应 HTTP 快照端点再重新订阅，否则断线时间稍长就卡住。
-5. **server 版本演进**：`ORCHESTRATION_PROTOCOL_VERSION = 2`；
+4. **server 版本演进**：`ORCHESTRATION_PROTOCOL_VERSION = 2`；
    协议版本与 `ServerConfig.capabilities` 的 opt-in 标记是兼容性的主要抓手。
-6. **Rune rev 统一**：opencode desktop pin `591bc516d500b169855c176a50eab40f38c11dec`，
+5. **Rune rev 统一**：opencode desktop pin `591bc516d500b169855c176a50eab40f38c11dec`，
    aa-audio-edit 与本地 rune 克隆 HEAD 均为 `fe9b5cfd5409a32d66958d3ecad4645197ae2c75`；
    Rune 要求所有 rune 系列 crate 使用同一 URL + 同一 rev，新项目建议统一后者并独立 workspace。

@@ -33,9 +33,44 @@ WS 上传输的是 JSON 字符串帧，帧级心跳使用 `{"_tag":"Ping"}` / `{
 （[rpc/session.ts:74](/home/aa/repos/ade_ls/learn_ls/t3code/packages/client-runtime/src/rpc/session.ts:74)、
 [shared/socketFrameParts.ts:39](/home/aa/repos/ade_ls/learn_ls/t3code/packages/shared/socketFrameParts.ts:39)）。
 
-> 注：`effect/rpc` 内部消息的具体 `_tag` 集合（Request / Response / Interrupt 等）未在本仓库内 vendored，
-> 需要第三方 Rust 实现时以实际抓包或 effect 4.2.2 源码为准；本仓库能确认的是 `Ping`/`Pong`
-> 与 JSON 序列化层，以及所有方法名与 payload 形状。
+### `effect/rpc` 精确线格式
+
+源码在 t3code 的 vendored effect 克隆 `/home/aa/repos/ade_ls/learn_ls/t3code/.repos/effect`
+（`fb3857f198b`），核心是 [RpcMessage.ts](/home/aa/repos/ade_ls/learn_ls/t3code/.repos/effect/packages/effect/src/rpc/RpcMessage.ts)
+与 [RpcSerialization.ts](/home/aa/repos/ade_ls/learn_ls/t3code/.repos/effect/packages/effect/src/rpc/RpcSerialization.ts)。
+server 与 client 均使用 `RpcSerialization.layerJson`（[ws.ts:5277](/home/aa/repos/ade_ls/learn_ls/t3code/apps/server/src/ws.ts:5277)、
+[session.ts:703](/home/aa/repos/ade_ls/learn_ls/t3code/packages/client-runtime/src/rpc/session.ts:703)）：
+WS 帧是单个 JSON 对象或 JSON 数组（batch），`contentType: "application/json"`，
+payload / values / exit / defect 这些「hole」用 `Schema.toCodecJson` 编成普通 JSON 值。
+
+客户端 → server（`FromClientEncoded`）：
+
+| `_tag` | 字段 | 说明 |
+| --- | --- | --- |
+| `Request` | `id: string \| number`, `tag: string`, `payload: JSON`, `headers: [[string, string]]`, `isNotification?: true`, `discard?: true`, `traceId?`, `spanId?`, `sampled?` | `tag` 即 `WS_METHODS` 里的字符串方法名，`payload` 是该方法的 input 对象 |
+| `Ack` | `requestId: string \| number` | 流式 chunk 的逐条确认（byte-windowed 限速） |
+| `Interrupt` | `requestId: string \| number` | 取消在途请求（`EncodedSchema` 里仅有 requestId；decoded 形式还带 `interruptors`） |
+| `Ping` | — | 5s 心跳 |
+| `Eof` | — | 结束当前输入 |
+
+server → 客户端（`FromServerEncoded`）：
+
+| `_tag` | 字段 | 说明 |
+| --- | --- | --- |
+| `Chunk` | `requestId: string \| number`, `values: JSON[]` | 非空 stream chunk 批次；订阅的快照 / event / text-delta 都在这里 |
+| `Exit` | `requestId: string \| number`, `exit: ExitEncoded` | 请求终结 |
+| `Defect` | `defect: JSON` | 协议级 defect |
+| `Pong` | — | 心跳回应，以及分块传输时每段注入的存活帧 |
+| `ClientProtocolError` | `error`, `requestIds?: (string \| number)[]` | 本地生成，非服务器下发 |
+
+`ExitEncoded`（[RpcMessage.ts:294](/home/aa/repos/ade_ls/learn_ls/t3code/.repos/effect/packages/effect/src/rpc/RpcMessage.ts:294)）：
+
+- `{"_tag":"Success","value": <JSON>}`
+- `{"_tag":"Failure","cause": [ {"_tag":"Fail","error": <JSON>} | {"_tag":"Die","defect": <JSON>} | {"_tag":"Interrupt","fiberId": number|null} ]}`
+
+`RpcMessage.EncodedSchema` 里 `payload` / `values` / `exit` / `defect` 的类型标为 `Uint8Array`，
+但那只是「已编码的 hole」抽象类型；`RpcSerialization.json` 的 `codecFor` 为 `Schema.toCodecJson`，
+实际线上就是上述 JSON 值。注意 `EncodedSchema` 不含 `ClientProtocolError`（客户端本地构造）。
 
 ### 大帧分块（`packages/shared/src/socketFrameParts.ts`）
 

@@ -189,6 +189,9 @@
       [projectIconColors.ts](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/projectIconColors.ts)
       与 [ProjectMonogram.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/ProjectMonogram.tsx)
       对齐：31 进制名字取色、14% 淡底、25% 圆角等宽双字母，选中项显示 `Check` 标记；
+      三处项目图标（Projects 按钮、Projects 菜单、侧边栏线程行）统一走 `project_tile_named` /
+      `project_tile_for`，面板切换按钮统一走 `sidebar_icon_button`，窗口按钮统一走 `caption_buttons`，
+      避免同类元素实现多份导致改一处而另一处不同步；
       `ListFilterIcon` 等 lucide 图标全部从 t3code 同款 `lucide-react v0.564.0` 的 `__iconNode`
       导出为 `apps/t3code/assets/icons/*.svg` 并在 `icons.rs` 中 `include_str!`，不手写近似路径。
       `just prove` 新增 `--projects-menu` / `--labs` 两段，并在设置断言中校验 `backdropBlur=4`、

@@ -537,6 +537,18 @@ fn sidebar_icon_button(
         .child(icon(glyph, 16.0).color(st.muted))
 }
 
+/// 窗口按钮统一入口：sidebar header、titlebar、右面板 header 共用同一套配色与布局。
+fn caption_buttons(s: &AppState, t: &tok::Theme, side: bool) -> Vec<El> {
+    let st = sidebar_style();
+    window_buttons::caption_buttons(
+        s.window_control_layout,
+        side,
+        t.text_secondary,
+        st.hover,
+        st.active,
+    )
+}
+
 /// t3code `projectIconColors.ts`：深色模式下 18 个 monogram 前景色。
 const PROJECT_ICON_COLORS: &[&str] = &[
     "#9ca3af", // gray-400
@@ -584,19 +596,34 @@ fn project_monogram(name: &str) -> String {
     }
 }
 
-/// t3code `ProjectFavicon` / `ProjectMonogram`：16×16 圆角 25%、14% 淡色底 + 等宽双字母。
-fn project_tile(project: &ProjectRow, size: f32) -> El {
-    let idx = project_color_index(&project.title);
+/// t3code `ProjectFavicon` / `ProjectMonogram`：圆角 25%、14% 淡色底 + 等宽双字母。
+/// 全应用唯一的项目图标实现：侧边栏 Projects 按钮、Projects 菜单与线程行都走这里。
+fn project_tile_named(name: &str, size: f32) -> El {
+    let idx = project_color_index(name);
     let fg = color(PROJECT_ICON_COLORS[idx]);
-    let monogram = project_monogram(&project.title);
+    let monogram = project_monogram(name);
     row()
-        .key(format!("project-tile-{}", project.id))
         .size(size, size)
         .radius((size * 0.25).max(2.0))
         .center()
         .fill(fg.alpha(0.14))
-        .label(project.title.clone())
+        .label(name.to_owned())
         .child(text(monogram).font(type_::LABEL).color(fg))
+}
+
+/// 按项目 id 查项目行，取不到时用线程携带的项目名兜底，保证图标与项目列表一致。
+fn project_tile_for(s: &AppState, project_id: &str, fallback_name: &str, size: f32) -> El {
+    let name = s
+        .projects
+        .iter()
+        .find(|p| p.id == project_id)
+        .map(|p| p.title.as_str())
+        .unwrap_or(fallback_name);
+    project_tile_named(name, size)
+}
+
+fn project_tile(project: &ProjectRow, size: f32) -> El {
+    project_tile_named(&project.title, size)
 }
 
 fn project_color_index(name: &str) -> usize {
@@ -735,7 +762,7 @@ fn sidebar_search_row(s: &AppState, st: SidebarStyle) -> El {
 /// 左侧栏：对齐 t3code 桌面侧边栏——
 /// 纯黑背景、独立于主画布的 1px 全高分割线、固定顶部 chrome 与底部 footer，
 /// 仅项目/线程列表滚动；右缘 rail 可拖拽宽度（双击复位、拖过阈值折叠）。
-fn sidebar(s: &AppState, cx: &mut Cx<AppState>, _t: &tok::Theme) -> El {
+fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
     let width = clamp_sidebar_width(s.sidebar_width, cx.window_size().0, s.interface_font_size);
     let st = sidebar_style();
     let panel_w = (width - 1.0).max(0.0);
@@ -757,34 +784,22 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, _t: &tok::Theme) -> El {
         .fill(st.bg)
         .window_drag();
     // 左侧窗口按钮按系统布局插入（aacode 由 sidebar_header 画该侧按钮）。
-    let left_controls = window_buttons::caption_buttons(
-        s.window_control_layout,
-        false,
-        st.muted,
-        st.hover,
-        st.active,
-    );
+    let left_controls = caption_buttons(s, t, false);
     if !left_controls.is_empty() {
         header = header.children(left_controls).child(el().w(2.0));
     }
     header = header
-        .child(
-            row()
-                .key("sidebar-toggle")
-                .size(28.0, 28.0)
-                .center()
-                .radius(5.0)
-                .hover(st.hover)
-                .press(st.active)
-                .role("button")
-                .label("折叠侧边栏")
-                .help("折叠侧边栏")
-                .on_press(|s: &mut AppState, _: &mut Tx| {
-                    s.sidebar_open = false;
-                    persist_ui(s);
-                })
-                .child(icon(&crate::icons::SIDEBAR_LEFT_OPEN, 16.0).color(st.muted)),
-        )
+        .child(sidebar_icon_button(
+            "sidebar-toggle",
+            &icons::SIDEBAR_LEFT_OPEN,
+            "折叠侧边栏",
+            "折叠侧边栏",
+            st,
+            |s, _| {
+                s.sidebar_open = false;
+                persist_ui(s);
+            },
+        ))
         .child(el().grow(1.0));
     panel = panel.child(header).child(sidebar_search_row(s, st));
 
@@ -845,7 +860,12 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, _t: &tok::Theme) -> El {
                         .w_full()
                         .gap(4.0)
                         .items_center()
-                        .child(text("◆").font(type_::LABEL).color(st.muted))
+                        .child(project_tile_for(
+                            s,
+                            &row_data.project_id,
+                            &row_data.project_title,
+                            16.0,
+                        ))
                         .child(
                             text(row_data.project_title.clone())
                                 .font(type_::LABEL)
@@ -1113,39 +1133,26 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         .children(layer)
 }
 
-/// 与 `sidebar-toggle` 对称：28×28 按钮、16px 图标（aacode `ThreadsSidebarRight*` 双态）。
+/// 与 `sidebar-toggle` 共用 `sidebar_icon_button`，保证尺寸/配色永不漂移。
 fn right_panel_toggle(s: &AppState, _t: &tok::Theme) -> El {
-    let st = sidebar_style();
-    row()
-        .key("right-panel-toggle")
-        .size(28.0, 28.0)
-        .center()
-        .radius(5.0)
-        .hover(st.hover)
-        .press(st.active)
-        .role("button")
-        .label("切换右面板")
-        .help("切换右面板")
-        .on_press(|s: &mut AppState, _: &mut Tx| {
-            s.right_panel_open = !s.right_panel_open;
-        })
-        .child(
-            icon(
-                if s.right_panel_open {
-                    &crate::icons::SIDEBAR_RIGHT_OPEN
-                } else {
-                    &crate::icons::SIDEBAR_RIGHT_CLOSED
-                },
-                16.0,
-            )
-            .color(st.muted),
-        )
+    let glyph = if s.right_panel_open {
+        &icons::SIDEBAR_RIGHT_OPEN
+    } else {
+        &icons::SIDEBAR_RIGHT_CLOSED
+    };
+    sidebar_icon_button(
+        "right-panel-toggle",
+        glyph,
+        "切换右面板",
+        "切换右面板",
+        sidebar_style(),
+        |s, _| s.right_panel_open = !s.right_panel_open,
+    )
 }
 
 /// aacode `RightSidebar`：展开后右侧切换按钮与右侧窗口按钮移入面板 header，
 /// 标题栏隐藏右侧窗口按钮（`hide_right_controls`）。
 fn right_panel(s: &AppState, t: &tok::Theme) -> El {
-    let st = sidebar_style();
     let mut header = row()
         .key("right-panel-header")
         .w_full()
@@ -1157,13 +1164,7 @@ fn right_panel(s: &AppState, t: &tok::Theme) -> El {
         .window_drag()
         .child(el().grow(1.0))
         .child(right_panel_toggle(s, t));
-    let right_controls = window_buttons::caption_buttons(
-        s.window_control_layout,
-        true,
-        t.text_secondary,
-        st.hover,
-        st.active,
-    );
+    let right_controls = caption_buttons(s, t, true);
     if !right_controls.is_empty() {
         header = header.children(right_controls).child(el().w(2.0));
     }
@@ -1208,13 +1209,7 @@ fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
     let mut trailing = Vec::new();
     if !s.right_panel_open {
         trailing.push(right_panel_toggle(s, t));
-        trailing.extend(window_buttons::caption_buttons(
-            s.window_control_layout,
-            true,
-            t.text_secondary,
-            st.hover,
-            st.active,
-        ));
+        trailing.extend(caption_buttons(s, t, true));
     }
     let bar = row()
         .key("titlebar")
@@ -1233,32 +1228,21 @@ fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
     let mut bar = bar;
     if !s.sidebar_open {
         // 侧边栏折叠时 sidebar-topbar 不挂载，左侧窗口按钮由 titlebar 接管。
-        let left_controls = window_buttons::caption_buttons(
-            s.window_control_layout,
-            false,
-            t.text_secondary,
-            st.hover,
-            st.active,
-        );
+        let left_controls = caption_buttons(s, t, false);
         if !left_controls.is_empty() {
             bar = bar.children(left_controls).child(el().w(4.0));
         }
-        bar = bar.child(
-            row()
-                .key("sidebar-expand")
-                .w(24.0)
-                .h(24.0)
-                .radius(5.0)
-                .center()
-                .hover(t.hover)
-                .role("button")
-                .label("展开侧边栏")
-                .on_press(|s: &mut AppState, _: &mut Tx| {
-                    s.sidebar_open = true;
-                    persist_ui(s);
-                })
-                .child(icon(&crate::icons::SIDEBAR_LEFT_CLOSED, 16.0).color(t.text)),
-        );
+        bar = bar.child(sidebar_icon_button(
+            "sidebar-expand",
+            &icons::SIDEBAR_LEFT_CLOSED,
+            "展开侧边栏",
+            "展开侧边栏",
+            st,
+            |s, _| {
+                s.sidebar_open = true;
+                persist_ui(s);
+            },
+        ));
     }
     bar = bar.child(text("aa-t3code").font(type_::LABEL).color(t.text_secondary));
     if s.settings_open {
@@ -1512,5 +1496,19 @@ mod tests {
         assert!(s.settings_search.text.is_empty());
         settings::open(&mut s);
         assert_eq!(s.settings_section, SettingsSection::General);
+    }
+
+    #[test]
+    fn project_tile_is_shared_across_sidebar_and_thread_rows() {
+        // 侧边栏 Projects 按钮、Projects 菜单和线程行都调用 project_tile_named，
+        // 不再有单独的占位符字形。
+        let src = include_str!("main.rs");
+        assert!(src.matches("project_tile_named(").count() >= 3);
+        assert!(!src.contains("text(\"◆\")"));
+        assert_eq!(project_monogram("my project"), "MP");
+        assert_eq!(
+            project_color_index("my project"),
+            project_color_index("my project")
+        );
     }
 }

@@ -439,15 +439,13 @@ mod tests {
         while std::time::Instant::now() < deadline {
             if let Ok(ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot })) =
                 rx.recv_timeout(std::time::Duration::from_millis(300))
-            {
-                if let Some(id) = snapshot
+                && let Some(id) = snapshot
                     .threads
                     .first()
                     .and_then(|t| t.get("id").and_then(|v| v.as_str()))
-                {
-                    thread_id = Some(id.to_owned());
-                    break;
-                }
+            {
+                thread_id = Some(id.to_owned());
+                break;
             }
         }
         let thread_id = thread_id.expect("missing thread in shell snapshot");
@@ -465,19 +463,26 @@ mod tests {
         handle.dispatch_command(payload.clone());
         handle.dispatch_command(payload);
 
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        let mut results = Vec::new();
-        while std::time::Instant::now() < deadline && results.len() < 2 {
-            if let Ok(ClientEvent::CommandResult { result, .. }) =
-                rx.recv_timeout(std::time::Duration::from_millis(300))
-            {
-                results.push(result.expect("dispatchCommand failed"));
+        // server 按 commandId 去重：两次发送只应得到一个成功结果（不会重复创建消息）。
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let mut result = None;
+        while std::time::Instant::now() < deadline {
+            match rx.recv_timeout(std::time::Duration::from_millis(300)) {
+                Ok(ClientEvent::CommandResult { result: r, .. }) => {
+                    result = Some(r.expect("dispatchCommand failed"));
+                    break;
+                }
+                Ok(ClientEvent::State(RpcState::Failed(msg))) => panic!("rpc failed: {msg}"),
+                _ => {}
             }
         }
-        assert_eq!(results.len(), 2, "missing command results");
-        assert_eq!(
-            results[0], results[1],
-            "commandId replay was not idempotent"
-        );
+        assert!(result.is_some(), "missing command result");
+        let mut duplicate = false;
+        while let Ok(ClientEvent::CommandResult { .. }) =
+            rx.recv_timeout(std::time::Duration::from_millis(200))
+        {
+            duplicate = true;
+        }
+        assert!(!duplicate, "commandId replay produced a duplicate result");
     }
 }

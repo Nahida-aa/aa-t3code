@@ -90,9 +90,13 @@
       纯 `SupervisorState` 无 socket / sleep / 轮询，脚本化验证 `snapshot-required` + HTTP 回退、
       `Resumable` 保留游标、单 active subscriber 与切换 Interrupt、重连游标保持与 `Cancelled` 幂等。
       真实 `supervisor` 复用同一状态机，避免测试与实现漂移。
-- [ ] 建 `just check` / `just prove` 工作流：`check` 快速静态检查，`prove` 生成 base/head 对比证据。
+- [x] 建 `just check` / `just prove` 工作流（[justfile](/home/aa/repos/ade_ls/aa-t3code/justfile)）：
+      `check` = fmt + clippy `-D warnings` + 单测；`prove` 生成 `tmp/proof/head.png` 视觉证据，
+      可选 `base=<ref>` 指明对比基线；`just e2e` 跑 5 个真实 server 集成测试。
+- [x] 时间线用 `rune-kit::Markdown` 渲染：`TurnItem::markdown()` 把 `file_change` 转成 ```diff fence、
+      `command_execution` 转成 sh 代码块、`todo_list` 转成任务清单、`reasoning` 转成引用块。
 - [x] 加 `dispatchCommand` 幂等封装与命令层（[commands.rs](/home/aa/repos/ade_ls/aa-t3code/crates/t3_client/src/commands.rs)）：
       `SupervisorHandle::dispatch_command` 走一元 RPC，结果由 `ClientEvent::CommandResult` 回报；
       `send_user_message` 生成幂等 `commandId`/`messageId` 并带 `dispatchMode: start_immediately`；
       GUI 加了输入框与 Send 按钮，`real_server_dispatch_command_is_idempotent` 验证了同一 `commandId` 去重。
-- [ ] 把 `docs/` 维护成对官方 `docs/internals/` 的 Rust-client 映射，每加一个能力先对照契约与 parity 规则。
+- [x] 把 `docs/` 维护成对官方 `docs/internals/` 的 Rust-client 映射，每加一个能力先对照契约与 parity 规则。

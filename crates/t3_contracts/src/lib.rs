@@ -51,7 +51,7 @@ pub struct ServerConfig {
 pub enum ConfigStreamEvent {
     Snapshot {
         version: u32,
-        config: ServerConfig,
+        config: Box<ServerConfig>,
     },
     CompactSnapshot {
         version: u32,
@@ -298,6 +298,67 @@ impl TurnItem {
             Self::TodoList { .. } | Self::Other => "",
         }
     }
+
+    /// 把时间线条目渲染成 markdown，供 `rune_kit::Markdown` 显示。
+    /// `FileChange` 用 diff fence 让 `rune-kit` 复用其 diff 高亮。
+    pub fn markdown(&self) -> String {
+        match self {
+            Self::UserMessage { text }
+            | Self::AssistantMessage { text, .. }
+            | Self::ProposedPlan { markdown: text } => text.clone(),
+            Self::Reasoning { text, .. } if !text.trim().is_empty() => {
+                format!("> {}\n", text.trim().replace('\n', "\n> "))
+            }
+            Self::Reasoning { .. } => String::new(),
+            Self::TodoList { steps } => steps
+                .iter()
+                .filter_map(|s| {
+                    let text = s.get("text").and_then(|v| v.as_str())?;
+                    let done = s
+                        .get("completed")
+                        .or_else(|| s.get("done"))
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    Some(format!("- [{}] {text}", if done { "x" } else { " " }))
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+            Self::FileChange {
+                file_name,
+                additions,
+                deletions,
+                diff_str,
+            } => {
+                let mut out = format!("**{}**", file_name);
+                if additions.is_some() || deletions.is_some() {
+                    out.push_str(&format!(
+                        " (+{} / -{})",
+                        additions.unwrap_or(0),
+                        deletions.unwrap_or(0)
+                    ));
+                }
+                if let Some(diff) = diff_str.as_deref().filter(|d| !d.trim().is_empty()) {
+                    out.push_str(&format!("\n\n```diff\n{diff}\n```"));
+                }
+                out
+            }
+            Self::CommandExecution { input } => {
+                if input.trim().is_empty() {
+                    String::new()
+                } else {
+                    format!("```sh\n{input}\n```")
+                }
+            }
+            Self::Notification { title, body } => {
+                if title.trim().is_empty() {
+                    body.clone()
+                } else {
+                    format!("**{title}**\n\n{body}")
+                }
+            }
+            Self::Other => String::new(),
+        }
+    }
 }
 
 /// `OrchestrationV2SubscribeShellInput`（orchestrationV2.ts:4751）。
@@ -459,5 +520,43 @@ mod tests {
         assert_eq!(projection.visible_turn_items[0].item.body(), "hello");
         assert_eq!(projection.visible_turn_items[1].item.label(), "FILE CHANGE");
         assert_eq!(projection.visible_turn_items[1].item.body(), "src/main.rs");
+    }
+
+    #[test]
+    fn turn_item_markdown_renders_diff_and_rich_cards() {
+        let diff: TurnItem = serde_json::from_value(serde_json::json!({
+            "type": "file_change",
+            "fileName": "src/main.rs",
+            "additions": 2,
+            "deletions": 1,
+            "diffStr": "+let x = 1;\n-old"
+        }))
+        .unwrap();
+        let md = diff.markdown();
+        assert!(md.contains("**src/main.rs** (+2 / -1)"));
+        assert!(md.contains("```diff\n+let x = 1;\n-old\n```"));
+
+        let todo: TurnItem = serde_json::from_value(serde_json::json!({
+            "type": "todo_list",
+            "steps": [
+                {"text": "done", "completed": true},
+                {"text": "pending", "completed": false}
+            ]
+        }))
+        .unwrap();
+        assert_eq!(todo.markdown(), "- [x] done\n- [ ] pending");
+
+        let cmd: TurnItem = serde_json::from_value(
+            serde_json::json!({"type": "command_execution", "input": "cargo test"}),
+        )
+        .unwrap();
+        assert_eq!(cmd.markdown(), "```sh\ncargo test\n```");
+
+        let reasoning: TurnItem = serde_json::from_value(serde_json::json!({
+            "type": "reasoning",
+            "text": "line1\nline2"
+        }))
+        .unwrap();
+        assert_eq!(reasoning.markdown(), "> line1\n> line2\n");
     }
 }

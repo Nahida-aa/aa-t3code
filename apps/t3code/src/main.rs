@@ -10,6 +10,7 @@ use std::sync::mpsc::Receiver;
 use aa_ui_rune::{icon_button, icons};
 use rune::tok::{self, type_};
 use rune::{App, AppSpec, Cx, El, TextEdit, TextStyle, Tx, col, row, text, text_input};
+use rune_kit::{Kit, Markdown};
 use t3_client::{
     ClientEvent, Cursor, RpcState, SupervisorConfig, SupervisorHandle, discover_origin,
     mint_ws_ticket, spawn_supervisor,
@@ -46,12 +47,12 @@ fn arg_value<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
 
 fn initial() -> AppState {
     let args = rune::extra_args();
-    let http_origin = arg_value(&args, "--server=")
+    let http_origin = arg_value(args, "--server=")
         .map(str::to_owned)
         .or_else(|| discover_origin().ok())
         .unwrap_or_else(|| "http://127.0.0.1:13773".to_owned());
-    let token = arg_value(&args, "--token=").map(str::to_owned);
-    let ticket = arg_value(&args, "--ws-ticket=").map(str::to_owned);
+    let token = arg_value(args, "--token=").map(str::to_owned);
+    let ticket = arg_value(args, "--ws-ticket=").map(str::to_owned);
 
     let ws = ws_url(&http_origin, false, 1);
     let started = match (&ticket, &token) {
@@ -196,19 +197,17 @@ fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
                 thread_id,
                 item: ThreadStreamItem::TextDelta { item_id, delta, .. },
             } => {
-                if s.selected_thread.as_deref() == Some(thread_id.as_str()) {
-                    if let (Some(id), Some(delta)) = (item_id, delta) {
-                        if let Some(entry) = s.timeline.iter_mut().find(|e| e.source_item_id == id)
-                        {
-                            match &mut entry.item {
-                                t3_contracts::TurnItem::UserMessage { text }
-                                | t3_contracts::TurnItem::AssistantMessage { text, .. }
-                                | t3_contracts::TurnItem::Reasoning { text, .. } => {
-                                    text.push_str(&delta);
-                                }
-                                _ => {}
-                            }
+                if s.selected_thread.as_deref() == Some(thread_id.as_str())
+                    && let (Some(id), Some(delta)) = (item_id, delta)
+                    && let Some(entry) = s.timeline.iter_mut().find(|e| e.source_item_id == id)
+                {
+                    match &mut entry.item {
+                        t3_contracts::TurnItem::UserMessage { text }
+                        | t3_contracts::TurnItem::AssistantMessage { text, .. }
+                        | t3_contracts::TurnItem::Reasoning { text, .. } => {
+                            text.push_str(&delta);
                         }
+                        _ => {}
                     }
                 }
             }
@@ -290,28 +289,24 @@ fn timeline(s: &AppState, t: &tok::Theme) -> El {
                 .color(t.text_secondary),
         );
     }
-    for item in &s.timeline {
+    let kit = Kit::neutral(true);
+    for (idx, item) in s.timeline.iter().enumerate() {
         let label = item.item.label().to_owned();
-        let body = item.item.body().to_owned();
-        let preview: String = body.chars().take(600).collect();
-        col_el = col_el.child(
-            col()
-                .w_full()
-                .px(12.0)
-                .py(8.0)
-                .fill(t.card)
-                .gap(4.0)
-                .child(text(label).font(type_::LABEL).color(t.indicator))
-                .child(
-                    text(if preview.is_empty() {
-                        "—".to_owned()
-                    } else {
-                        preview
-                    })
-                    .font(type_::BODY)
-                    .color(t.text),
-                ),
-        );
+        let md = item.item.markdown();
+        let mut card = col()
+            .key(format!("turn-item-{idx}"))
+            .w_full()
+            .px(12.0)
+            .py(8.0)
+            .fill(t.card)
+            .gap(4.0)
+            .child(text(label).font(type_::LABEL).color(t.indicator));
+        card = if md.trim().is_empty() {
+            card.child(text("—").font(type_::BODY).color(t.text_secondary))
+        } else {
+            card.child(Markdown::new(md).build(&kit))
+        };
+        col_el = col_el.child(card);
     }
     col_el.scroll(rune::ScrollSpec {
         stick_bottom: false,

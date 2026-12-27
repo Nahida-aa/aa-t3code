@@ -40,13 +40,31 @@ connect-token token:
 connect-ticket ticket:
     cargo run -p aa-t3code -- --server=http://127.0.0.1:{{server_port}} --ws-ticket="{{ticket}}"
 
-# 编译与测试
+# 快速静态检查：格式、clippy、编译与单测（不依赖服务端）
 check:
-    cargo check --workspace --offline
+    cargo fmt --all --check
+    cargo clippy --workspace --offline --all-targets -- -D warnings
+    cargo test -p t3_protocol -p t3_contracts -p t3_client --offline
 
 test:
     cargo test -p t3_protocol -p t3_contracts -p t3_client --offline
 
-# 端到端换票验证（需先在另一个终端执行 just dev-server）
+# 端到端换票/订阅/命令验证（需先在另一个终端执行 just dev-server）
 e2e:
-    cargo test -p t3_client --offline -- --ignored
+    # 串行避免多个测试同时向同一个 dev server 争用连接与线程状态。
+    cargo test -p t3_client --offline -- --ignored --test-threads=1
+
+# 生成视觉 proof：headless 渲染 GUI 截图，可传 base=HEAD~1 做前后对比
+prove base="":
+    mkdir -p "{{justfile_directory()}}/tmp/proof"
+    cargo build -p aa-t3code --offline
+    ./target/debug/aa-t3code \
+        --snap "{{justfile_directory()}}/tmp/proof/head.png" \
+        --at 4.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    @echo "proof: {{justfile_directory()}}/tmp/proof/head.png"
+    if [ -n "{{base}}" ]; then \
+        git show "{{base}}:apps/t3code/src/main.rs" > /dev/null; \
+        echo "base={{base}} (compare manually with head.png)"; \
+    fi

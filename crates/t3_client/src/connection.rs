@@ -3,7 +3,7 @@
 //! 游标为 `(sequence, eventLogId)` 二元组；`snapshot-required` 需走 HTTP 快照回退
 //! 后重新订阅，不能单用 sequence 恢复（见 `docs/03-core-subscriptions.md`）。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -119,6 +119,7 @@ pub struct Connection {
     last_frame: Instant,
     config_ready: bool,
     shell_cursor: Cursor,
+    event_queue: VecDeque<ClientEvent>,
 }
 
 impl Connection {
@@ -137,6 +138,7 @@ impl Connection {
             last_frame: Instant::now(),
             config_ready: false,
             shell_cursor: Cursor::default(),
+            event_queue: VecDeque::new(),
         })
     }
 
@@ -290,76 +292,26 @@ impl Connection {
                 decode_frame(&frame).map_err(|e| ConnectionError::Protocol(e.to_string()))?;
 
             for message in messages {
-                if let Some(event) = self.handle_message(message) {
-                    return Ok(Some(event));
-                }
+                self.handle_message(message);
+            }
+            if let Some(event) = self.event_queue.pop_front() {
+                return Ok(Some(event));
             }
         }
     }
 
-    fn handle_message(&mut self, message: FromServer) -> Option<ClientEvent> {
+    fn handle_message(&mut self, message: FromServer) {
         match message {
-            FromServer::Chunk { request_id, values } => {
-                let (tag, thread_id) = {
-                    let p = self.pending.get(&request_id)?;
-                    (p.tag.clone(), p.thread_id.clone())
-                };
-                for value in values {
-                    match tag.as_str() {
-                        "subscribeServerConfig" => {
-                            if let Ok(event) =
-                                serde_json::from_value::<ConfigStreamEvent>(value.clone())
-                            {
-                                if matches!(event, ConfigStreamEvent::Snapshot { .. }) {
-                                    self.config_ready = true;
-                                }
-                                return Some(ClientEvent::Config(event));
-                            }
-                        }
-                        "orchestration.subscribeShell" => {
-                            if let Ok(event) =
-                                serde_json::from_value::<ShellStreamItem>(value.clone())
-                            {
-                                match &event {
-                                    ShellStreamItem::Snapshot { snapshot } => {
-                                        self.shell_cursor.event_log_id =
-                                            snapshot.event_log_id.clone();
-                                    }
-                                    ShellStreamItem::Synchronized { event_log_id, .. } => {
-                                        if event_log_id.is_some() {
-                                            self.shell_cursor.event_log_id = event_log_id.clone();
-                                        }
-                                    }
-                                    ShellStreamItem::Cursor { sequence } => {
-                                        self.shell_cursor.sequence = Some(*sequence);
-                                    }
-                                    ShellStreamItem::SnapshotRequired => {
-                                        return Some(ClientEvent::SnapshotRequired);
-                                    }
-                                    _ => {}
-                                }
-                                return Some(ClientEvent::Shell(event));
-                            }
-                        }
-                        "orchestration.subscribeThread" => {
-                            if let Ok(item) =
-                                serde_json::from_value::<ThreadStreamItem>(value.clone())
-                            {
-                                return Some(ClientEvent::Thread {
-                                    thread_id: thread_id.unwrap_or_default(),
-                                    item,
-                                });
-                            }
-                        }
-                        _ => {}
-                    }
-                    return Some(ClientEvent::Raw {
-                        tag: tag.clone(),
-                        value,
-                    });
-                }
-                None
-            }
+            FromServer::Chunk { request_id, values } => handle_chunk_values(
+                &mut ChunkState {
+                    pending: &self.pending,
+                    config_ready: &mut self.config_ready,
+                    shell_cursor: &mut self.shell_cursor,
+                    event_queue: &mut self.event_queue,
+                },
+                request_id,
+                values,
+            ),
             FromServer::Exit { request_id, exit } => {
                 let pending = self.pending.remove(&request_id);
                 if let Some(p) = pending {
@@ -368,7 +320,9 @@ impl Connection {
                             t3_protocol::Exit::Success { value } => Ok(value),
                             t3_protocol::Exit::Failure { cause } => Err(format!("{cause:?}")),
                         };
-                        return Some(ClientEvent::CommandResult { request_id, result });
+                        self.event_queue
+                            .push_back(ClientEvent::CommandResult { request_id, result });
+                        return;
                     }
                     let detail = match exit {
                         t3_protocol::Exit::Success { .. } => String::new(),
@@ -378,27 +332,35 @@ impl Connection {
                             if cause.len() == 1
                                 && matches!(cause[0], t3_protocol::Cause::Interrupt { .. })
                             {
-                                return Some(ClientEvent::Cancelled { request_id });
+                                self.event_queue
+                                    .push_back(ClientEvent::Cancelled { request_id });
+                                return;
                             }
                             format!("{cause:?}")
                         }
                     };
                     if !detail.is_empty() {
-                        return Some(ClientEvent::State(RpcState::Failed(format!(
-                            "{}: {detail}",
-                            p.tag
-                        ))));
+                        self.event_queue
+                            .push_back(ClientEvent::State(RpcState::Failed(format!(
+                                "{}: {detail}",
+                                p.tag
+                            ))));
                     }
                 }
-                None
             }
-            FromServer::Defect { defect } => Some(ClientEvent::State(RpcState::Failed(format!(
-                "defect: {defect}"
-            )))),
-            FromServer::ClientProtocolError { error, .. } => Some(ClientEvent::State(
-                RpcState::Failed(format!("protocol error: {error}")),
-            )),
-            FromServer::Pong | FromServer::Request { .. } => None,
+            FromServer::Defect { defect } => {
+                self.event_queue
+                    .push_back(ClientEvent::State(RpcState::Failed(format!(
+                        "defect: {defect}"
+                    ))))
+            }
+            FromServer::ClientProtocolError { error, .. } => {
+                self.event_queue
+                    .push_back(ClientEvent::State(RpcState::Failed(format!(
+                        "protocol error: {error}"
+                    ))))
+            }
+            FromServer::Pong | FromServer::Request { .. } => {}
         }
     }
 
@@ -423,6 +385,74 @@ fn set_read_timeout(
         .map_err(|e| ConnectionError::Io(e.to_string()))
 }
 
+fn handle_chunk_values(state: &mut ChunkState<'_>, request_id: RequestId, values: Vec<Value>) {
+    let Some((tag, thread_id)) = state
+        .pending
+        .get(&request_id)
+        .map(|p| (p.tag.clone(), p.thread_id.clone()))
+    else {
+        return;
+    };
+    for value in values {
+        match tag.as_str() {
+            "subscribeServerConfig" => {
+                if let Ok(event) = serde_json::from_value::<ConfigStreamEvent>(value.clone()) {
+                    if matches!(event, ConfigStreamEvent::Snapshot { .. }) {
+                        *state.config_ready = true;
+                    }
+                    state.event_queue.push_back(ClientEvent::Config(event));
+                    continue;
+                }
+            }
+            "orchestration.subscribeShell" => {
+                if let Ok(event) = serde_json::from_value::<ShellStreamItem>(value.clone()) {
+                    match &event {
+                        ShellStreamItem::Snapshot { snapshot } => {
+                            state.shell_cursor.event_log_id = snapshot.event_log_id.clone();
+                        }
+                        ShellStreamItem::Synchronized { event_log_id, .. } => {
+                            if event_log_id.is_some() {
+                                state.shell_cursor.event_log_id = event_log_id.clone();
+                            }
+                        }
+                        ShellStreamItem::Cursor { sequence } => {
+                            state.shell_cursor.sequence = Some(*sequence);
+                        }
+                        ShellStreamItem::SnapshotRequired => {
+                            state.event_queue.push_back(ClientEvent::SnapshotRequired);
+                            continue;
+                        }
+                        _ => {}
+                    }
+                    state.event_queue.push_back(ClientEvent::Shell(event));
+                    continue;
+                }
+            }
+            "orchestration.subscribeThread" => {
+                if let Ok(item) = serde_json::from_value::<ThreadStreamItem>(value.clone()) {
+                    state.event_queue.push_back(ClientEvent::Thread {
+                        thread_id: thread_id.clone().unwrap_or_default(),
+                        item,
+                    });
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        state.event_queue.push_back(ClientEvent::Raw {
+            tag: tag.clone(),
+            value,
+        });
+    }
+}
+
+struct ChunkState<'a> {
+    pending: &'a HashMap<RequestId, Pending>,
+    config_ready: &'a mut bool,
+    shell_cursor: &'a mut Cursor,
+    event_queue: &'a mut VecDeque<ClientEvent>,
+}
+
 fn to_value<T: Serialize>(value: &T) -> Result<Value, ConnectionError> {
     serde_json::to_value(value).map_err(|e| ConnectionError::Protocol(e.to_string()))
 }
@@ -430,6 +460,46 @@ fn to_value<T: Serialize>(value: &T) -> Result<Value, ConnectionError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 一个 `Chunk` 可携带多个 `values`，必须全部入队，不能只取第一个。
+    #[test]
+    fn chunk_multiple_values_are_all_queued() {
+        let mut pending = HashMap::new();
+        pending.insert(
+            RequestId::Num(1),
+            Pending {
+                tag: "orchestration.subscribeShell".into(),
+                thread_id: None,
+                unary: false,
+            },
+        );
+        let mut config_ready = false;
+        let mut shell_cursor = Cursor::default();
+        let mut event_queue = VecDeque::new();
+        handle_chunk_values(
+            &mut ChunkState {
+                pending: &pending,
+                config_ready: &mut config_ready,
+                shell_cursor: &mut shell_cursor,
+                event_queue: &mut event_queue,
+            },
+            RequestId::Num(1),
+            vec![
+                serde_json::json!({"kind": "cursor", "sequence": 5}),
+                serde_json::json!({"kind": "cursor", "sequence": 6}),
+            ],
+        );
+        assert_eq!(event_queue.len(), 2);
+        assert!(matches!(
+            event_queue.pop_front(),
+            Some(ClientEvent::Shell(ShellStreamItem::Cursor { sequence: 5 }))
+        ));
+        assert!(matches!(
+            event_queue.pop_front(),
+            Some(ClientEvent::Shell(ShellStreamItem::Cursor { sequence: 6 }))
+        ));
+        assert_eq!(shell_cursor.sequence, Some(6));
+    }
 
     /// 端到端验证：先 `just dev-server`，再 `cargo test -p t3_client --offline -- --ignored`。
     #[test]

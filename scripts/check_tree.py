@@ -220,9 +220,16 @@ def main() -> int:
         )
     if projects_menu:
         check("projects-menu-content" in by_key, "点击 Projects 后未弹出菜单")
-        check("projects-menu-item-all" in by_key, "Projects 菜单缺少 All projects")
-        check("projects-menu-item-0" in by_key, "Projects 菜单缺少项目行")
-        check("projects-menu-item-add" in by_key, "Projects 菜单缺少 Add project")
+        check("projects-menu-item-add" in by_key, "Projects 菜单首项缺少 Add project")
+        check("projects-menu-item-all" in by_key, "Projects 菜单次项缺少 All projects")
+        check("projects-menu-project-0" in by_key, "Projects 菜单缺少项目行")
+        add_el = by_key.get("projects-menu-item-add")
+        all_el = by_key.get("projects-menu-item-all")
+        if add_el and all_el:
+            check(
+                add_el["rect"][1] < all_el["rect"][1],
+                "Projects 菜单前两项顺序应为 Add project、All projects",
+            )
         check("sidebar-projects-dot" not in by_key, "未筛选时不应显示 Projects 告警圆点")
     if resized:
         handle = by_key.get("sidebar-resize")

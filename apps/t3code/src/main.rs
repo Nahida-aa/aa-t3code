@@ -1033,13 +1033,16 @@ fn session_view(s: &AppState, t: &tok::Theme) -> El {
 }
 
 /// t3code `SidebarProjectScopeMenu`：锚定在 Projects 按钮下方的弹出菜单。
-/// 首项 All projects，随后 Add project 与每个项目的 monogram 图标 + 选中标记。
+/// `baseKeys` 顺序为 Add project、All projects、各项目（含 monogram 与选中标记）。
 fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
     if !s.projects_menu_open {
         return;
     }
     let check = icon(&crate::icons::CHECK, 12.0).color(Color::WHITE);
     let mut items = vec![
+        PopupItem::new("add-project", "Add project")
+            .label_with(text("Add project").key("projects-menu-item-add"))
+            .leading(icon(&crate::icons::FOLDER_PLUS, 16.0).color(Color::WHITE)),
         PopupItem::new("all", "All projects")
             .selected(s.project_scope.is_none())
             .label_with(text("All projects").key("projects-menu-item-all"))
@@ -1047,11 +1050,18 @@ fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
                 row()
                     .size(16.0, 16.0)
                     .center()
-                    .child(if s.project_scope.is_none() {
-                        check.clone()
-                    } else {
-                        el()
-                    }),
+                    .child(icon(&crate::icons::LIST_FILTER, 16.0).color(Color::WHITE))
+                    .child(
+                        el().key("projects-menu-all-check")
+                            .pin(Some(11.0), Some(11.0), None, None)
+                            .size(8.0, 8.0)
+                            .radius(4.0)
+                            .fill(if s.project_scope.is_none() {
+                                color("#346bf1")
+                            } else {
+                                Color::TRANSPARENT
+                            }),
+                    ),
             ),
     ];
     for (idx, project) in s.projects.iter().enumerate() {
@@ -1061,18 +1071,13 @@ fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
                 .selected(selected)
                 .label_with(
                     text(project.title.clone())
-                        .key(format!("projects-menu-item-{idx}"))
+                        .key(format!("projects-menu-project-{idx}"))
                         .selectable(true),
                 )
                 .leading(project_tile(project, 16.0))
                 .trailing(if selected { check.clone() } else { el() }),
         );
     }
-    items.push(
-        PopupItem::new("add-project", "Add project")
-            .label_with(text("Add project").key("projects-menu-item-add"))
-            .leading(icon(&crate::icons::FOLDER_PLUS, 16.0).color(Color::WHITE)),
-    );
     PopupList::<AppState>::new("projects-menu", "sidebar-projects")
         .anchored("sidebar-projects", Side::Bottom, Align::Start, 4.0)
         .width(260.0)

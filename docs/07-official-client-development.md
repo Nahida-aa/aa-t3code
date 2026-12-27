@@ -184,10 +184,12 @@
       `rune_kit::Dialog` 默认 scrim 没有模糊，改用 `rune_kit::headless::Dialog` 自定义 scrim
       （`#0a0a0a` 64% + `backdrop_blur(4.0)`）对齐 `dialog-backdrop` 的 `blur(4px)`。
       [SidebarProjectScopeMenu.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx)
-      的触发按钮改为弹出菜单（All projects / 项目行 / Add project），项目图标按
+      的触发按钮改为弹出菜单（按 `baseKeys` 顺序：Add project / All projects / 项目行），项目图标按
       [projectIconColors.ts](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/projectIconColors.ts)
       与 [ProjectMonogram.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/ProjectMonogram.tsx)
-      对齐：31 进制名字取色、14% 淡底、25% 圆角等宽双字母，选中项显示 `Check` 标记。
+      对齐：31 进制名字取色、14% 淡底、25% 圆角等宽双字母，选中项显示 `Check` 标记；
+      `ListFilterIcon` 等 lucide 图标全部从 t3code 同款 `lucide-react v0.564.0` 的 `__iconNode`
+      导出为 `apps/t3code/assets/icons/*.svg` 并在 `icons.rs` 中 `include_str!`，不手写近似路径。
       `just prove` 新增 `--projects-menu` / `--labs` 两段，并在设置断言中校验 `backdropBlur=4`、
       Labs 与登录入口；`--filtered` 改为点击弹出菜单中的项目行。
 - [x] 窗口按钮与标题栏最右侧对齐 aacode（[title_bar.rs](/home/aa/repos/lib_ls/aa-stack/packages/ui/aa_ui_iced/src/shell/title_bar.rs)、

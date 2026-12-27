@@ -55,7 +55,9 @@
 映射到我们：
 - `t3_protocol` / `t3_contracts` 的线格式、serde 往返、游标构造 → **永久单测**（协议正确性，高后果）。
 - `t3_client` 的 supervisor / 换票 / 快照回退 → **永久单测 + `#[ignore]` 真实 dev-server 集成测试**（后者用 `just e2e` 当 proof，不进默认测试）。
-- Rune 视图的视觉效果 → `--snap` 前后截图当 proof，不写脆的 UI 断言。
+- Rune 视图的**正确性** → `--tree` 导出元素/样式/布局/a11y 树，用 `scripts/check_tree.py` 做结构化断言
+  （标题栏几何、窗口按钮、composer、已连接状态、线程与时间线非空、`warnings == []`）；
+  `--snap` 截图只作为**外观** proof，不靠肉眼读像素判断功能是否正确。
 
 ## 7.4 客户端运行时的硬约束（我们已经在做，还需补齐）
 
@@ -71,7 +73,7 @@
 5. **订阅生命周期与缓存生命周期分离**：挂载的消费者共享一条 live stream，最后一个卸载时才停；
    短期缓存保留状态和 replay cursor 便于快速返回。**没人看的线程不要订阅**（server 把每个 subscriber 计为 viewer，
    并保持该线程的 provider session 加载）；后台预加载走有界 HTTP 快照 `GET /api/orchestration/threads/:threadId`。
-   我们目前在 shell 快照后给所有线程都发了 `subscribeThread`，这是明确的待修项。
+   我们已改为只订阅当前选中线程，切换时发 `Interrupt` 释放旧 viewer；后台预加载暂未实现。
 6. **命令幂等与重连不自动重放 mutation**：`dispatchCommand` 用 `commandId` 幂等；重连只恢复订阅，不重放写操作。
 7. **Agent reach**：用户触发的能力必须能被 MCP 工具和定时任务通过同一 service method 触达，不能在 WS handler 里私写。
 
@@ -81,7 +83,8 @@
 - [x] 非渲染逻辑集中在 `t3_client`，Rune view 只 `poll` channel 消费事件。
 - [x] 本地 dev server + 固定 dev token + `just` 一键启动，凭据只留 gitignored 临时文件。
 - [x] `#[ignore]` 真实 server 集成测试作为端到端 proof，默认 `cargo test` 保持快。
-- [x] `--snap` headless PNG / a11y tree 做视觉 proof（对应官方 browser test 的前后截图）。
+- [x] `--tree` 结构化断言（`scripts/check_tree.py`）+ `--snap` 视觉 proof：
+      对应 Rune 官方 `--tree` / `--snap` / `--script` 三件套，正确性问题优先看树与断言而非截图。
 - [x] 把 `subscribeThread` 改成按「当前选中线程」订阅（`SupervisorHandle::select_thread` + `Control` 控制通道），
       切换时发 `effect/rpc` 的 `Interrupt`（含 `interruptors: []`）取消旧流，server 释放 viewer。
       `Connection` 将 `Exit::Failure([Interrupt])` 归类为 `ClientEvent::Cancelled` 而非连接失败；
@@ -91,8 +94,8 @@
       `Resumable` 保留游标、单 active subscriber 与切换 Interrupt、重连游标保持与 `Cancelled` 幂等。
       真实 `supervisor` 复用同一状态机，避免测试与实现漂移。
 - [x] 建 `just check` / `just prove` 工作流（[justfile](/home/aa/repos/ade_ls/aa-t3code/justfile)）：
-      `check` = fmt + clippy `-D warnings` + 单测；`prove` 生成 `tmp/proof/head.png` 视觉证据，
-      可选 `base=<ref>` 指明对比基线；`just e2e` 跑 5 个真实 server 集成测试。
+      `check` = fmt + clippy `-D warnings` + 单测；`prove` 同时产出 `tmp/proof/tree.json`（结构化断言）
+      与 `tmp/proof/head.png`（外观证据），可选 `base=<ref>` 指明对比基线；`just e2e` 跑 5 个真实 server 集成测试。
 - [x] 时间线用 `rune-kit::Markdown` 渲染：`TurnItem::markdown()` 把 `file_change` 转成 ```diff fence、
       `command_execution` 转成 sh 代码块、`todo_list` 转成任务清单、`reasoning` 转成引用块。
 - [x] 加 `dispatchCommand` 幂等封装与命令层（[commands.rs](/home/aa/repos/ade_ls/aa-t3code/crates/t3_client/src/commands.rs)）：

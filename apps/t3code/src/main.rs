@@ -144,25 +144,36 @@ fn thread_title(value: &serde_json::Value) -> (String, String) {
 }
 
 fn apply_shell_snapshot(s: &mut AppState, snapshot: ShellSnapshot) {
-    s.projects = snapshot
-        .projects
-        .iter()
-        .filter_map(|p| p.get("title").and_then(|v| v.as_str()).map(str::to_owned))
-        .collect();
-    s.threads = snapshot
-        .threads
-        .iter()
-        .map(|t| {
-            let (id, title) = thread_title(t);
-            ThreadRow { id, title }
-        })
-        .collect();
+    if let Some(projects) = non_empty_projects(&snapshot) {
+        s.projects = projects;
+    }
+    if !snapshot.threads.is_empty() {
+        // server 偶尔推送 eventLogId=None、threads=[] 的中间态快照；
+        // 不让它清掉已经渲染的线程列表，避免选中订阅与 UI 失步。
+        s.threads = snapshot
+            .threads
+            .iter()
+            .map(|t| {
+                let (id, title) = thread_title(t);
+                ThreadRow { id, title }
+            })
+            .collect();
+    }
     if s.selected_thread.is_none() {
         s.selected_thread = s.threads.first().map(|t| t.id.clone());
         if let (Some(handle), Some(id)) = (&s.handle, &s.selected_thread) {
             handle.select_thread(Some(id.clone()));
         }
     }
+}
+
+fn non_empty_projects(snapshot: &ShellSnapshot) -> Option<Vec<String>> {
+    let projects: Vec<String> = snapshot
+        .projects
+        .iter()
+        .filter_map(|p| p.get("title").and_then(|v| v.as_str()).map(str::to_owned))
+        .collect();
+    (!projects.is_empty()).then_some(projects)
 }
 
 fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
@@ -375,7 +386,7 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                         .grow(1.0)
                         .gap(10.0)
                         .child(thread_list(s, &t))
-                        .child(timeline(s, &t)),
+                        .child(timeline(s, &t).grow(1.0)),
                 )
                 .child(composer(s, &t)),
         )

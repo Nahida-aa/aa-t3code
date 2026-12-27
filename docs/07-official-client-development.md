@@ -200,5 +200,8 @@
       （[window_buttons.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/window_buttons.rs)），
       沿用 aacode 的 KWin → GNOME `button-layout` → 默认布局读取与 `Tx::minimize` /
       `toggle_maximized` / `request_user_close`。
-      标题栏最右侧新增右面板切换按钮（aacode `ThreadsSidebarRightOpen/Closed` 双态图标），
-      点击展开 1px 分割线 + 240pt 右面板；`just prove` 校验窗口按钮静止填充透明与 `--right-panel`。
+      标题栏右槽按 aacode `TitleBar` 的「状态文字 → 右面板切换 → 右侧窗口按钮」排列，
+      切换按钮为 `IconSize::Small`（22×22、14px 图标）双态 `ThreadsSidebarRightOpen/Closed`；
+      右面板展开时隐藏标题栏右槽与右侧窗口按钮（`hide_right_controls`），将它们移入
+      右面板 header（aacode `RightSidebar` 同款），点击展开 1px 分割线 + 240pt 右面板；
+      `just prove` 校验窗口按钮静止填充透明与 `--right-panel` 切换按钮位置。

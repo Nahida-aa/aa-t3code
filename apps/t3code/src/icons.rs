@@ -85,5 +85,19 @@ mod tests {
         assert!(LIST_FILTER.body.contains("M2 5h20"));
         assert!(LIST_FILTER.body.contains("M6 12h12"));
         assert!(LIST_FILTER.body.contains("M9 19h6"));
+        // Rune `Icon::body` 是裸 SVG 片段，根元素的 stroke 属性不会生效，
+        // 因此每个 lucide 片段都须自带 <g fill="none" stroke="currentColor" ...>。
+        for body in [
+            SEARCH.body,
+            SQUARE_PEN.body,
+            LIST_FILTER.body,
+            SETTINGS.body,
+            FOLDER_PLUS.body,
+        ] {
+            assert!(
+                body.contains("fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\""),
+                "lucide 图标片段缺少描边属性: {body}",
+            );
+        }
     }
 }

@@ -60,6 +60,16 @@ def main() -> int:
     if right_panel:
         check("right-panel" in by_key, "点击切换后未显示右面板")
         check("right-panel-divider" in by_key, "右面板缺少 1px 分割线")
+        check("right-panel-header" in by_key, "右面板展开后缺少 header")
+        toggle = by_key.get("right-panel-toggle")
+        header = by_key.get("right-panel-header")
+        if toggle and header:
+            check(
+                toggle["rect"][1] >= header["rect"][1]
+                and toggle["rect"][1] + toggle["rect"][3]
+                <= header["rect"][1] + header["rect"][3] + 0.01,
+                f"右面板展开后切换按钮未移入右面板 header: {toggle['rect']} vs {header['rect']}",
+            )
         panel = by_key.get("right-panel")
         if panel and panel.get("rect"):
             check(

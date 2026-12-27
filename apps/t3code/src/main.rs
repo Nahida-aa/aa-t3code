@@ -1128,40 +1128,95 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 .child(session_view(s, &t)),
         )
         .child(if s.right_panel_open {
-            row()
-                .key("right-panel")
-                .h_full()
-                .child(
-                    el().key("right-panel-divider")
-                        .w(1.0)
-                        .h_full()
-                        .fill(color("#141414")),
-                )
-                .child(
-                    col()
-                        .key("right-panel-body")
-                        .w(240.0)
-                        .h_full()
-                        .fill(color("#000000"))
-                        .child(
-                            text("Right panel")
-                                .font(type_::LABEL)
-                                .color(t.text_secondary)
-                                .pl(12.0)
-                                .pt(12.0),
-                        ),
-                )
+            right_panel(s, &t)
         } else {
             el()
         })
         .children(layer)
 }
 
-/// 标题栏：参考 aacode 的 `TitleBar`（Catppuccin crust 底色、项目 / 线程标题、状态右侧）。
-///
-/// 窗口三按钮不在这里自绘：Rune 的 `own_frame(true)` 按桌面 `button-layout`
-/// （GNOME gsettings / KWin kwinrc / XDG portal）决定按钮在左、右还是分列，
-/// 与 aacode `WindowButtonLayout` 一致。用 `cx.chrome_insets()` 让内容避开它们。
+/// aacode `IconButton::new(ThreadsSidebarRight*, IconSize::Small)`：22×22、14px 图标。
+fn right_panel_toggle(s: &AppState, t: &tok::Theme) -> El {
+    let st = sidebar_style();
+    row()
+        .key("right-panel-toggle")
+        .size(22.0, 22.0)
+        .radius(4.0)
+        .center()
+        .hover(st.hover)
+        .press(st.active)
+        .role("button")
+        .label("切换右面板")
+        .help("切换右面板")
+        .on_press(|s: &mut AppState, _: &mut Tx| {
+            s.right_panel_open = !s.right_panel_open;
+        })
+        .child(
+            icon(
+                if s.right_panel_open {
+                    &crate::icons::SIDEBAR_RIGHT_OPEN
+                } else {
+                    &crate::icons::SIDEBAR_RIGHT_CLOSED
+                },
+                14.0,
+            )
+            .color(t.text_secondary),
+        )
+}
+
+/// aacode `RightSidebar`：展开后右侧切换按钮与右侧窗口按钮移入面板 header，
+/// 标题栏隐藏右侧窗口按钮（`hide_right_controls`）。
+fn right_panel(s: &AppState, t: &tok::Theme) -> El {
+    let st = sidebar_style();
+    let mut header = row()
+        .key("right-panel-header")
+        .w_full()
+        .h(TITLEBAR_H)
+        .px(4.0)
+        .gap(4.0)
+        .items_center()
+        .fill(color("#000000"))
+        .window_drag()
+        .child(el().grow(1.0))
+        .child(right_panel_toggle(s, t));
+    let right_controls = window_buttons::caption_buttons(
+        s.window_control_layout,
+        true,
+        t.text_secondary,
+        st.hover,
+        st.active,
+    );
+    if !right_controls.is_empty() {
+        header = header.children(right_controls).child(el().w(2.0));
+    }
+    row()
+        .key("right-panel")
+        .h_full()
+        .child(
+            el().key("right-panel-divider")
+                .w(1.0)
+                .h_full()
+                .fill(color("#141414")),
+        )
+        .child(
+            col()
+                .key("right-panel-body")
+                .w(240.0)
+                .h_full()
+                .fill(color("#000000"))
+                .child(header)
+                .child(
+                    text("Right panel")
+                        .font(type_::LABEL)
+                        .color(t.text_secondary)
+                        .pl(12.0)
+                        .pt(12.0),
+                ),
+        )
+}
+
+/// 标题栏：参考 aacode `TitleBar` 的右槽（状态文字 → 右面板切换 → 右侧窗口按钮）。
+/// 右面板展开时隐藏右槽与右侧窗口按钮（由右面板 header 接管）。
 fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
     let connected = s.rx.is_some();
     let thread_title = s
@@ -1172,40 +1227,18 @@ fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
         .unwrap_or("New Thread")
         .to_owned();
     let st = sidebar_style();
-    // 标题栏最右侧：右面板切换按钮（aacode 双态图标）+ 自绘窗口按钮（默认无背景）。
-    let mut trailing = vec![
-        row()
-            .key("right-panel-toggle")
-            .size(28.0, 28.0)
-            .radius(6.0)
-            .center()
-            .hover(st.hover)
-            .press(st.active)
-            .role("button")
-            .label("切换右面板")
-            .help("切换右面板")
-            .on_press(|s: &mut AppState, _: &mut Tx| {
-                s.right_panel_open = !s.right_panel_open;
-            })
-            .child(
-                icon(
-                    if s.right_panel_open {
-                        &crate::icons::SIDEBAR_RIGHT_OPEN
-                    } else {
-                        &crate::icons::SIDEBAR_RIGHT_CLOSED
-                    },
-                    16.0,
-                )
-                .color(t.text_secondary),
-            ),
-    ];
-    trailing.extend(window_buttons::caption_buttons(
-        s.window_control_layout,
-        true,
-        t.text_secondary,
-        st.hover,
-        st.active,
-    ));
+    // aacode：右面板关闭时标题栏右侧为 [右面板切换][右侧窗口按钮]；展开时移入右面板 header。
+    let mut trailing = Vec::new();
+    if !s.right_panel_open {
+        trailing.push(right_panel_toggle(s, t));
+        trailing.extend(window_buttons::caption_buttons(
+            s.window_control_layout,
+            true,
+            t.text_secondary,
+            st.hover,
+            st.active,
+        ));
+    }
     let bar = row()
         .key("titlebar")
         .w_full()
@@ -1219,7 +1252,11 @@ fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
         } else {
             window_buttons::side_width(s.window_control_layout, false) + 12.0
         })
-        .pr(window_buttons::side_width(s.window_control_layout, true) + 8.0)
+        .pr(if s.right_panel_open {
+            4.0
+        } else {
+            window_buttons::side_width(s.window_control_layout, true) + 4.0
+        })
         .gap(6.0);
     let mut bar = bar;
     if !s.sidebar_open {

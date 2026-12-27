@@ -11,16 +11,29 @@ pub const DISPATCH_COMMAND: &str = "orchestration.dispatchCommand";
 /// 生成一个 UUID v4 风格的 `commandId`（无需额外依赖）。
 pub fn new_command_id() -> String {
     let mut bytes = [0u8; 16];
-    // 用系统时间 + 原子计数器混入熵；命令幂等性由 server receipt 保证，
-    // 但同一进程内不同命令仍必须唯一。
+    // 进程级随机种子 + 时间 + 原子计数器：短命进程反复启动时不能撞出同一个
+    // commandId（server 的 command receipt 是跨进程持久的，撞 ID 会跨线程冲突）。
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    static SEED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    let seed = *SEED.get_or_init(|| {
+        use std::collections::hash_map::RandomState;
+        use std::hash::{BuildHasher, Hasher};
+        let mut h = RandomState::new().build_hasher();
+        h.write_u64(std::process::id() as u64);
+        h.finish()
+    });
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0);
     let seq = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    for (i, b) in bytes.iter_mut().enumerate() {
-        *b = (nanos.wrapping_mul(31 + i as u64) ^ seq.wrapping_mul(131 + i as u64)) as u8;
+    let mut x = seed ^ nanos ^ seq.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    for b in bytes.iter_mut() {
+        // xorshift64*
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        *b = (x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 56) as u8;
     }
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;

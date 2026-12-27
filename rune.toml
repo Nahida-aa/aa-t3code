@@ -1,0 +1,6 @@
+# `rune dev` 默认配置（见 crates/rune-cli/README.md）。
+# 热补丁只覆盖函数体；结构性改动（AppState 字段、新增函数）会自动重建并重启。
+[dev]
+patch = ["apps/t3code/src/**/*.rs"]
+features = ["hot"]
+bin = "aa-t3code"

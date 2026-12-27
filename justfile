@@ -30,8 +30,14 @@ dev-server: dev-token
     "{{node_bin}}" src/bin.ts
 
 # 单独启动 Rune 客户端（需先在另一个终端执行 just dev-server）
+# 无参数也能启动，但会显示“未提供凭据”，需 --server / --token 才能连上 dev server。
 dev-client: dev-token
     cargo run -p aa-t3code -- --server=http://127.0.0.1:{{server_port}} --token="$(cat {{token_file}})"
+
+# 热更新开发：函数体改动 live patch，结构性改动自动重建重启。
+# 需先在另一个终端执行 just dev-server。
+dev-hot: dev-token
+    cd "{{justfile_directory()}}" && rune dev --manifest-path apps/t3code/Cargo.toml --no-interactive -- --server=http://127.0.0.1:{{server_port}} --token="$(cat {{token_file}})"
 
 # 用已有凭据连接指定 server（token 或 wsTicket 二选一）
 connect-token token:
@@ -81,7 +87,14 @@ prove base="":
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/collapsed.json" --collapsed
-    @echo "proof: head.png + tree.json + interact.json + collapsed.json"
+    ./target/debug/aa-t3code \
+        --script "{{justfile_directory()}}/scripts/proof/project_filter.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/filtered.json" \
+        --at 4.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/filtered.json" --filtered
+    @echo "proof: head.png + tree.json + interact.json + collapsed.json + filtered.json"
     if [ -n "{{base}}" ]; then \
         git show "{{base}}:apps/t3code/src/main.rs" > /dev/null; \
         echo "base={{base}} (compare manually with head.png)"; \

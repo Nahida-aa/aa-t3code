@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """对 Rune `--tree` 输出做结构化断言，避免仅凭截图肉眼判断。
 
-用法: python3 scripts/check_tree.py tmp/proof/tree.json [--interacted|--collapsed]
+用法: python3 scripts/check_tree.py tmp/proof/tree.json [--interacted|--collapsed|--filtered]
 """
 
 import json
@@ -13,6 +13,7 @@ from pathlib import Path
 def main() -> int:
     interacted = "--interacted" in sys.argv[1:]
     collapsed = "--collapsed" in sys.argv[1:]
+    filtered = "--filtered" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -66,12 +67,21 @@ def main() -> int:
             any("命令已接受" in s for s in labels),
             "脚本化输入后没有收到 dispatchCommand 确认",
         )
+    if filtered:
+        check("clear-scope" in by_key, "项目筛选后缺少清除筛选按钮")
+        check(
+            sum(1 for k in by_key if k.startswith("thread-")) == 1,
+            "项目筛选后线程数不为 1",
+        )
 
     if failures:
         for f in failures:
             print(f"FAIL: {f}", file=sys.stderr)
         return 1
-    suffix = " + 交互确认" if interacted else (" + 侧边栏折叠" if collapsed else "")
+    suffix = (
+        " + 交互确认" if interacted
+        else (" + 侧边栏折叠" if collapsed else (" + 项目筛选" if filtered else ""))
+    )
     print(f"OK: {len(elements)} elements, warnings=0, {stats}{suffix}")
     return 0
 

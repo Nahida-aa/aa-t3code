@@ -118,6 +118,9 @@
       纯 `SupervisorState` 无 socket / sleep / 轮询，脚本化验证 `snapshot-required` + HTTP 回退、
       `Resumable` 保留游标、单 active subscriber 与切换 Interrupt、重连游标保持与 `Cancelled` 幂等。
       真实 `supervisor` 复用同一状态机，避免测试与实现漂移。
+- [x] 配好 `rune dev` 热更新环境：`rune-cli`（pinned rev 同款）、`dx 0.7.10`、
+      `[features] hot = ["rune/hot"]`、`[profile.rune-hot]`、`rune.toml`；`just dev-hot` 常开客户端，
+      函数体改动 live patch，结构性改动自动重建重启（dev server 仍由 `just dev-server` 常开）。
 - [x] 建 `just check` / `just prove` 工作流（[justfile](/home/aa/repos/ade_ls/aa-t3code/justfile)）：
       `check` = fmt + clippy `-D warnings` + 单测；`prove` 同时产出 `tmp/proof/tree.json`（结构化断言）
       与 `tmp/proof/head.png`（外观证据），可选 `base=<ref>` 指明对比基线；`just e2e` 跑 5 个真实 server 集成测试。

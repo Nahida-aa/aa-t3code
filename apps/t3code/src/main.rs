@@ -30,6 +30,10 @@ const POLL_MS: u64 = 100;
 struct ThreadRow {
     id: String,
     title: String,
+    project_title: String,
+    status: String,
+    provider: String,
+    updated_at: String,
 }
 
 struct AppState {
@@ -41,6 +45,7 @@ struct AppState {
     timeline: Vec<ProjectedTurnItem>,
     composer: TextEdit,
     sidebar_open: bool,
+    project_scope: Option<String>,
     rx: Option<Receiver<ClientEvent>>,
     handle: Option<SupervisorHandle>,
 }
@@ -85,6 +90,7 @@ fn initial() -> AppState {
                     timeline: Vec::new(),
                     composer: TextEdit::default(),
                     sidebar_open: true,
+                    project_scope: None,
                     rx: None,
                     handle: None,
                 };
@@ -111,6 +117,7 @@ fn initial() -> AppState {
         timeline: Vec::new(),
         composer: TextEdit::default(),
         sidebar_open: true,
+        project_scope: None,
         rx,
         handle,
     }
@@ -132,19 +139,39 @@ fn start_supervisor(
     spawn_supervisor(config)
 }
 
-fn thread_title(value: &serde_json::Value) -> (String, String) {
-    let id = value
-        .get("id")
+fn json_str(value: &serde_json::Value, key: &str) -> String {
+    value
+        .get(key)
         .and_then(|v| v.as_str())
         .unwrap_or("")
-        .to_owned();
-    let title = value
-        .get("title")
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.is_empty())
-        .unwrap_or(&id)
-        .to_owned();
-    (id, title)
+        .to_owned()
+}
+
+fn thread_row(
+    value: &serde_json::Value,
+    project_titles: &std::collections::HashMap<String, String>,
+) -> ThreadRow {
+    let id = json_str(value, "id");
+    let title = json_str(value, "title");
+    let title = if title.is_empty() { id.clone() } else { title };
+    let status = json_str(value, "status");
+    let provider = json_str(value, "providerInstanceId");
+    // ISO 时间 "2026-12-27T20:34:11.247Z" → "12-27 20:34"（对齐 t3code 行首右侧时间）
+    let updated_at = json_str(value, "updatedAt")
+        .get(5..16)
+        .map(|s| s.replace('T', " "))
+        .unwrap_or_default();
+    ThreadRow {
+        project_title: project_titles
+            .get(&json_str(value, "projectId"))
+            .cloned()
+            .unwrap_or_default(),
+        id,
+        title,
+        status,
+        provider,
+        updated_at,
+    }
 }
 
 fn apply_shell_snapshot(s: &mut AppState, snapshot: ShellSnapshot) {
@@ -154,13 +181,19 @@ fn apply_shell_snapshot(s: &mut AppState, snapshot: ShellSnapshot) {
     if !snapshot.threads.is_empty() {
         // server 偶尔推送 eventLogId=None、threads=[] 的中间态快照；
         // 不让它清掉已经渲染的线程列表，避免选中订阅与 UI 失步。
+        let project_titles: std::collections::HashMap<String, String> = snapshot
+            .projects
+            .iter()
+            .filter_map(|p| {
+                let id = json_str(p, "id");
+                let title = json_str(p, "title");
+                (!id.is_empty() && !title.is_empty()).then_some((id, title))
+            })
+            .collect();
         s.threads = snapshot
             .threads
             .iter()
-            .map(|t| {
-                let (id, title) = thread_title(t);
-                ThreadRow { id, title }
-            })
+            .map(|t| thread_row(t, &project_titles))
             .collect();
     }
     if s.selected_thread.is_none() {
@@ -295,6 +328,8 @@ fn sidebar(s: &AppState, t: &tok::Theme) -> El {
                 .color(t.text_secondary.alpha(0.7)),
         );
         for (idx, project) in s.projects.iter().enumerate() {
+            let scoped = s.project_scope.as_deref() == Some(project.as_str());
+            let value = project.clone();
             body = body.child(
                 row()
                     .key(format!("project-{idx}"))
@@ -302,9 +337,35 @@ fn sidebar(s: &AppState, t: &tok::Theme) -> El {
                     .px(8.0)
                     .py(4.0)
                     .gap(6.0)
+                    .radius(5.0)
+                    .fill(if scoped { t.hover } else { t.card })
+                    .hover(t.hover)
+                    .on_press(move |s: &mut AppState, _: &mut Tx| {
+                        s.project_scope = if s.project_scope.as_deref() == Some(value.as_str()) {
+                            None
+                        } else {
+                            Some(value.clone())
+                        };
+                    })
                     .items_center()
                     .child(text("◆").font(type_::LABEL).color(t.indicator))
                     .child(text(project.clone()).font(type_::BODY).color(t.text)),
+            );
+        }
+        if let Some(scope) = &s.project_scope {
+            body = body.child(
+                row()
+                    .key("clear-scope")
+                    .w_full()
+                    .px(8.0)
+                    .py(2.0)
+                    .hover(t.hover)
+                    .on_press(|s: &mut AppState, _: &mut Tx| s.project_scope = None)
+                    .child(
+                        text(format!("筛选: {scope} ×"))
+                            .font(type_::LABEL)
+                            .color(t.indicator),
+                    ),
             );
         }
         body = body.child(text("").font(type_::LABEL).color(t.text_secondary));
@@ -317,20 +378,27 @@ fn sidebar(s: &AppState, t: &tok::Theme) -> El {
     if s.threads.is_empty() {
         body = body.child(text("还没有线程").font(type_::BODY).color(t.text_secondary));
     }
-    for row_data in &s.threads {
+    for row_data in s.threads.iter().filter(|t| {
+        s.project_scope
+            .as_deref()
+            .is_none_or(|p| t.project_title == p)
+    }) {
         let selected = s.selected_thread.as_deref() == Some(row_data.id.as_str());
         let id = row_data.id.clone();
-        let label = if selected {
-            format!("▸ {}", row_data.title)
-        } else {
-            format!("  {}", row_data.title)
+        // t3code 默认三行布局（threadRowLayout.ts:79）：
+        // top = 项目图标 + 项目名 + 时间；middle = 标题；bottom = 状态 + provider。
+        let status_color = match row_data.status.as_str() {
+            "failed" | "error" => oklch(0.65, 0.19, 25.0),
+            "running" | "active" => oklch(0.74, 0.16, 145.0),
+            _ => t.text_secondary,
         };
         body = body.child(
-            row()
+            col()
                 .key(format!("thread-{}", row_data.id))
                 .w_full()
                 .px(8.0)
                 .py(6.0)
+                .gap(2.0)
                 .radius(5.0)
                 .fill(if selected { t.hover } else { t.card })
                 .hover(t.hover)
@@ -341,7 +409,41 @@ fn sidebar(s: &AppState, t: &tok::Theme) -> El {
                         handle.select_thread(Some(id.clone()));
                     }
                 })
-                .child(text(label).font(type_::BODY).color(t.text)),
+                .child(
+                    row()
+                        .w_full()
+                        .gap(4.0)
+                        .items_center()
+                        .child(text("◆").font(type_::LABEL).color(t.indicator))
+                        .child(
+                            text(row_data.project_title.clone())
+                                .font(type_::LABEL)
+                                .color(t.text_secondary),
+                        )
+                        .child(el().grow(1.0))
+                        .child(
+                            text(row_data.updated_at.clone())
+                                .font(type_::LABEL)
+                                .color(t.text_secondary),
+                        ),
+                )
+                .child(text(row_data.title.clone()).font(type_::BODY).color(t.text))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(6.0)
+                        .items_center()
+                        .child(
+                            text(row_data.status.clone())
+                                .font(type_::LABEL)
+                                .color(status_color),
+                        )
+                        .child(
+                            text(row_data.provider.clone())
+                                .font(type_::LABEL)
+                                .color(t.text_secondary),
+                        ),
+                ),
         );
     }
     col_el.child(body.scroll(rune::ScrollSpec {
@@ -603,6 +705,7 @@ mod tests {
             timeline: Vec::new(),
             composer: TextEdit::default(),
             sidebar_open: true,
+            project_scope: None,
             rx: None,
             handle: None,
         }

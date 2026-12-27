@@ -9,7 +9,10 @@ use std::sync::mpsc::Receiver;
 
 use aa_ui_rune::{icon_button, icons};
 use rune::tok::{self, type_};
-use rune::{App, AppSpec, Cx, El, TextEdit, TextStyle, Tx, col, row, text, text_input};
+use rune::{
+    App, AppSpec, Color, Cx, El, TextEdit, TextStyle, Titlebar, Tx, col, el, oklch, row, text,
+    text_input,
+};
 use rune_kit::{Kit, Markdown};
 use t3_client::{
     ClientEvent, Cursor, RpcState, SupervisorConfig, SupervisorHandle, discover_origin,
@@ -20,6 +23,7 @@ use t3_protocol::ws_url;
 
 const WINDOW_W: f32 = 1200.0;
 const WINDOW_H: f32 = 760.0;
+const TITLEBAR_H: f32 = 44.0;
 const POLL_MS: u64 = 100;
 
 struct ThreadRow {
@@ -313,56 +317,130 @@ fn timeline(s: &AppState, t: &tok::Theme) -> El {
     })
 }
 
-fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
+fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let t = tok::theme(true);
+    cx.titlebar_height(TITLEBAR_H);
+    cx.caption_color(if cx.system_dark() {
+        Color::WHITE
+    } else {
+        Color::BLACK
+    });
+
     col()
         .w_full()
         .h_full()
         .fill(t.bg)
-        .px(12.0)
-        .py(10.0)
-        .gap(10.0)
+        .child(titlebar(s, cx, &t))
         .child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .items_center()
-                .child(text("aa-t3code").font(type_::TITLE).color(t.text))
-                .child(icon_button(
-                    "connect",
-                    &icons::PLAY,
-                    "连接",
-                    "连接 t3code server",
-                    s.rx.is_none(),
-                    |_: &mut AppState, _: &mut Tx| {},
-                    &t,
-                ))
-                .child(text(&s.status).font(type_::LABEL).color(t.text_secondary))
-                .child(
-                    text(&s.server_url)
-                        .font(type_::LABEL)
-                        .color(t.text_secondary),
-                ),
-        )
-        .child(
-            text(format!(
-                "项目 {} · 线程 {} · 时间线 {} 项",
-                s.projects.len(),
-                s.threads.len(),
-                s.timeline.len()
-            ))
-            .font(type_::LABEL)
-            .color(t.text_secondary),
-        )
-        .child(
-            row()
+            col()
                 .w_full()
                 .grow(1.0)
+                .px(12.0)
+                .py(10.0)
                 .gap(10.0)
-                .child(thread_list(s, &t))
-                .child(timeline(s, &t)),
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .items_center()
+                        .child(icon_button(
+                            "connect",
+                            &icons::PLAY,
+                            "连接",
+                            "连接 t3code server",
+                            s.rx.is_none(),
+                            |_: &mut AppState, _: &mut Tx| {},
+                            &t,
+                        ))
+                        .child(text(&s.status).font(type_::LABEL).color(t.text_secondary))
+                        .child(
+                            text(&s.server_url)
+                                .font(type_::LABEL)
+                                .color(t.text_secondary),
+                        ),
+                )
+                .child(
+                    text(format!(
+                        "项目 {} · 线程 {} · 时间线 {} 项",
+                        s.projects.len(),
+                        s.threads.len(),
+                        s.timeline.len()
+                    ))
+                    .font(type_::LABEL)
+                    .color(t.text_secondary),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .grow(1.0)
+                        .gap(10.0)
+                        .child(thread_list(s, &t))
+                        .child(timeline(s, &t)),
+                )
+                .child(composer(s, &t)),
         )
-        .child(composer(s, &t))
+}
+
+fn titlebar(s: &AppState, cx: &Cx<AppState>, t: &tok::Theme) -> El {
+    let insets = cx.chrome_insets();
+    let full = cx.is_full_screen();
+    let maximized = cx.is_maximized();
+    let button = |key: &'static str, label: &'static str, on_press: fn(&mut AppState, &mut Tx)| {
+        row()
+            .key(key)
+            .w(34.0)
+            .h(28.0)
+            .radius(6.0)
+            .center()
+            .fill(t.hover.alpha(0.45))
+            .hover(t.hover)
+            .press(t.press)
+            .role("button")
+            .label(label)
+            .on_press(on_press)
+            .child(text(label).font(type_::LABEL).color(t.text))
+    };
+    let connected = s.rx.is_some();
+    row()
+        .key("titlebar")
+        .w_full()
+        .h(TITLEBAR_H)
+        .fill(t.card)
+        .window_drag()
+        .items_center()
+        .pl(insets.leading + 12.0)
+        .pr(insets.trailing + 12.0)
+        .gap(8.0)
+        .child(text("aa-t3code").font(type_::TITLE).color(t.text))
+        .child(el().grow(1.0))
+        .child(
+            text(if connected {
+                "● 已连接"
+            } else {
+                "○ 未连接"
+            })
+            .font(type_::LABEL)
+            .color(if connected {
+                oklch(0.74, 0.16, 145.0)
+            } else {
+                t.text_secondary
+            }),
+        )
+        .child(button(
+            "minimize",
+            "—",
+            |_: &mut AppState, tx: &mut Tx| tx.minimize(),
+        ))
+        .child(button(
+            "maximize",
+            if maximized { "❐" } else { "□" },
+            |_: &mut AppState, tx: &mut Tx| tx.toggle_maximized(),
+        ))
+        .child(button(
+            "fullscreen",
+            if full { "⤡" } else { "⛶" },
+            |_: &mut AppState, tx: &mut Tx| tx.toggle_full_screen(),
+        ))
 }
 
 fn composer(s: &AppState, t: &tok::Theme) -> El {
@@ -419,5 +497,7 @@ fn main() {
         poll: Some(poll),
         ..AppSpec::new("aa-t3code", (WINDOW_W, WINDOW_H), initial, view)
     };
-    App::new(spec).run();
+    App::new(spec)
+        .titlebar(Titlebar::new(TITLEBAR_H).own_frame(true))
+        .run();
 }

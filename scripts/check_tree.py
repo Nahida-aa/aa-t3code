@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """对 Rune `--tree` 输出做结构化断言，避免仅凭截图肉眼判断。
 
-用法: python3 scripts/check_tree.py tmp/proof/tree.json [--interacted|--collapsed|--filtered]
+用法: python3 scripts/check_tree.py tmp/proof/tree.json [--interacted|--collapsed|--filtered|--resized]
 """
 
 import json
@@ -14,6 +14,7 @@ def main() -> int:
     interacted = "--interacted" in sys.argv[1:]
     collapsed = "--collapsed" in sys.argv[1:]
     filtered = "--filtered" in sys.argv[1:]
+    resized = "--resized" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -73,6 +74,15 @@ def main() -> int:
             sum(1 for k in by_key if k.startswith("thread-")) == 1,
             "项目筛选后线程数不为 1",
         )
+    if resized:
+        handle = by_key.get("sidebar-resize")
+        check(handle is not None, "缺少侧边栏宽度手柄")
+        if handle:
+            # 默认 256pt，脚本拖拽 +80pt → 336pt（含 4pt 手柄）。
+            check(
+                abs(handle["rect"][0] - 344.0) < 20.0,
+                f"拖拽后侧边栏宽度未变化: {handle['rect']}",
+            )
 
     if failures:
         for f in failures:
@@ -80,7 +90,7 @@ def main() -> int:
         return 1
     suffix = (
         " + 交互确认" if interacted
-        else (" + 侧边栏折叠" if collapsed else (" + 项目筛选" if filtered else ""))
+        else (" + 侧边栏折叠" if collapsed else (" + 项目筛选" if filtered else (" + 拖拽宽度" if resized else "")))
     )
     print(f"OK: {len(elements)} elements, warnings=0, {stats}{suffix}")
     return 0

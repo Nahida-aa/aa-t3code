@@ -10,8 +10,8 @@ use std::sync::mpsc::Receiver;
 use aa_ui_rune::{icon_button, icons};
 use rune::tok::{self, type_};
 use rune::{
-    App, AppSpec, Color, Cx, El, TextEdit, TextStyle, Titlebar, Tx, col, el, oklch, row, text,
-    text_input,
+    App, AppSpec, Color, Cx, Drag, El, Phase, TextEdit, TextStyle, Titlebar, Tx, col, el, oklch,
+    row, text, text_input,
 };
 use rune_kit::{Kit, Markdown};
 use t3_client::{
@@ -25,6 +25,10 @@ const WINDOW_W: f32 = 1200.0;
 const WINDOW_H: f32 = 760.0;
 /// 对齐 aacode/zed 的 `TITLE_BAR_MIN_HEIGHT`（1.75×16px），比原来 44px 更紧凑。
 const TITLEBAR_H: f32 = 34.0;
+/// t3code `threadSidebarWidth.ts`：默认 16rem、最小 13rem、主内容至少 40rem。
+const SIDEBAR_DEFAULT_W: f32 = 256.0;
+const SIDEBAR_MIN_W: f32 = 208.0;
+const MAIN_CONTENT_MIN_W: f32 = 640.0;
 const POLL_MS: u64 = 100;
 
 struct ThreadRow {
@@ -45,6 +49,7 @@ struct AppState {
     timeline: Vec<ProjectedTurnItem>,
     composer: TextEdit,
     sidebar_open: bool,
+    sidebar_width: f32,
     project_scope: Option<String>,
     rx: Option<Receiver<ClientEvent>>,
     handle: Option<SupervisorHandle>,
@@ -90,6 +95,7 @@ fn initial() -> AppState {
                     timeline: Vec::new(),
                     composer: TextEdit::default(),
                     sidebar_open: true,
+                    sidebar_width: SIDEBAR_DEFAULT_W,
                     project_scope: None,
                     rx: None,
                     handle: None,
@@ -117,6 +123,7 @@ fn initial() -> AppState {
         timeline: Vec::new(),
         composer: TextEdit::default(),
         sidebar_open: true,
+        sidebar_width: SIDEBAR_DEFAULT_W,
         project_scope: None,
         rx,
         handle,
@@ -294,10 +301,18 @@ fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
     changed
 }
 
+/// t3code `threadSidebarWidth.ts` 的宽度约束：最小 13rem，主内容至少 40rem。
+fn clamp_sidebar_width(width: f32, viewport_w: f32) -> f32 {
+    let max = (viewport_w - MAIN_CONTENT_MIN_W).max(SIDEBAR_MIN_W);
+    width.clamp(SIDEBAR_MIN_W, max)
+}
+
 /// 左侧栏：参考 t3code `Sidebar` 与 aacode `sidebar.rs` 的结构——
-/// 固定 header（折叠按钮 + 标题 + 项目数），下面是项目与线程列表（仅列表滚动）。
-fn sidebar(s: &AppState, t: &tok::Theme) -> El {
-    let mut col_el = col().w(240.0).h_full().fill(t.bg).gap(4.0);
+/// 固定 header（折叠按钮 + 标题 + 项目数），下面是项目与线程列表（仅列表滚动），
+/// 右缘有可拖拽宽度手柄（双击复位）。
+fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
+    let width = clamp_sidebar_width(s.sidebar_width, cx.window_size().0);
+    let mut col_el = col().w(width - 4.0).h_full().fill(t.bg).gap(4.0);
     col_el = col_el.child(
         row()
             .key("sidebar-toggle")
@@ -446,9 +461,33 @@ fn sidebar(s: &AppState, t: &tok::Theme) -> El {
                 ),
         );
     }
-    col_el.child(body.scroll(rune::ScrollSpec {
+    col_el = col_el.child(body.scroll(rune::ScrollSpec {
         stick_bottom: false,
-    }))
+    }));
+    let handle = el()
+        .key("sidebar-resize")
+        .w(4.0)
+        .h_full()
+        .fill(t.bg)
+        .hover(t.hover)
+        .role("button")
+        .label("拖动调整侧边栏宽度")
+        .on_drag(|s: &mut AppState, d: &mut Drag, _: &mut Tx| {
+            let viewport_w = WINDOW_W;
+            match d.phase {
+                Phase::Down => d.data = s.sidebar_width,
+                Phase::Move => {
+                    s.sidebar_width = clamp_sidebar_width(d.data + d.dx, viewport_w);
+                }
+                Phase::Up => {
+                    // 双击复位宽度（aacode SidebarResetWidth）；拖动过 4pt 不会计为双击。
+                    if d.clicks == 2 {
+                        s.sidebar_width = SIDEBAR_DEFAULT_W;
+                    }
+                }
+            }
+        });
+    row().w(width).h_full().gap(0.0).child(col_el).child(handle)
 }
 
 fn timeline(s: &AppState, t: &tok::Theme) -> El {
@@ -541,7 +580,11 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                         .w_full()
                         .grow(1.0)
                         .gap(10.0)
-                        .child(if s.sidebar_open { sidebar(s, &t) } else { el() })
+                        .child(if s.sidebar_open {
+                            sidebar(s, cx, &t)
+                        } else {
+                            el()
+                        })
                         .child(timeline(s, &t).grow(1.0)),
                 )
                 .child(composer(s, &t)),
@@ -705,6 +748,7 @@ mod tests {
             timeline: Vec::new(),
             composer: TextEdit::default(),
             sidebar_open: true,
+            sidebar_width: SIDEBAR_DEFAULT_W,
             project_scope: None,
             rx: None,
             handle: None,
@@ -732,5 +776,13 @@ mod tests {
         assert_eq!(s.projects, ["t3code"]);
         assert_eq!(s.threads.len(), 1);
         assert_eq!(s.selected_thread.as_deref(), Some("t1"));
+    }
+
+    #[test]
+    fn sidebar_width_respects_t3code_bounds() {
+        assert_eq!(clamp_sidebar_width(100.0, WINDOW_W), SIDEBAR_MIN_W);
+        assert_eq!(clamp_sidebar_width(320.0, WINDOW_W), 320.0);
+        // 1200 - 640 = 560 是最大宽度，保证主内容区至少 40rem。
+        assert_eq!(clamp_sidebar_width(900.0, WINDOW_W), 560.0);
     }
 }

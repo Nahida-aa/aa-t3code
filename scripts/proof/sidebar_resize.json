@@ -1,0 +1,4 @@
+[
+  {"t": 0.50, "type": "wait", "key": "sidebar-resize", "wait_s": 5.0},
+  {"t": 1.00, "type": "drag", "key": "sidebar-resize", "dx": 80, "dur": 0.3}
+]

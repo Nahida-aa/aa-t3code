@@ -15,6 +15,7 @@
 | [05-client-implementation-notes.md](./05-client-implementation-notes.md) | 对 Rust/Rune 客户端的落地建议、最小可用方法集、风险点 |
 | [06-auth-and-discovery.md](./06-auth-and-discovery.md) | 本地 server 发现（`server-runtime.json`）、bootstrap 凭据、换票与 WS upgrade |
 | [07-official-client-development.md](./07-official-client-development.md) | 官方客户端分层、日常开发循环、测试留存门槛与可借鉴做法清单 |
+| [08-ui-parity-review-checklist.md](./08-ui-parity-review-checklist.md) | UI 对齐评审清单：复用、上游 SVG、同步改动与验证门槛（按真实返工提炼） |
 
 ## 一句话结论
 

@@ -5,9 +5,10 @@
 
 use rune::tok::type_;
 use rune::{Color, El, TextEdit, TextStyle, Tx, col, el, icon, row, text, text_input};
+use rune_kit::{Dialog, Kit};
 
 use crate::icons;
-use crate::{AppState, color, connect, restore_device_defaults};
+use crate::{AppState, color, connect, restore_device_defaults, set_interface_font_size};
 use t3_contracts::ServerConfig;
 
 /// t3code `SettingsSidebarNav`: `w-60` = 15rem = 240pt。
@@ -338,17 +339,30 @@ fn settings_content(s: &AppState, p: Palette) -> El {
             row()
                 .key("settings-content-header")
                 .w_full()
+                .h(48.0)
                 .gap(10.0)
                 .items_center()
+                .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
                 .child(icon(s.settings_section.icon(), 18.0).color(p.fg))
-                .child(text(title).font(type_::TITLE).color(p.fg))
+                .child(
+                    text(format!("Settings / {title}"))
+                        .font(type_::TITLE)
+                        .color(p.fg),
+                )
                 .child(el().grow(1.0))
-                .child(action_button(
-                    "settings-back",
-                    "返回会话",
-                    p,
-                    |s: &mut AppState, _: &mut Tx| close(s),
-                )),
+                .child(
+                    row()
+                        .key("settings-close")
+                        .w(28.0)
+                        .h(28.0)
+                        .radius(6.0)
+                        .center()
+                        .hover(p.hover)
+                        .role("button")
+                        .label("关闭设置")
+                        .on_press(|s: &mut AppState, _: &mut Tx| close(s))
+                        .child(icon(&icons::X, 16.0).color(p.muted)),
+                ),
         );
     let info = &s.server_info;
     match s.settings_section {
@@ -401,6 +415,40 @@ fn settings_content(s: &AppState, p: Palette) -> El {
                     "Theme",
                     "对齐 t3code 深色主题：主画布 #0a0a0a，侧边栏 #000000。",
                     "Dark",
+                    p,
+                ))
+                .child(setting_row(
+                    "Interface font size",
+                    "对齐 t3code fontSizeInterface（12–20）；按 13rem×字号放大侧边栏最小宽度。",
+                    &format!("{} px", s.interface_font_size),
+                    p,
+                ))
+                .child(
+                    row()
+                        .key("settings-font-actions")
+                        .w_full()
+                        .gap(8.0)
+                        .child(action_button(
+                            "settings-font-dec",
+                            "− 1px",
+                            p,
+                            |s: &mut AppState, _: &mut Tx| {
+                                set_interface_font_size(s, s.interface_font_size.saturating_sub(1));
+                            },
+                        ))
+                        .child(action_button(
+                            "settings-font-inc",
+                            "+ 1px",
+                            p,
+                            |s: &mut AppState, _: &mut Tx| {
+                                set_interface_font_size(s, s.interface_font_size + 1);
+                            },
+                        )),
+                )
+                .child(setting_row(
+                    "Minimum sidebar width",
+                    "t3code resolveThreadSidebarMinimumWidth = max(13rem, 13×fontSizeInterface, ceil(brandWidth))。",
+                    &format!("{:.0} pt", crate::resolve_sidebar_minimum_width(s.interface_font_size)),
                     p,
                 ))
                 .child(setting_row(
@@ -486,18 +534,31 @@ fn settings_content(s: &AppState, p: Palette) -> El {
     })
 }
 
-/// 完整设置视图：左侧 240pt 导航 + 1px 全高分割线 + 右侧内容。
-pub fn view(s: &AppState) -> El {
+/// 设置模态对话框（对齐 t3code v0.1.18 `AppRouteModal`）：
+/// 遮罩 + 居中大面板（1200×760 窗口下 1120×680、40pt 外边距），
+/// 面板内为 240pt 导航 + 1px 分割线 + 右侧内容；会话主区域仍在背景中。
+pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
     let p = palette();
-    row()
+    let surface = row()
         .key("settings-view")
         .w_full()
-        .grow(1.0)
-        .min_h(0.0)
+        .h_full()
         .fill(p.bg)
         .child(settings_nav(s, p))
         .child(el().key("settings-divider").w(1.0).h_full().fill(p.divider))
-        .child(settings_content(s, p))
+        .child(settings_content(s, p));
+    Dialog::new("settings-dialog", "Settings")
+        .open(s.settings_open)
+        .width(1120.0)
+        .height(680.0)
+        .layer_margin(40.0)
+        .header(false)
+        .body_padded(false)
+        .body_scrollable(false)
+        .click_outside(true)
+        .on_close(|s: &mut AppState| close(s))
+        .child(surface)
+        .build(&Kit::neutral(true), layer);
 }
 
 /// 初始设置状态（供 `base_state` 构造）。

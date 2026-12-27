@@ -116,13 +116,20 @@ prove base="":
         --token="$(cat {{token_file}})"
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/settings_nav.json" --settings-nav
     ./target/debug/aa-t3code \
-        --script "{{justfile_directory()}}/scripts/proof/settings_back.json" \
-        --tree "{{justfile_directory()}}/tmp/proof/settings_back.json" \
+        --script "{{justfile_directory()}}/scripts/proof/settings_close.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/settings_close.json" \
         --at 4.0 \
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
-    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/settings_back.json" --settings-back
-    @echo "proof: head.png + tree.json + interact.json + collapsed.json + filtered.json + resized.json + settings.json + settings_nav.json + settings_back.json"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/settings_close.json" --settings-close
+    ./target/debug/aa-t3code \
+        --script "{{justfile_directory()}}/scripts/proof/settings_min_width.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/min_width.json" \
+        --at 4.5 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/min_width.json" --min-width
+    @echo "proof: head.png + tree.json + interact.json + collapsed.json + filtered.json + resized.json + settings.json + settings_nav.json + settings_close.json + min_width.json"
     if [ -n "{{base}}" ]; then \
         git show "{{base}}:apps/t3code/src/main.rs" > /dev/null; \
         echo "base={{base}} (compare manually with head.png)"; \

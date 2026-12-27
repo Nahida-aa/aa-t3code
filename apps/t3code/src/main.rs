@@ -38,10 +38,10 @@ const SIDEBAR_DEFAULT_W: f32 = prefs::DEFAULT_SIDEBAR_WIDTH;
 const SIDEBAR_MIN_WIDTH_REM: f32 = 13.0;
 const SIDEBAR_MIN_W: f32 = SIDEBAR_MIN_WIDTH_REM * 16.0;
 const MAIN_CONTENT_MIN_W: f32 = 40.0 * 16.0;
-/// `SidebarBrandWidthProbe`：桌面左侧 titlebar 内容起点 + 品牌字标 + 右侧 12pt 留白。
-const SIDEBAR_BRAND_W: f32 = 112.0;
-/// t3code `DEFAULT_INTERFACE_FONT_SIZE` = 16。
-const INTERFACE_FONT_SIZE: f32 = 16.0;
+/// `SidebarBrandWidthProbe` 实测的品牌区宽度（`index.css` + `SidebarChrome.tsx`）：
+/// `workspace-titlebar-content-left`(50) + T3Wordmark(≈17) + gap(4) + "Code"(≈32)
+/// + Electron 双按钮占位(2×28) + 探针 pr-3(12) ≈ 171pt。
+const SIDEBAR_BRAND_W: f32 = 171.0;
 /// t3code `SIDEBAR_COLLAPSE_DRAG_RATIO` = 0.75：拖到低于最小宽度的 25% 时折叠。
 const SIDEBAR_COLLAPSE_DRAG_RATIO: f32 = 0.75;
 const POLL_MS: u64 = 100;
@@ -116,6 +116,7 @@ struct AppState {
     composer: TextEdit,
     sidebar_open: bool,
     sidebar_width: f32,
+    interface_font_size: u8,
     /// 当前按项目筛选的 project id。
     project_scope: Option<String>,
     settings_open: bool,
@@ -232,12 +233,22 @@ fn device_defaults() -> prefs::UiPrefs {
 fn restore_device_defaults(s: &mut AppState) {
     let defaults = device_defaults();
     s.sidebar_open = defaults.sidebar_open;
-    s.sidebar_width = clamp_sidebar_width(defaults.sidebar_width, WINDOW_W);
+    s.interface_font_size = defaults.interface_font_size;
+    s.sidebar_width = clamp_sidebar_width(defaults.sidebar_width, WINDOW_W, s.interface_font_size);
     persist_ui(s);
 }
 
 fn nudge_sidebar_width(s: &mut AppState, delta: f32) {
-    s.sidebar_width = clamp_sidebar_width(s.sidebar_width + delta, WINDOW_W);
+    s.sidebar_width = clamp_sidebar_width(s.sidebar_width + delta, WINDOW_W, s.interface_font_size);
+    persist_ui(s);
+}
+
+fn set_interface_font_size(s: &mut AppState, size: u8) {
+    s.interface_font_size = size.clamp(
+        prefs::MIN_INTERFACE_FONT_SIZE,
+        prefs::MAX_INTERFACE_FONT_SIZE,
+    );
+    s.sidebar_width = clamp_sidebar_width(s.sidebar_width, WINDOW_W, s.interface_font_size);
     persist_ui(s);
 }
 
@@ -264,7 +275,12 @@ fn base_state(
         timeline: TimelineState::new(),
         composer: TextEdit::default(),
         sidebar_open: prefs.sidebar_open,
-        sidebar_width: clamp_sidebar_width(prefs.sidebar_width, WINDOW_W),
+        sidebar_width: clamp_sidebar_width(
+            prefs.sidebar_width,
+            WINDOW_W,
+            prefs.interface_font_size,
+        ),
+        interface_font_size: prefs.interface_font_size,
         project_scope: None,
         settings_open,
         settings_section,
@@ -284,6 +300,7 @@ fn persist_ui(s: &AppState) {
     prefs::save(&prefs::UiPrefs {
         sidebar_open: s.sidebar_open,
         sidebar_width: s.sidebar_width,
+        interface_font_size: s.interface_font_size,
     });
 }
 
@@ -470,22 +487,23 @@ fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
 
 /// t3code v0.1.18 `resolveThreadSidebarMinimumWidth`：
 /// `max(13rem, 13 * fontSizeInterface, ceil(brandWidth))`。
-fn resolve_sidebar_minimum_width() -> f32 {
+fn resolve_sidebar_minimum_width(interface_font_size: u8) -> f32 {
     SIDEBAR_MIN_W
-        .max(SIDEBAR_MIN_WIDTH_REM * INTERFACE_FONT_SIZE)
+        .max(SIDEBAR_MIN_WIDTH_REM * f32::from(interface_font_size))
         .max(SIDEBAR_BRAND_W.ceil())
 }
 
 /// t3code `clampThreadSidebarWidth` + `resolveThreadSidebarMaximumWidth`。
-fn clamp_sidebar_width(width: f32, viewport_w: f32) -> f32 {
-    let min = resolve_sidebar_minimum_width();
+fn clamp_sidebar_width(width: f32, viewport_w: f32, interface_font_size: u8) -> f32 {
+    let min = resolve_sidebar_minimum_width(interface_font_size);
     let max = (viewport_w - MAIN_CONTENT_MIN_W).max(min);
     width.clamp(min, max)
 }
 
 /// 拖过最小宽度的 25% 时折叠侧边栏（t3code `SIDEBAR_COLLAPSE_DRAG_RATIO`）。
-fn should_collapse_on_drag(raw_width: f32) -> bool {
-    raw_width < resolve_sidebar_minimum_width() * (1.0 - SIDEBAR_COLLAPSE_DRAG_RATIO)
+fn should_collapse_on_drag(raw_width: f32, interface_font_size: u8) -> bool {
+    raw_width
+        < resolve_sidebar_minimum_width(interface_font_size) * (1.0 - SIDEBAR_COLLAPSE_DRAG_RATIO)
 }
 
 /// 侧边栏底部的图标按钮（与 t3code SidebarUtilityItem 同构）。
@@ -514,7 +532,7 @@ fn sidebar_icon_button(
 /// 纯黑背景、独立于主画布的 1px 全高分割线、固定顶部 chrome 与底部 footer，
 /// 仅项目/线程列表滚动；右缘 rail 可拖拽宽度（双击复位、拖过阈值折叠）。
 fn sidebar(s: &AppState, cx: &mut Cx<AppState>, _t: &tok::Theme) -> El {
-    let width = clamp_sidebar_width(s.sidebar_width, cx.window_size().0);
+    let width = clamp_sidebar_width(s.sidebar_width, cx.window_size().0, s.interface_font_size);
     let st = sidebar_style();
     let insets = cx.chrome_insets();
     let panel_w = (width - 1.0).max(0.0);
@@ -743,13 +761,14 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, _t: &tok::Theme) -> El {
                 Phase::Down => d.data = s.sidebar_width,
                 Phase::Move => {
                     // 渲染宽度限幅；原始宽度保存在 d.data + d.dx，供拖过阈值折叠判断。
-                    s.sidebar_width = clamp_sidebar_width(d.data + d.dx, viewport_w);
+                    s.sidebar_width =
+                        clamp_sidebar_width(d.data + d.dx, viewport_w, s.interface_font_size);
                 }
                 Phase::Up => {
                     // 双击复位宽度（aacode SidebarResetWidth）；拖动过 4pt 不会计为双击。
                     if d.clicks == 2 {
                         s.sidebar_width = SIDEBAR_DEFAULT_W;
-                    } else if should_collapse_on_drag(d.data + d.dx) {
+                    } else if should_collapse_on_drag(d.data + d.dx, s.interface_font_size) {
                         s.sidebar_open = false;
                     }
                     persist_ui(s);
@@ -867,7 +886,11 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     });
 
     // 全高侧边栏（纯黑）+ 右侧主区域（#0a0a0a）：两者背景不同，中间 1px 分割线全高。
-    // 设置打开时替换主区域内容，不占用额外浮层。
+    // 设置以模态对话框叠在会话之上（t3code AppRouteModal），会话内容仍在背景中。
+    let mut layer = Vec::new();
+    if s.settings_open {
+        settings::build_dialog(s, &mut layer);
+    }
     row()
         .key("root")
         .w_full()
@@ -886,12 +909,9 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 .min_w(0.0)
                 .fill(t.bg)
                 .child(titlebar(s, cx, &t))
-                .child(if s.settings_open {
-                    settings::view(s)
-                } else {
-                    session_view(s, &t)
-                }),
+                .child(session_view(s, &t)),
         )
+        .children(layer)
 }
 
 /// 标题栏：参考 aacode 的 `TitleBar`（Catppuccin crust 底色、项目 / 线程标题、状态右侧）。
@@ -1075,6 +1095,7 @@ mod tests {
             composer: TextEdit::default(),
             sidebar_open: true,
             sidebar_width: SIDEBAR_DEFAULT_W,
+            interface_font_size: prefs::DEFAULT_INTERFACE_FONT_SIZE,
             project_scope: None,
             settings_open: false,
             settings_section: SettingsSection::General,
@@ -1183,14 +1204,18 @@ mod tests {
 
     #[test]
     fn sidebar_width_respects_t3code_bounds() {
-        assert_eq!(resolve_sidebar_minimum_width(), 208.0);
-        assert_eq!(clamp_sidebar_width(100.0, WINDOW_W), SIDEBAR_MIN_W);
-        assert_eq!(clamp_sidebar_width(320.0, WINDOW_W), 320.0);
+        let font = prefs::DEFAULT_INTERFACE_FONT_SIZE;
+        assert_eq!(resolve_sidebar_minimum_width(font), 208.0);
+        // 13 * fontSizeInterface 主导（16→208，20→260）；对齐 t3code 的字体缩放规则。
+        assert_eq!(resolve_sidebar_minimum_width(20), 260.0);
+        assert_eq!(clamp_sidebar_width(100.0, WINDOW_W, font), SIDEBAR_MIN_W);
+        assert_eq!(clamp_sidebar_width(100.0, WINDOW_W, 20), 260.0);
+        assert_eq!(clamp_sidebar_width(320.0, WINDOW_W, font), 320.0);
         // 1200 - 640 = 560 是最大宽度，保证主内容区至少 40rem。
-        assert_eq!(clamp_sidebar_width(900.0, WINDOW_W), 560.0);
-        // t3code SIDEBAR_COLLAPSE_DRAG_RATIO = 0.75 → 原始宽度 < 208 * 0.25 时折叠。
-        assert!(should_collapse_on_drag(50.0));
-        assert!(!should_collapse_on_drag(52.0));
+        assert_eq!(clamp_sidebar_width(900.0, WINDOW_W, font), 560.0);
+        // t3code SIDEBAR_COLLAPSE_DRAG_RATIO = 0.75 → 原始宽度 < min * 0.25 时折叠。
+        assert!(should_collapse_on_drag(50.0, font));
+        assert!(!should_collapse_on_drag(52.0, font));
     }
 
     #[test]

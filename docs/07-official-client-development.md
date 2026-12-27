@@ -157,12 +157,15 @@
 - [x] 对齐 t3code v0.1.18 侧边栏宽度约束与 aacode 双态切换图标：
       [threadSidebarWidth.ts](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/threadSidebarWidth.ts)
       的 `resolveThreadSidebarMinimumWidth` = `max(13rem, 13×fontSizeInterface, ceil(brandWidth))`，
-      最大宽度 = `viewport - 40rem`；拖拽原始宽度低于 `min × 0.25`（`SIDEBAR_COLLAPSE_DRAG_RATIO=0.75`）
-      时折叠侧边栏。侧边栏 toggle 参考 aacode `ThreadsSidebarLeftOpen/Closed`（左侧色块 80% / 10% 不透明），
+      最大宽度 = `viewport - 40rem`；`fontSizeInterface`（12–20，默认 16）持久化在 `prefs.rs` 并可在
+      Appearance 设置中调整，字号 20 时最小宽度随之变为 260pt；拖拽原始宽度低于
+      `min × 0.25`（`SIDEBAR_COLLAPSE_DRAG_RATIO=0.75`）时折叠侧边栏。
+      侧边栏 toggle 参考 aacode `ThreadsSidebarLeftOpen/Closed`（左侧色块 80% / 10% 不透明），
       展开与折叠状态图标不同（[icons.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/icons.rs)）。
-- [x] 设置页（[settings.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/settings.rs)）：
-      按 t3code v0.1.18 `settingsNavGroups` 的 Preferences → Connections → More 分组与 15rem 宽导航，
-      顶部搜索栏可按标题/关键词过滤；打开设置时**替换主区域内容**而非浮层覆盖时间线，
-      含 General / Appearance / Environments / Diagnostics / About 与真实 config snapshot 信息、
-      宽度微调与恢复默认、Connect 重试、返回会话。`just prove` 新增 `--settings` / `--settings-nav` /
-      `--settings-back` 三段断言。
+- [x] 设置模态对话框（[settings.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/settings.rs)）：
+      对齐 t3code v0.1.18 `AppRouteModal` + `SettingsSidebarNav`：全窗口遮罩 + 居中大面板
+      （1200×760 窗口下 40pt 边距、1120×680）、左上角关闭按钮与 Esc/点击遮罩关闭，会话主区域在背景中保留；
+      面板内为 `w-60`（240pt）分组导航（Preferences → Connections → More，顶部搜索过滤）
+      + 48pt 面包屑 header + 右侧内容（General / Appearance / Environments / Diagnostics / About，
+      含真实 config snapshot、宽度/字号微调、恢复默认、Connect 重试）。
+      `just prove` 新增 `--settings` / `--settings-nav` / `--settings-close` / `--min-width` 四段断言。

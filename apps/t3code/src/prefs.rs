@@ -9,12 +9,17 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_SIDEBAR_WIDTH: f32 = 256.0;
+/// t3code `DEFAULT_INTERFACE_FONT_SIZE` / `MIN` / `MAX`（`packages/contracts/src/settings.ts`）。
+pub const DEFAULT_INTERFACE_FONT_SIZE: u8 = 16;
+pub const MIN_INTERFACE_FONT_SIZE: u8 = 12;
+pub const MAX_INTERFACE_FONT_SIZE: u8 = 20;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UiPrefs {
     pub sidebar_open: bool,
     pub sidebar_width: f32,
+    pub interface_font_size: u8,
 }
 
 impl Default for UiPrefs {
@@ -22,6 +27,7 @@ impl Default for UiPrefs {
         Self {
             sidebar_open: true,
             sidebar_width: DEFAULT_SIDEBAR_WIDTH,
+            interface_font_size: DEFAULT_INTERFACE_FONT_SIZE,
         }
     }
 }
@@ -54,14 +60,23 @@ pub fn load_from(path: &Path) -> Option<UiPrefs> {
     let raw = std::fs::read_to_string(path).ok()?;
     let prefs: UiPrefs = serde_json::from_str(&raw).ok()?;
     // 旧文件里可能是 NaN/Infinity 之类的非法宽度，回退默认。
-    if prefs.sidebar_width.is_finite() && prefs.sidebar_width > 0.0 {
-        Some(prefs)
+    let sidebar_width = if prefs.sidebar_width.is_finite() && prefs.sidebar_width > 0.0 {
+        prefs.sidebar_width
     } else {
-        Some(UiPrefs {
-            sidebar_width: DEFAULT_SIDEBAR_WIDTH,
-            ..prefs
-        })
-    }
+        DEFAULT_SIDEBAR_WIDTH
+    };
+    let interface_font_size = if (MIN_INTERFACE_FONT_SIZE..=MAX_INTERFACE_FONT_SIZE)
+        .contains(&prefs.interface_font_size)
+    {
+        prefs.interface_font_size
+    } else {
+        DEFAULT_INTERFACE_FONT_SIZE
+    };
+    Some(UiPrefs {
+        sidebar_width,
+        interface_font_size,
+        ..prefs
+    })
 }
 
 pub fn save_to(path: &Path, prefs: &UiPrefs) -> std::io::Result<()> {
@@ -91,6 +106,7 @@ mod tests {
         let prefs = UiPrefs {
             sidebar_open: false,
             sidebar_width: 333.0,
+            interface_font_size: 18,
         };
         save_to(&path, &prefs).unwrap();
         assert_eq!(load_from(&path), Some(prefs));
@@ -107,6 +123,17 @@ mod tests {
         let loaded = load_from(&path).unwrap();
         assert!(!loaded.sidebar_open);
         assert_eq!(loaded.sidebar_width, DEFAULT_SIDEBAR_WIDTH);
+        assert_eq!(loaded.interface_font_size, DEFAULT_INTERFACE_FONT_SIZE);
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn out_of_range_interface_font_size_falls_back_to_default() {
+        let path = temp_path("font");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, r#"{"interface_font_size":99}"#).unwrap();
+        let loaded = load_from(&path).unwrap();
+        assert_eq!(loaded.interface_font_size, DEFAULT_INTERFACE_FONT_SIZE);
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 }

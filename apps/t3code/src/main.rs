@@ -5,6 +5,8 @@
 
 #![forbid(unsafe_code)]
 
+mod prefs;
+
 use std::sync::mpsc::Receiver;
 
 use aa_ui_rune::{icon_button, icons};
@@ -15,10 +17,10 @@ use rune::{
 };
 use rune_kit::{Kit, Markdown};
 use t3_client::{
-    ClientEvent, Cursor, RpcState, SupervisorConfig, SupervisorHandle, discover_origin,
-    mint_ws_ticket, spawn_supervisor,
+    ClientEvent, Cursor, RpcState, ShellApply, ShellState, SupervisorConfig, SupervisorHandle,
+    TimelineState, discover_origin, mint_ws_ticket, spawn_supervisor,
 };
-use t3_contracts::{ProjectedTurnItem, ShellSnapshot, ShellStreamItem, ThreadStreamItem};
+use t3_contracts::{ShellSnapshot, ShellStreamItem};
 use t3_protocol::ws_url;
 
 const WINDOW_W: f32 = 1200.0;
@@ -26,13 +28,21 @@ const WINDOW_H: f32 = 760.0;
 /// 对齐 aacode/zed 的 `TITLE_BAR_MIN_HEIGHT`（1.75×16px），比原来 44px 更紧凑。
 const TITLEBAR_H: f32 = 34.0;
 /// t3code `threadSidebarWidth.ts`：默认 16rem、最小 13rem、主内容至少 40rem。
-const SIDEBAR_DEFAULT_W: f32 = 256.0;
+const SIDEBAR_DEFAULT_W: f32 = prefs::DEFAULT_SIDEBAR_WIDTH;
 const SIDEBAR_MIN_W: f32 = 208.0;
 const MAIN_CONTENT_MIN_W: f32 = 640.0;
 const POLL_MS: u64 = 100;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ProjectRow {
+    id: String,
+    title: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct ThreadRow {
     id: String,
+    project_id: String,
     title: String,
     project_title: String,
     status: String,
@@ -43,13 +53,15 @@ struct ThreadRow {
 struct AppState {
     server_url: String,
     status: String,
-    projects: Vec<String>,
+    shell: ShellState,
+    projects: Vec<ProjectRow>,
     threads: Vec<ThreadRow>,
     selected_thread: Option<String>,
-    timeline: Vec<ProjectedTurnItem>,
+    timeline: TimelineState,
     composer: TextEdit,
     sidebar_open: bool,
     sidebar_width: f32,
+    /// 当前按项目筛选的 project id。
     project_scope: Option<String>,
     rx: Option<Receiver<ClientEvent>>,
     handle: Option<SupervisorHandle>,
@@ -86,20 +98,7 @@ fn initial() -> AppState {
                 creds.cookie,
             )),
             Err(e) => {
-                return AppState {
-                    server_url: ws,
-                    status: format!("换票失败: {e}"),
-                    projects: Vec::new(),
-                    threads: Vec::new(),
-                    selected_thread: None,
-                    timeline: Vec::new(),
-                    composer: TextEdit::default(),
-                    sidebar_open: true,
-                    sidebar_width: SIDEBAR_DEFAULT_W,
-                    project_scope: None,
-                    rx: None,
-                    handle: None,
-                };
+                return base_state(ws, format!("换票失败: {e}"), None, None);
             }
         },
         (None, None) => None,
@@ -114,20 +113,46 @@ fn initial() -> AppState {
     } else {
         format!("未提供凭据 · {ws}（用 --token=<credential> 或 --ws-ticket=<ticket>）")
     };
+    base_state(ws, status, rx, handle)
+}
+
+fn base_state(
+    server_url: String,
+    status: String,
+    rx: Option<Receiver<ClientEvent>>,
+    handle: Option<SupervisorHandle>,
+) -> AppState {
+    let prefs = if rune::is_headless() {
+        prefs::UiPrefs::default()
+    } else {
+        prefs::load()
+    };
     AppState {
-        server_url: ws,
+        server_url,
         status,
+        shell: ShellState::new(),
         projects: Vec::new(),
         threads: Vec::new(),
         selected_thread: None,
-        timeline: Vec::new(),
+        timeline: TimelineState::new(),
         composer: TextEdit::default(),
-        sidebar_open: true,
-        sidebar_width: SIDEBAR_DEFAULT_W,
+        sidebar_open: prefs.sidebar_open,
+        sidebar_width: clamp_sidebar_width(prefs.sidebar_width, WINDOW_W),
         project_scope: None,
         rx,
         handle,
     }
+}
+
+/// 把侧边栏宽度与折叠状态写到本地配置（headless 验证运行不落盘）。
+fn persist_ui(s: &AppState) {
+    if rune::is_headless() {
+        return;
+    }
+    prefs::save(&prefs::UiPrefs {
+        sidebar_open: s.sidebar_open,
+        sidebar_width: s.sidebar_width,
+    });
 }
 
 fn start_supervisor(
@@ -154,13 +179,29 @@ fn json_str(value: &serde_json::Value, key: &str) -> String {
         .to_owned()
 }
 
-fn thread_row(
-    value: &serde_json::Value,
-    project_titles: &std::collections::HashMap<String, String>,
-) -> ThreadRow {
+fn project_rows(shell: &ShellState) -> Vec<ProjectRow> {
+    shell
+        .projects
+        .iter()
+        .filter_map(|p| {
+            let id = json_str(p, "id");
+            if id.is_empty() {
+                return None;
+            }
+            let title = json_str(p, "title");
+            Some(ProjectRow {
+                title: if title.is_empty() { id.clone() } else { title },
+                id,
+            })
+        })
+        .collect()
+}
+
+fn thread_row(value: &serde_json::Value, shell: &ShellState) -> ThreadRow {
     let id = json_str(value, "id");
     let title = json_str(value, "title");
     let title = if title.is_empty() { id.clone() } else { title };
+    let project_id = json_str(value, "projectId");
     let status = json_str(value, "status");
     let provider = json_str(value, "providerInstanceId");
     // ISO 时间 "2026-12-27T20:34:11.247Z" → "12-27 20:34"（对齐 t3code 行首右侧时间）
@@ -169,11 +210,9 @@ fn thread_row(
         .map(|s| s.replace('T', " "))
         .unwrap_or_default();
     ThreadRow {
-        project_title: project_titles
-            .get(&json_str(value, "projectId"))
-            .cloned()
-            .unwrap_or_default(),
+        project_title: shell.project_title(&project_id).unwrap_or("").to_owned(),
         id,
+        project_id,
         title,
         status,
         provider,
@@ -181,43 +220,47 @@ fn thread_row(
     }
 }
 
-fn apply_shell_snapshot(s: &mut AppState, snapshot: ShellSnapshot) {
-    if let Some(projects) = non_empty_projects(&snapshot) {
-        s.projects = projects;
+/// 从领域状态 `ShellState` 派生视图行，并在选中线程/项目被删除时回退。
+fn refresh_shell_rows(s: &mut AppState) {
+    s.projects = project_rows(&s.shell);
+    s.threads = s
+        .shell
+        .threads
+        .iter()
+        .map(|t| thread_row(t, &s.shell))
+        .collect();
+    if let Some(scope) = s.project_scope.clone()
+        && !s.projects.iter().any(|p| p.id == scope)
+    {
+        s.project_scope = None;
     }
-    if !snapshot.threads.is_empty() {
-        // server 偶尔推送 eventLogId=None、threads=[] 的中间态快照；
-        // 不让它清掉已经渲染的线程列表，避免选中订阅与 UI 失步。
-        let project_titles: std::collections::HashMap<String, String> = snapshot
-            .projects
-            .iter()
-            .filter_map(|p| {
-                let id = json_str(p, "id");
-                let title = json_str(p, "title");
-                (!id.is_empty() && !title.is_empty()).then_some((id, title))
-            })
-            .collect();
-        s.threads = snapshot
-            .threads
-            .iter()
-            .map(|t| thread_row(t, &project_titles))
-            .collect();
-    }
-    if s.selected_thread.is_none() {
-        s.selected_thread = s.threads.first().map(|t| t.id.clone());
-        if let (Some(handle), Some(id)) = (&s.handle, &s.selected_thread) {
-            handle.select_thread(Some(id.clone()));
+    let selected_exists = s
+        .selected_thread
+        .as_deref()
+        .is_some_and(|id| s.threads.iter().any(|t| t.id == id));
+    if !selected_exists {
+        let next = s.threads.first().map(|t| t.id.clone());
+        s.selected_thread = next.clone();
+        s.timeline.clear();
+        if let Some(handle) = &s.handle {
+            handle.select_thread(next);
         }
     }
 }
 
-fn non_empty_projects(snapshot: &ShellSnapshot) -> Option<Vec<String>> {
-    let projects: Vec<String> = snapshot
-        .projects
-        .iter()
-        .filter_map(|p| p.get("title").and_then(|v| v.as_str()).map(str::to_owned))
-        .collect();
-    (!projects.is_empty()).then_some(projects)
+fn apply_shell_item(s: &mut AppState, item: &ShellStreamItem) -> ShellApply {
+    // `MissingThread`：线程被 shell 省略（旧 settled/subagent）时找不到 patch 目标，
+    // 忽略该行并等待后续快照补齐，不影响已渲染列表。
+    let outcome = s.shell.apply_item(item);
+    if outcome == ShellApply::Applied {
+        refresh_shell_rows(s);
+    }
+    outcome
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+fn apply_shell_snapshot(s: &mut AppState, snapshot: ShellSnapshot) -> ShellApply {
+    apply_shell_item(s, &ShellStreamItem::Snapshot { snapshot })
 }
 
 fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
@@ -234,40 +277,33 @@ fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
                     config.environment.label, config.environment.server_version
                 );
             }
-            ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot }) => {
-                apply_shell_snapshot(s, snapshot);
-            }
-            ClientEvent::Shell(ShellStreamItem::SnapshotRequired)
-            | ClientEvent::SnapshotRequired => {
-                s.status = "HTTP shell snapshot 回退中…".to_owned();
-            }
-            ClientEvent::Shell(ShellStreamItem::Cursor { sequence }) => {
-                s.status = format!("已同步 · sequence {sequence}");
-            }
-            ClientEvent::Thread {
-                thread_id,
-                item: ThreadStreamItem::Snapshot { projection, .. },
-            } => {
-                if s.selected_thread.as_deref() == Some(thread_id.as_str()) {
-                    s.timeline = projection.visible_turn_items;
+            ClientEvent::Shell(item) => {
+                let outcome = apply_shell_item(s, &item);
+                match item {
+                    ShellStreamItem::Snapshot { .. } => {}
+                    ShellStreamItem::Cursor { sequence } => {
+                        s.status = format!("已同步 · sequence {sequence}");
+                    }
+                    ShellStreamItem::SnapshotRequired => {
+                        s.status = "HTTP shell snapshot 回退中…".to_owned();
+                    }
+                    delta
+                        if outcome == ShellApply::Applied && delta.cursor_sequence().is_some() =>
+                    {
+                        s.status = format!(
+                            "侧边栏已更新 · seq {}",
+                            delta.cursor_sequence().unwrap_or_default()
+                        );
+                    }
+                    _ => {}
                 }
             }
-            ClientEvent::Thread {
-                thread_id,
-                item: ThreadStreamItem::TextDelta { item_id, delta, .. },
-            } => {
-                if s.selected_thread.as_deref() == Some(thread_id.as_str())
-                    && let (Some(id), Some(delta)) = (item_id, delta)
-                    && let Some(entry) = s.timeline.iter_mut().find(|e| e.source_item_id == id)
-                {
-                    match &mut entry.item {
-                        t3_contracts::TurnItem::UserMessage { text }
-                        | t3_contracts::TurnItem::AssistantMessage { text, .. }
-                        | t3_contracts::TurnItem::Reasoning { text, .. } => {
-                            text.push_str(&delta);
-                        }
-                        _ => {}
-                    }
+            ClientEvent::SnapshotRequired => {
+                s.status = "HTTP shell snapshot 回退中…".to_owned();
+            }
+            ClientEvent::Thread { thread_id, item } => {
+                if s.selected_thread.as_deref() == Some(thread_id.as_str()) {
+                    s.timeline.apply_stream_item(&item);
                 }
             }
             ClientEvent::CommandResult { result, .. } => {
@@ -288,8 +324,6 @@ fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
             }
             ClientEvent::State(_)
             | ClientEvent::Config(_)
-            | ClientEvent::Shell(_)
-            | ClientEvent::Thread { .. }
             | ClientEvent::Cancelled { .. }
             | ClientEvent::Raw { .. } => {}
         }
@@ -325,7 +359,10 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
             .hover(t.hover)
             .role("button")
             .label("折叠侧边栏")
-            .on_press(|s: &mut AppState, _: &mut Tx| s.sidebar_open = false)
+            .on_press(|s: &mut AppState, _: &mut Tx| {
+                s.sidebar_open = false;
+                persist_ui(s);
+            })
             .child(text("☰").font(type_::LABEL).color(t.text_secondary))
             .child(text("Threads").font(type_::TITLE).color(t.text))
             .child(el().grow(1.0))
@@ -343,8 +380,8 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
                 .color(t.text_secondary.alpha(0.7)),
         );
         for (idx, project) in s.projects.iter().enumerate() {
-            let scoped = s.project_scope.as_deref() == Some(project.as_str());
-            let value = project.clone();
+            let scoped = s.project_scope.as_deref() == Some(project.id.as_str());
+            let id = project.id.clone();
             body = body.child(
                 row()
                     .key(format!("project-{idx}"))
@@ -356,18 +393,23 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
                     .fill(if scoped { t.hover } else { t.card })
                     .hover(t.hover)
                     .on_press(move |s: &mut AppState, _: &mut Tx| {
-                        s.project_scope = if s.project_scope.as_deref() == Some(value.as_str()) {
+                        s.project_scope = if s.project_scope.as_deref() == Some(id.as_str()) {
                             None
                         } else {
-                            Some(value.clone())
+                            Some(id.clone())
                         };
                     })
                     .items_center()
                     .child(text("◆").font(type_::LABEL).color(t.indicator))
-                    .child(text(project.clone()).font(type_::BODY).color(t.text)),
+                    .child(text(project.title.clone()).font(type_::BODY).color(t.text)),
             );
         }
-        if let Some(scope) = &s.project_scope {
+        if let Some(scope) = s.project_scope.as_deref() {
+            let title = s
+                .projects
+                .iter()
+                .find(|p| p.id == scope)
+                .map_or(scope, |p| p.title.as_str());
             body = body.child(
                 row()
                     .key("clear-scope")
@@ -377,7 +419,7 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
                     .hover(t.hover)
                     .on_press(|s: &mut AppState, _: &mut Tx| s.project_scope = None)
                     .child(
-                        text(format!("筛选: {scope} ×"))
+                        text(format!("筛选: {title} ×"))
                             .font(type_::LABEL)
                             .color(t.indicator),
                     ),
@@ -393,11 +435,11 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
     if s.threads.is_empty() {
         body = body.child(text("还没有线程").font(type_::BODY).color(t.text_secondary));
     }
-    for row_data in s.threads.iter().filter(|t| {
-        s.project_scope
-            .as_deref()
-            .is_none_or(|p| t.project_title == p)
-    }) {
+    for row_data in s
+        .threads
+        .iter()
+        .filter(|t| s.project_scope.as_deref().is_none_or(|p| t.project_id == p))
+    {
         let selected = s.selected_thread.as_deref() == Some(row_data.id.as_str());
         let id = row_data.id.clone();
         // t3code 默认三行布局（threadRowLayout.ts:79）：
@@ -484,6 +526,7 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
                     if d.clicks == 2 {
                         s.sidebar_width = SIDEBAR_DEFAULT_W;
                     }
+                    persist_ui(s);
                 }
             }
         });
@@ -492,7 +535,7 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
 
 fn timeline(s: &AppState, t: &tok::Theme) -> El {
     let mut col_el = col().w_full().h_full().px(20.0).py(14.0).gap(10.0);
-    if s.timeline.is_empty() {
+    if s.timeline.items.is_empty() {
         return col_el.child(
             text("选择一个线程，时间线将在 subscribeThread 快照到达后显示")
                 .font(type_::BODY)
@@ -500,7 +543,7 @@ fn timeline(s: &AppState, t: &tok::Theme) -> El {
         );
     }
     let kit = Kit::neutral(true);
-    for (idx, item) in s.timeline.iter().enumerate() {
+    for (idx, item) in s.timeline.items.iter().enumerate() {
         let label = item.item.label().to_owned();
         let md = item.item.markdown();
         let mut card = col()
@@ -570,7 +613,7 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                         "项目 {} · 线程 {} · 时间线 {} 项",
                         s.projects.len(),
                         s.threads.len(),
-                        s.timeline.len()
+                        s.timeline.items.len()
                     ))
                     .font(type_::LABEL)
                     .color(t.text_secondary),
@@ -633,7 +676,10 @@ fn titlebar(s: &AppState, cx: &Cx<AppState>, t: &tok::Theme) -> El {
                 .hover(t.hover)
                 .role("button")
                 .label("展开侧边栏")
-                .on_press(|s: &mut AppState, _: &mut Tx| s.sidebar_open = true)
+                .on_press(|s: &mut AppState, _: &mut Tx| {
+                    s.sidebar_open = true;
+                    persist_ui(s);
+                })
                 .child(text("☰").font(type_::LABEL).color(t.text)),
         );
     }
@@ -646,7 +692,7 @@ fn titlebar(s: &AppState, cx: &Cx<AppState>, t: &tok::Theme) -> El {
                     .color(t.text_secondary.alpha(0.6)),
             )
             .child(
-                text(s.projects[0].clone())
+                text(s.projects[0].title.clone())
                     .font(type_::LABEL)
                     .color(t.text_secondary),
             );
@@ -742,10 +788,11 @@ mod tests {
         AppState {
             server_url: String::new(),
             status: String::new(),
+            shell: ShellState::new(),
             projects: Vec::new(),
             threads: Vec::new(),
             selected_thread: None,
-            timeline: Vec::new(),
+            timeline: TimelineState::new(),
             composer: TextEdit::default(),
             sidebar_open: true,
             sidebar_width: SIDEBAR_DEFAULT_W,
@@ -755,27 +802,99 @@ mod tests {
         }
     }
 
+    fn test_snapshot() -> ShellSnapshot {
+        ShellSnapshot {
+            event_log_id: Some("log-1".into()),
+            snapshot_sequence: 5,
+            projects: vec![serde_json::json!({ "id": "p1", "title": "t3code" })],
+            threads: vec![
+                serde_json::json!({ "id": "t1", "projectId": "p1", "title": "New thread", "status": "ready" }),
+                serde_json::json!({ "id": "t2", "projectId": "p1", "title": "Second", "status": "running" }),
+            ],
+            archived_threads: Vec::new(),
+        }
+    }
+
     #[test]
     fn transient_empty_snapshot_does_not_wipe_visible_rows() {
         let mut s = empty_state();
-        apply_shell_snapshot(
-            &mut s,
-            ShellSnapshot {
-                event_log_id: Some("log-1".into()),
-                projects: vec![serde_json::json!({ "title": "t3code" })],
-                threads: vec![serde_json::json!({ "id": "t1", "title": "New thread" })],
-                archived_threads: Vec::new(),
-            },
+        apply_shell_snapshot(&mut s, test_snapshot());
+        assert_eq!(
+            s.projects,
+            [ProjectRow {
+                id: "p1".into(),
+                title: "t3code".into()
+            }]
         );
-        assert_eq!(s.projects, ["t3code"]);
-        assert_eq!(s.threads.len(), 1);
+        assert_eq!(s.threads.len(), 2);
+        assert_eq!(s.threads[0].project_title, "t3code");
         assert_eq!(s.selected_thread.as_deref(), Some("t1"));
 
         // HTTP 回退偶尔返回 eventLogId=None 的中间态空快照，不应清空已渲染列表。
-        apply_shell_snapshot(&mut s, ShellSnapshot::default());
-        assert_eq!(s.projects, ["t3code"]);
-        assert_eq!(s.threads.len(), 1);
+        assert_eq!(
+            apply_shell_snapshot(&mut s, ShellSnapshot::default()),
+            ShellApply::Unchanged
+        );
+        assert_eq!(s.projects.len(), 1);
+        assert_eq!(s.threads.len(), 2);
         assert_eq!(s.selected_thread.as_deref(), Some("t1"));
+    }
+
+    #[test]
+    fn shell_delta_updates_rows_and_falls_back_when_selected_thread_is_removed() {
+        let mut s = empty_state();
+        apply_shell_snapshot(&mut s, test_snapshot());
+        s.project_scope = Some("p1".into());
+
+        // 线程 patch：只改标题与状态，保留 projectId。
+        apply_shell_item(
+            &mut s,
+            &ShellStreamItem::ThreadPatched {
+                sequence: 6,
+                location: "active".into(),
+                thread_id: "t1".into(),
+                patch: serde_json::json!({ "title": "Renamed", "status": "failed" }),
+            },
+        );
+        assert_eq!(s.threads[0].title, "Renamed");
+        assert_eq!(s.threads[0].status, "failed");
+        assert_eq!(s.threads[0].project_title, "t3code");
+
+        // 选中的线程被删除：时间线清空，回退到剩余的第一条。
+        s.selected_thread = Some("t1".into());
+        apply_shell_item(
+            &mut s,
+            &ShellStreamItem::ThreadRemoved {
+                sequence: 7,
+                location: "active".into(),
+                thread_id: "t1".into(),
+                deleted: Some(true),
+            },
+        );
+        assert_eq!(s.threads.len(), 1);
+        assert_eq!(s.selected_thread.as_deref(), Some("t2"));
+
+        // 项目改名同步到线程行标题；项目删除后筛选失效清理。
+        apply_shell_item(
+            &mut s,
+            &ShellStreamItem::ProjectUpdated {
+                sequence: 8,
+                project: serde_json::json!({ "id": "p1", "title": "Renamed Project" }),
+            },
+        );
+        assert_eq!(s.projects[0].title, "Renamed Project");
+        assert_eq!(s.threads[0].project_title, "Renamed Project");
+        apply_shell_item(
+            &mut s,
+            &ShellStreamItem::ProjectRemoved {
+                sequence: 9,
+                project_id: "p1".into(),
+            },
+        );
+        assert!(s.projects.is_empty());
+        assert_eq!(s.project_scope, None);
+        // 项目被删但线程行还在，project_title 变空。
+        assert_eq!(s.threads[0].project_title, "");
     }
 
     #[test]

@@ -420,14 +420,19 @@ fn handle_chunk_values(state: &mut ChunkState<'_>, request_id: RequestId, values
                                 state.shell_cursor.event_log_id = event_log_id.clone();
                             }
                         }
-                        ShellStreamItem::Cursor { sequence } => {
-                            state.shell_cursor.sequence = Some(*sequence);
-                        }
                         ShellStreamItem::SnapshotRequired => {
                             state.event_queue.push_back(ClientEvent::SnapshotRequired);
                             continue;
                         }
                         _ => {}
+                    }
+                    if let Some(sequence) = event.cursor_sequence() {
+                        state.shell_cursor.sequence = Some(
+                            state
+                                .shell_cursor
+                                .sequence
+                                .map_or(sequence, |current| current.max(sequence)),
+                        );
                     }
                     state.event_queue.push_back(ClientEvent::Shell(event));
                     continue;

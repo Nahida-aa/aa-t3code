@@ -204,13 +204,16 @@ fn apply_actions(
     }
     for action in step.actions {
         match action {
-            Action::SubscribeThread(id) => match conn.subscribe_thread(&id, &state.cursor) {
-                Ok(req_id) => *thread_sub_id = Some(req_id),
-                Err(e) => {
-                    let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
-                    return Some(Action::Stop);
+            Action::SubscribeThread(id) => {
+                let thread_cursor = state.thread_subscribe_cursor();
+                match conn.subscribe_thread(&id, &thread_cursor) {
+                    Ok(req_id) => *thread_sub_id = Some(req_id),
+                    Err(e) => {
+                        let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
+                        return Some(Action::Stop);
+                    }
                 }
-            },
+            }
             Action::InterruptThread => {
                 if let Some(old) = thread_sub_id.take() {
                     let _ = conn.interrupt(&old);

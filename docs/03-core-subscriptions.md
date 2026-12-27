@@ -121,12 +121,20 @@ opt-in 等客户端能正确处理对应恢复路径再开。
 - `orchestration.subscribeShell` 首个 chunk：`{"kind":"snapshot","snapshot":{"schemaVersion":2,
   "snapshotSequence":6,"threads":[...],"archivedThreads":[...],"eventLogId":"...","projects":[...]}}`。
   `eventLogId` / `afterSequence` 为 `None` 时**不要序列化成 `null`**，否则可能触发 schema 校验失败。
+  客户端消费 `project.updated` / `project.removed` / `thread.updated` / `thread.patched` /
+  `thread.removed` / `cursor` 推进 shell 游标；`thread.patched` 目标缺失时不推进游标（等待快照补齐）。
+  **shell 游标不能直接当线程订阅游标**：首次选择线程必须省略 `afterSequence` 取完整快照，
+  只有该线程已拿到快照后才用独立线程游标恢复，切换线程时重置（见 `state::SupervisorState`）。
 - `orchestration.subscribeThread` 带 `{"threadId":...,"acceptTextDeltas":true}` 时首个 chunk：
   `{"kind":"snapshot","snapshotSequence":3,"projection":{"thread":{...},"visibleTurnItems":[...]}}`；
   每条 `visibleTurnItems` 是 `{position, visibility, sourceThreadId, sourceItemId, item}`，
   `item.type` 包括 `user_message` / `assistant_message` / `reasoning` / `proposed_plan` / `todo_list` /
   `file_change` / `command_execution` / `notification`，字段为 camelCase（如 `file_name` 实际为 `fileName`）。
-- 文本增量是 `text-delta`：`{..., "itemId": "...", "delta": "..."}`（可拼到对应 `sourceItemId` 的 `text`）。
+- 文本增量是 `text-delta`：真实字段为
+  `{"kind":"text-delta","sequence":...,"target":"message"|"turn-item"|"plan","id":"...",
+  "mirrorItemId":"...","offset":12,"chunk":"...","done":true}`。`offset` 是 JS 字符串长度
+  （UTF-16 code units）；`target=message`/`plan` 通过 `mirrorItemId` 映射到镜像 turn item，
+  只有 `offset` 与当前长度一致时追加，`done: true` 结束 streaming（`t3_client::timeline`）。
 
 ## 3.7 机器经常离线
 

@@ -110,6 +110,27 @@ pub enum ShellStreamItem {
     Other,
 }
 
+impl ShellStreamItem {
+    /// 推进入 shell 游标的 sequence：快照用 `snapshotSequence`，delta/cursor 用自身 `sequence`。
+    pub fn cursor_sequence(&self) -> Option<u64> {
+        match self {
+            Self::Snapshot { snapshot } => {
+                (snapshot.snapshot_sequence > 0).then_some(snapshot.snapshot_sequence)
+            }
+            Self::Cursor { sequence } => Some(*sequence),
+            Self::Synchronized {
+                through_sequence, ..
+            } => *through_sequence,
+            Self::ProjectUpdated { sequence, .. }
+            | Self::ProjectRemoved { sequence, .. }
+            | Self::ThreadUpdated { sequence, .. }
+            | Self::ThreadPatched { sequence, .. }
+            | Self::ThreadRemoved { sequence, .. } => Some(*sequence),
+            Self::SnapshotRequired | Self::Other => None,
+        }
+    }
+}
+
 /// `OrchestrationV2ShellSnapshot`：项目与线程列表。
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -117,6 +138,9 @@ pub struct ShellSnapshot {
     /// 游标二元组的一半；与 `sequence` 成对持久化，数据库恢复后不能单用 sequence。
     #[serde(default)]
     pub event_log_id: Option<String>,
+    /// 快照对应的 shell sequence；小于等于它的增量视为过期。
+    #[serde(default)]
+    pub snapshot_sequence: u64,
     #[serde(default)]
     pub projects: Vec<Value>,
     #[serde(default)]
@@ -169,14 +193,25 @@ pub enum ThreadStreamItem {
         #[serde(default)]
         event: Value,
     },
+    /// `OrchestrationV2ThreadStreamItem` 的 `text-delta`（orchestrationV2.ts:5018）。
+    /// 当前 server 的真实字段是 `target` / `id` / `offset` / `chunk` / `done`；
+    /// `message` 与 `plan` 目标还会带 `mirrorItemId` 指向镜像的 turn item。
     #[serde(rename = "text-delta")]
     TextDelta {
         #[serde(default)]
         sequence: u64,
         #[serde(default)]
-        item_id: Option<String>,
+        target: String,
         #[serde(default)]
-        delta: Option<String>,
+        id: String,
+        #[serde(default)]
+        mirror_item_id: Option<String>,
+        #[serde(default)]
+        offset: usize,
+        #[serde(default)]
+        chunk: String,
+        #[serde(default)]
+        done: Option<bool>,
     },
     #[serde(rename = "cursor")]
     Cursor { sequence: u64 },
@@ -184,6 +219,21 @@ pub enum ThreadStreamItem {
     SnapshotRequired,
     #[serde(other)]
     Other,
+}
+
+impl ThreadStreamItem {
+    /// 当前线程流游标推进值：快照用 `snapshotSequence`，事件/文本增量/cursor 用自身 `sequence`。
+    pub fn cursor_sequence(&self) -> Option<u64> {
+        match self {
+            Self::Snapshot {
+                snapshot_sequence, ..
+            } => (*snapshot_sequence > 0).then_some(*snapshot_sequence),
+            Self::Event { sequence, .. }
+            | Self::TextDelta { sequence, .. }
+            | Self::Cursor { sequence } => (*sequence > 0).then_some(*sequence),
+            Self::Synchronized { .. } | Self::SnapshotRequired | Self::Other => None,
+        }
+    }
 }
 
 /// `OrchestrationV2ThreadProjection` 中时间线渲染所需部分。
@@ -222,6 +272,8 @@ pub enum TurnItem {
     #[serde(rename = "assistant_message")]
     AssistantMessage {
         #[serde(default)]
+        message_id: String,
+        #[serde(default)]
         text: String,
         #[serde(default)]
         streaming: bool,
@@ -236,7 +288,11 @@ pub enum TurnItem {
     #[serde(rename = "proposed_plan")]
     ProposedPlan {
         #[serde(default)]
+        plan_id: String,
+        #[serde(default)]
         markdown: String,
+        #[serde(default)]
+        streaming: bool,
     },
     #[serde(rename = "todo_list")]
     TodoList {
@@ -266,6 +322,22 @@ pub enum TurnItem {
         #[serde(default)]
         body: String,
     },
+    #[serde(rename = "system_notice")]
+    SystemNotice {
+        #[serde(default)]
+        message: String,
+        #[serde(default)]
+        level: String,
+    },
+    #[serde(rename = "error")]
+    Error {
+        #[serde(default)]
+        title: String,
+        #[serde(default)]
+        message: String,
+        #[serde(default)]
+        failure: Value,
+    },
     #[serde(other)]
     #[default]
     Other,
@@ -282,6 +354,8 @@ impl TurnItem {
             Self::FileChange { .. } => "FILE CHANGE",
             Self::CommandExecution { .. } => "COMMAND",
             Self::Notification { .. } => "NOTICE",
+            Self::SystemNotice { .. } => "SYSTEM",
+            Self::Error { .. } => "ERROR",
             Self::Other => "ITEM",
         }
     }
@@ -291,11 +365,44 @@ impl TurnItem {
             Self::UserMessage { text }
             | Self::AssistantMessage { text, .. }
             | Self::Reasoning { text, .. }
-            | Self::ProposedPlan { markdown: text } => text.as_str(),
+            | Self::ProposedPlan { markdown: text, .. } => text.as_str(),
             Self::FileChange { file_name, .. } => file_name.as_str(),
             Self::CommandExecution { input } => input.as_str(),
-            Self::Notification { body, .. } => body.as_str(),
+            Self::Notification { body, .. } | Self::SystemNotice { message: body, .. } => {
+                body.as_str()
+            }
+            Self::Error {
+                title,
+                message,
+                failure,
+            } => {
+                let detail = failure
+                    .get("message")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                if !detail.is_empty() {
+                    detail
+                } else if !message.is_empty() {
+                    message.as_str()
+                } else {
+                    title.as_str()
+                }
+            }
             Self::TodoList { .. } | Self::Other => "",
+        }
+    }
+
+    /// 实时流事件里未知/空类型不进入时间线，避免出现空白卡片。
+    pub fn is_known(&self) -> bool {
+        !matches!(self, Self::Other)
+    }
+
+    pub fn stop_streaming(&mut self) {
+        match self {
+            Self::AssistantMessage { streaming, .. }
+            | Self::Reasoning { streaming, .. }
+            | Self::ProposedPlan { streaming, .. } => *streaming = false,
+            _ => {}
         }
     }
 
@@ -303,9 +410,8 @@ impl TurnItem {
     /// `FileChange` 用 diff fence 让 `rune-kit` 复用其 diff 高亮。
     pub fn markdown(&self) -> String {
         match self {
-            Self::UserMessage { text }
-            | Self::AssistantMessage { text, .. }
-            | Self::ProposedPlan { markdown: text } => text.clone(),
+            Self::UserMessage { text } | Self::AssistantMessage { text, .. } => text.clone(),
+            Self::ProposedPlan { markdown: text, .. } => text.clone(),
             Self::Reasoning { text, .. } if !text.trim().is_empty() => {
                 format!("> {}\n", text.trim().replace('\n', "\n> "))
             }
@@ -354,6 +460,23 @@ impl TurnItem {
                     body.clone()
                 } else {
                     format!("**{title}**\n\n{body}")
+                }
+            }
+            Self::SystemNotice { message, .. } => message.clone(),
+            Self::Error {
+                title,
+                message,
+                failure,
+            } => {
+                let detail = failure
+                    .get("message")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(message.as_str());
+                match (title.trim().is_empty(), detail.trim().is_empty()) {
+                    (false, false) => format!("**{title}**\n\n{detail}"),
+                    (false, true) => format!("**{title}**"),
+                    (true, false) => detail.to_owned(),
+                    (true, true) => String::new(),
                 }
             }
             Self::Other => String::new(),
@@ -562,5 +685,89 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(reasoning.markdown(), "> line1\n> line2\n");
+
+        let notice: TurnItem = serde_json::from_value(serde_json::json!({
+            "type": "system_notice",
+            "message": "context compacted",
+            "level": "info"
+        }))
+        .unwrap();
+        assert_eq!(notice.label(), "SYSTEM");
+        assert_eq!(notice.markdown(), "context compacted");
+        assert!(notice.is_known());
+
+        let error: TurnItem = serde_json::from_value(serde_json::json!({
+            "type": "error",
+            "title": "Provider failed",
+            "failure": { "message": "rate limited" }
+        }))
+        .unwrap();
+        assert_eq!(error.label(), "ERROR");
+        assert_eq!(error.body(), "rate limited");
+        assert_eq!(error.markdown(), "**Provider failed**\n\nrate limited");
+        assert!(error.is_known());
+        assert!(!TurnItem::Other.is_known());
+    }
+
+    #[test]
+    fn shell_snapshot_sequence_and_text_delta_wire_fields_parse() {
+        let snap: ShellStreamItem = serde_json::from_value(serde_json::json!({
+            "kind": "snapshot",
+            "snapshot": {
+                "eventLogId": "log-1",
+                "snapshotSequence": 355,
+                "projects": [],
+                "threads": [],
+                "archivedThreads": []
+            }
+        }))
+        .unwrap();
+        assert_eq!(snap.cursor_sequence(), Some(355));
+        let ShellStreamItem::Snapshot { snapshot } = snap else {
+            panic!("expected snapshot");
+        };
+        assert_eq!(snapshot.snapshot_sequence, 355);
+
+        let delta: ThreadStreamItem = serde_json::from_value(serde_json::json!({
+            "kind": "text-delta",
+            "sequence": 356,
+            "target": "message",
+            "id": "msg-1",
+            "mirrorItemId": "item-1",
+            "offset": 12,
+            "chunk": " more",
+            "done": true
+        }))
+        .unwrap();
+        match delta {
+            ThreadStreamItem::TextDelta {
+                target,
+                id,
+                mirror_item_id,
+                offset,
+                chunk,
+                done,
+                ..
+            } => {
+                assert_eq!(target, "message");
+                assert_eq!(id, "msg-1");
+                assert_eq!(mirror_item_id.as_deref(), Some("item-1"));
+                assert_eq!(offset, 12);
+                assert_eq!(chunk, " more");
+                assert_eq!(done, Some(true));
+            }
+            other => panic!("unexpected: {other:?}"),
+        }
+
+        let patched: ShellStreamItem = serde_json::from_value(serde_json::json!({
+            "kind": "thread.patched",
+            "sequence": 357,
+            "location": "active",
+            "threadId": "t1",
+            "patch": { "status": "failed" }
+        }))
+        .unwrap();
+        assert_eq!(patched.cursor_sequence(), Some(357));
+        assert_eq!(ShellStreamItem::SnapshotRequired.cursor_sequence(), None);
     }
 }

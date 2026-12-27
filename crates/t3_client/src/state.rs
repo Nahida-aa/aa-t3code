@@ -3,7 +3,7 @@
 //! 这里只处理游标、线程选择与事件投影，不触碰 socket、不 sleep、不轮询。
 //! 真实监管者在 [crate::supervisor] 里驱动它；测试用 `FakeHost` 脚本精确推演。
 
-use t3_contracts::{HttpShellSnapshotResponse, ShellStreamItem};
+use t3_contracts::{HttpShellSnapshotResponse, ShellStreamItem, ThreadStreamItem};
 
 use crate::connection::{ClientEvent, Cursor, RpcState};
 
@@ -36,7 +36,13 @@ pub struct Step {
 /// 并且始终只有一个 active thread 持有 live stream。
 #[derive(Clone, Debug)]
 pub struct SupervisorState {
+    /// 全局 shell 游标。线程订阅不能复用它：shell 快照可能领先于尚未加载的线程，
+    /// server 会因此只回放增量而不发线程快照（官方客户端也有独立的线程游标）。
     pub cursor: Cursor,
+    /// 当前线程流的游标（只有已经拿到该线程快照后才可用于恢复）。
+    pub thread_cursor: Cursor,
+    /// `thread_cursor` 属于哪个线程；切换线程时重置，重连时保留。
+    thread_cursor_thread: Option<String>,
     pub active_thread: Option<String>,
     pub subscribed_thread: Option<String>,
     pub first_thread: Option<String>,
@@ -47,10 +53,30 @@ impl SupervisorState {
     pub fn new(cursor: Cursor) -> Self {
         Self {
             cursor,
+            thread_cursor: Cursor::default(),
+            thread_cursor_thread: None,
             active_thread: None,
             subscribed_thread: None,
             first_thread: None,
             interrupted: false,
+        }
+    }
+
+    /// 给 `subscribeThread` 用的游标：只有当前选中的线程已有快照/流数据时才恢复，
+    /// 首次选择线程或切换线程必须省略游标，让 server 发完整快照。
+    ///
+    /// 若复用 shell 游标，首次订阅会只带回放增量、没有线程快照，时间线会是空的。
+    pub fn thread_subscribe_cursor(&self) -> Cursor {
+        if self.thread_cursor.sequence.is_none() {
+            return Cursor::default();
+        }
+        Cursor {
+            sequence: self.thread_cursor.sequence,
+            event_log_id: self
+                .thread_cursor
+                .event_log_id
+                .clone()
+                .or_else(|| self.cursor.event_log_id.clone()),
         }
     }
 
@@ -71,6 +97,10 @@ impl SupervisorState {
                 actions: Vec::new(),
                 events: Vec::new(),
             };
+        }
+        if wanted != self.thread_cursor_thread {
+            self.thread_cursor = Cursor::default();
+            self.thread_cursor_thread = wanted.clone();
         }
         let mut actions = Vec::new();
         if self.subscribed_thread.take().is_some() {
@@ -102,7 +132,7 @@ impl SupervisorState {
                 events: Vec::new(),
             },
             ClientEvent::Shell(ShellStreamItem::Cursor { sequence }) => {
-                self.cursor.sequence = Some(sequence);
+                self.advance_shell_sequence(sequence);
                 Step {
                     actions: Vec::new(),
                     events: Vec::new(),
@@ -112,7 +142,8 @@ impl SupervisorState {
                 if snapshot.event_log_id.is_some() {
                     self.cursor.event_log_id = snapshot.event_log_id.clone();
                 }
-                self.cursor.sequence = None;
+                self.cursor.sequence =
+                    (snapshot.snapshot_sequence > 0).then_some(snapshot.snapshot_sequence);
                 if self.first_thread.is_none() {
                     self.first_thread = snapshot
                         .threads
@@ -125,6 +156,40 @@ impl SupervisorState {
                     events: vec![ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot })],
                 }
             }
+            // shell 增量也要推进游标（官方：每收到一个 delta 就提交 cursor）。
+            ClientEvent::Shell(item) => {
+                if let Some(sequence) = item.cursor_sequence() {
+                    self.advance_shell_sequence(sequence);
+                }
+                Step {
+                    actions: Vec::new(),
+                    events: vec![ClientEvent::Shell(item)],
+                }
+            }
+            ClientEvent::Thread { thread_id, item } => {
+                if self.thread_cursor_thread.as_deref() == Some(thread_id.as_str()) {
+                    match &item {
+                        ThreadStreamItem::Snapshot {
+                            snapshot_sequence, ..
+                        } if *snapshot_sequence > 0 => {
+                            self.thread_cursor.sequence = Some(*snapshot_sequence);
+                        }
+                        _ => {
+                            if let Some(sequence) = item.cursor_sequence() {
+                                self.thread_cursor.sequence = Some(
+                                    self.thread_cursor
+                                        .sequence
+                                        .map_or(sequence, |current| current.max(sequence)),
+                                );
+                            }
+                        }
+                    }
+                }
+                Step {
+                    actions: Vec::new(),
+                    events: vec![ClientEvent::Thread { thread_id, item }],
+                }
+            }
             ClientEvent::State(RpcState::Failed(_)) => Step {
                 actions: vec![Action::Stop],
                 events: vec![event],
@@ -134,6 +199,14 @@ impl SupervisorState {
                 events: vec![other],
             },
         }
+    }
+
+    fn advance_shell_sequence(&mut self, sequence: u64) {
+        self.cursor.sequence = Some(
+            self.cursor
+                .sequence
+                .map_or(sequence, |current| current.max(sequence)),
+        );
     }
 
     /// `snapshot-required` 的 HTTP 回退结果：快照与游标原子提交，然后重连。
@@ -153,6 +226,7 @@ impl SupervisorState {
                 self.first_thread = None;
                 let snapshot = t3_contracts::ShellSnapshot {
                     event_log_id,
+                    snapshot_sequence: 0,
                     projects,
                     threads,
                     archived_threads,
@@ -195,6 +269,7 @@ mod tests {
         ClientEvent::Shell(ShellStreamItem::Snapshot {
             snapshot: t3_contracts::ShellSnapshot {
                 event_log_id: event_log_id.map(str::to_owned),
+                snapshot_sequence: 0,
                 projects: Vec::new(),
                 threads,
                 archived_threads: Vec::new(),
@@ -337,5 +412,105 @@ mod tests {
         assert!(step.actions.is_empty());
         assert!(step.events.is_empty());
         assert_eq!(state.cursor.sequence, Some(4));
+    }
+
+    #[test]
+    fn shell_snapshot_and_deltas_advance_cursor_monotonically() {
+        let mut state = SupervisorState::new(Cursor::default());
+        state.on_event(ClientEvent::Shell(ShellStreamItem::Snapshot {
+            snapshot: t3_contracts::ShellSnapshot {
+                event_log_id: Some("log-1".into()),
+                snapshot_sequence: 355,
+                projects: Vec::new(),
+                threads: Vec::new(),
+                archived_threads: Vec::new(),
+            },
+        }));
+        assert_eq!(state.cursor.sequence, Some(355));
+
+        // 真实 server 的线程事件与 shell 事件会共用 sequence；较旧的 delta 不倒退游标。
+        let step = state.on_event(ClientEvent::Shell(ShellStreamItem::ThreadUpdated {
+            sequence: 355,
+            location: "active".into(),
+            thread: json!({"id": "t1"}),
+        }));
+        assert_eq!(state.cursor.sequence, Some(355));
+        assert_eq!(step.events.len(), 1);
+
+        state.on_event(ClientEvent::Shell(ShellStreamItem::ThreadPatched {
+            sequence: 358,
+            location: "active".into(),
+            thread_id: "t1".into(),
+            patch: json!({"status": "failed"}),
+        }));
+        assert_eq!(state.cursor.sequence, Some(358));
+        state.on_event(ClientEvent::Shell(ShellStreamItem::Cursor {
+            sequence: 360,
+        }));
+        state.on_event(ClientEvent::Shell(ShellStreamItem::ThreadRemoved {
+            sequence: 359,
+            location: "active".into(),
+            thread_id: "t1".into(),
+            deleted: Some(true),
+        }));
+        assert_eq!(state.cursor.sequence, Some(360));
+    }
+
+    #[test]
+    fn thread_subscribe_uses_thread_cursor_only_after_snapshot_and_resets_on_switch() {
+        let mut state = SupervisorState::new(Cursor {
+            sequence: Some(355),
+            event_log_id: Some("log-1".into()),
+        });
+        state.first_thread = Some("t1".into());
+        let step = state.reconcile();
+        assert_eq!(step.actions, vec![Action::SubscribeThread("t1".into())]);
+        // 只有 shell 游标、尚未拿到线程快照：不能带 afterSequence，否则只回放增量看不到历史。
+        assert_eq!(state.thread_subscribe_cursor(), Cursor::default());
+
+        state.on_event(ClientEvent::Thread {
+            thread_id: "t1".into(),
+            item: ThreadStreamItem::Snapshot {
+                snapshot_sequence: 120,
+                projection: t3_contracts::ThreadProjection::default(),
+            },
+        });
+        assert_eq!(
+            state.thread_subscribe_cursor(),
+            Cursor {
+                sequence: Some(120),
+                event_log_id: Some("log-1".into()),
+            }
+        );
+
+        // 重连保留线程游标，可以走增量恢复。
+        state.on_reconnect();
+        assert_eq!(
+            state.reconcile().actions,
+            vec![Action::SubscribeThread("t1".into())]
+        );
+        assert_eq!(state.thread_subscribe_cursor().sequence, Some(120));
+
+        // 切到另一个线程：重置线程游标，回到完整快照。
+        state.active_thread = Some("t2".into());
+        assert_eq!(
+            state.reconcile().actions,
+            vec![
+                Action::InterruptThread,
+                Action::SubscribeThread("t2".into())
+            ]
+        );
+        assert_eq!(state.thread_subscribe_cursor(), Cursor::default());
+
+        // 旧线程的迟到事件不写入当前线程游标。
+        state.on_event(ClientEvent::Thread {
+            thread_id: "t1".into(),
+            item: ThreadStreamItem::Event {
+                sequence: 130,
+                event: json!({"type": "turn-item.updated"}),
+            },
+        });
+        assert_eq!(state.thread_cursor.sequence, None);
+        assert_eq!(state.thread_subscribe_cursor(), Cursor::default());
     }
 }

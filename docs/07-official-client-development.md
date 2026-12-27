@@ -130,6 +130,16 @@
       `SupervisorHandle::dispatch_command` 走一元 RPC，结果由 `ClientEvent::CommandResult` 回报；
       `send_user_message` 生成幂等 `commandId`/`messageId` 并带 `dispatchMode: start_immediately`；
       GUI 加了输入框与 Send 按钮，`real_server_dispatch_command_is_idempotent` 验证了同一 `commandId` 去重。
+- [x] Shell 与时间线增量（对齐官方 `shellReducer` / `orchestrationV2Projection` 最小子集）：
+      [shell.rs](/home/aa/repos/ade_ls/aa-t3code/crates/t3_client/src/shell.rs) 按 sequence 单调应用项目/线程 delta，
+      `thread.patched` 缺失目标不推进游标；[timeline.rs](/home/aa/repos/ade_ls/aa-t3code/crates/t3_client/src/timeline.rs)
+      处理 `turn-item.updated` upsert 与真实 `text-delta` 的 UTF-16 offset 追加；`SupervisorState` 分开维护
+      shell 游标与线程游标（首次选线程必须取完整快照，切线程重置，重连可用线程游标恢复）。
+      GUI 侧删除选中线程时回退到首条并清空时间线，项目改名/删除同步刷新筛选。
+- [x] 本地 UI 偏好持久化（[prefs.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/prefs.rs)）：
+      侧边栏宽度/折叠状态写入 `$AA_T3CODE_STATE` 或 `$XDG_CONFIG_HOME/aa-t3code/ui.json`（缺省
+      `~/.config/aa-t3code/ui.json`），损坏/非法宽度回退默认值；headless（`--tree`/`--script`/`--snap`）
+      不读写，保证 `just prove` 可重复。
 - [x] 把 `docs/` 维护成对官方 `docs/internals/` 的 Rust-client 映射，每加一个能力先对照契约与 parity 规则。
 - [x] 标题栏与窗口按钮参考 [aacode](/home/aa/repos/ide_ls/aacode)（Catppuccin crust 底色、
       `项目 / 线程` 标题、34px 紧凑高度）与 t3code（macOS 红绿灯在左上 `x=16`、Linux/Windows 用

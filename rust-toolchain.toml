@@ -1,0 +1,4 @@
+# 与 rune 的 rust-toolchain.toml 对齐，避免上游新特性在旧编译器上失败。
+[toolchain]
+channel = "1.99.1"
+components = ["clippy", "rustfmt"]

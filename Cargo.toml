@@ -1,0 +1,33 @@
+# aa-t3code —— 直连 t3code server 的 Rune 原生 GUI 客户端。
+#
+# 独立 workspace：Rune 是 pre-release，按 git rev 固定，不并入其他 workspace。
+# 目录分层参考 opencode/packages/desktop 与 aa-audio-edit：
+#   apps/t3code/        Rune AppSpec + 按功能拆分的视图与交互
+#   crates/t3_protocol/ WS 帧、effect/rpc JSON 消息、分块与心跳（纯 Rust）
+#   crates/t3_contracts/serde 类型：ServerConfig / ShellStreamItem / ThreadStreamItem 等
+[workspace]
+resolver = "3"
+members = [
+    "apps/t3code",
+    "crates/t3_protocol",
+    "crates/t3_contracts",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace.dependencies]
+t3_contracts = { path = "crates/t3_contracts" }
+t3_protocol = { path = "crates/t3_protocol" }
+
+# 与 aa-audio-edit 及本地 rune 克隆 HEAD 保持同一 rev。
+rune = { git = "https://github.com/anomalyco/rune", rev = "9041fe22435887699c7633a6704f344622146b48" }
+
+# 跨 app 复用的 Rune 基础组件（独立 workspace，不污染主 lock）。
+aa_ui_rune = { path = "/home/aa/repos/lib_ls/aa-stack/packages/ui/aa_ui_rune" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -14,20 +14,25 @@ use t3_client::{
     ClientEvent, Cursor, RpcState, SupervisorConfig, discover_origin, mint_ws_ticket,
     run_supervisor,
 };
-use t3_contracts::{ShellSnapshot, ShellStreamItem};
+use t3_contracts::{ProjectedTurnItem, ShellSnapshot, ShellStreamItem, ThreadStreamItem};
 use t3_protocol::ws_url;
 
-const WINDOW_W: f32 = 1100.0;
-const WINDOW_H: f32 = 720.0;
+const WINDOW_W: f32 = 1200.0;
+const WINDOW_H: f32 = 760.0;
 const POLL_MS: u64 = 100;
+
+struct ThreadRow {
+    id: String,
+    title: String,
+}
 
 struct AppState {
     server_url: String,
     status: String,
-    projects: usize,
-    threads: Vec<String>,
+    projects: Vec<String>,
+    threads: Vec<ThreadRow>,
     selected_thread: Option<String>,
-    thread_events: usize,
+    timeline: Vec<ProjectedTurnItem>,
     rx: Option<Receiver<ClientEvent>>,
 }
 
@@ -42,7 +47,7 @@ fn initial() -> AppState {
     let http_origin = arg_value(&args, "--server=")
         .map(str::to_owned)
         .or_else(|| discover_origin().ok())
-        .unwrap_or_else(|| "http://127.0.0.1:3773".to_owned());
+        .unwrap_or_else(|| "http://127.0.0.1:13773".to_owned());
     let token = arg_value(&args, "--token=").map(str::to_owned);
     let ticket = arg_value(&args, "--ws-ticket=").map(str::to_owned);
 
@@ -65,10 +70,10 @@ fn initial() -> AppState {
                 return AppState {
                     server_url: ws,
                     status: format!("换票失败: {e}"),
-                    projects: 0,
+                    projects: Vec::new(),
                     threads: Vec::new(),
                     selected_thread: None,
-                    thread_events: 0,
+                    timeline: Vec::new(),
                     rx: None,
                 };
             }
@@ -84,10 +89,10 @@ fn initial() -> AppState {
     AppState {
         server_url: ws,
         status,
-        projects: 0,
+        projects: Vec::new(),
         threads: Vec::new(),
         selected_thread: None,
-        thread_events: 0,
+        timeline: Vec::new(),
         rx,
     }
 }
@@ -110,15 +115,37 @@ fn spawn_supervisor(
     rx
 }
 
+fn thread_title(value: &serde_json::Value) -> (String, String) {
+    let id = value
+        .get("id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_owned();
+    let title = value
+        .get("title")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&id)
+        .to_owned();
+    (id, title)
+}
+
 fn apply_shell_snapshot(s: &mut AppState, snapshot: ShellSnapshot) {
-    s.projects = snapshot.projects.len();
+    s.projects = snapshot
+        .projects
+        .iter()
+        .filter_map(|p| p.get("title").and_then(|v| v.as_str()).map(str::to_owned))
+        .collect();
     s.threads = snapshot
         .threads
         .iter()
-        .filter_map(|t| t.get("id").and_then(|v| v.as_str()).map(str::to_owned))
+        .map(|t| {
+            let (id, title) = thread_title(t);
+            ThreadRow { id, title }
+        })
         .collect();
     if s.selected_thread.is_none() {
-        s.selected_thread = s.threads.first().cloned();
+        s.selected_thread = s.threads.first().map(|t| t.id.clone());
     }
 }
 
@@ -139,15 +166,39 @@ fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
             ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot }) => {
                 apply_shell_snapshot(s, snapshot);
             }
-            ClientEvent::Shell(ShellStreamItem::SnapshotRequired) => {
+            ClientEvent::Shell(ShellStreamItem::SnapshotRequired)
+            | ClientEvent::SnapshotRequired => {
                 s.status = "HTTP shell snapshot 回退中…".to_owned();
             }
             ClientEvent::Shell(ShellStreamItem::Cursor { sequence }) => {
                 s.status = format!("已同步 · sequence {sequence}");
             }
-            ClientEvent::Thread { thread_id, item: _ } => {
+            ClientEvent::Thread {
+                thread_id,
+                item: ThreadStreamItem::Snapshot { projection, .. },
+            } => {
                 if s.selected_thread.as_deref() == Some(thread_id.as_str()) {
-                    s.thread_events += 1;
+                    s.timeline = projection.visible_turn_items;
+                }
+            }
+            ClientEvent::Thread {
+                thread_id,
+                item: ThreadStreamItem::TextDelta { item_id, delta, .. },
+            } => {
+                if s.selected_thread.as_deref() == Some(thread_id.as_str()) {
+                    if let (Some(id), Some(delta)) = (item_id, delta) {
+                        if let Some(entry) = s.timeline.iter_mut().find(|e| e.source_item_id == id)
+                        {
+                            match &mut entry.item {
+                                t3_contracts::TurnItem::UserMessage { text }
+                                | t3_contracts::TurnItem::AssistantMessage { text, .. }
+                                | t3_contracts::TurnItem::Reasoning { text, .. } => {
+                                    text.push_str(&delta);
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
                 }
             }
             ClientEvent::State(RpcState::Failed(msg)) => {
@@ -156,12 +207,10 @@ fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
             ClientEvent::State(RpcState::Connecting) => {
                 s.status = "正在连接…".to_owned();
             }
-            ClientEvent::SnapshotRequired => {
-                s.status = "HTTP shell snapshot 回退中…".to_owned();
-            }
             ClientEvent::State(_)
             | ClientEvent::Config(_)
             | ClientEvent::Shell(_)
+            | ClientEvent::Thread { .. }
             | ClientEvent::Raw { .. } => {}
         }
     }
@@ -172,14 +221,86 @@ fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
     changed
 }
 
+fn thread_list(s: &AppState, t: &tok::Theme) -> El {
+    let mut col_el = col()
+        .w(240.0)
+        .h_full()
+        .fill(t.bg)
+        .px(10.0)
+        .py(10.0)
+        .gap(4.0)
+        .child(text("Threads").font(type_::TITLE).color(t.text));
+    for row_data in &s.threads {
+        let selected = s.selected_thread.as_deref() == Some(row_data.id.as_str());
+        let id = row_data.id.clone();
+        let label = if selected {
+            format!("▸ {}", row_data.title)
+        } else {
+            format!("  {}", row_data.title)
+        };
+        col_el = col_el.child(
+            row()
+                .w_full()
+                .px(8.0)
+                .py(6.0)
+                .fill(if selected { t.hover } else { t.card })
+                .on_press(move |s: &mut AppState, _: &mut Tx| {
+                    s.selected_thread = Some(id.clone());
+                    s.timeline.clear();
+                })
+                .child(text(label).font(type_::BODY).color(t.text)),
+        );
+    }
+    col_el.scroll(rune::ScrollSpec {
+        stick_bottom: false,
+    })
+}
+
+fn timeline(s: &AppState, t: &tok::Theme) -> El {
+    let mut col_el = col().w_full().h_full().px(20.0).py(14.0).gap(10.0);
+    if s.timeline.is_empty() {
+        return col_el.child(
+            text("选择一个线程，时间线将在 subscribeThread 快照到达后显示")
+                .font(type_::BODY)
+                .color(t.text_secondary),
+        );
+    }
+    for item in &s.timeline {
+        let label = item.item.label().to_owned();
+        let body = item.item.body().to_owned();
+        let preview: String = body.chars().take(600).collect();
+        col_el = col_el.child(
+            col()
+                .w_full()
+                .px(12.0)
+                .py(8.0)
+                .fill(t.card)
+                .gap(4.0)
+                .child(text(label).font(type_::LABEL).color(t.indicator))
+                .child(
+                    text(if preview.is_empty() {
+                        "—".to_owned()
+                    } else {
+                        preview
+                    })
+                    .font(type_::BODY)
+                    .color(t.text),
+                ),
+        );
+    }
+    col_el.scroll(rune::ScrollSpec {
+        stick_bottom: false,
+    })
+}
+
 fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
     let t = tok::theme(true);
     col()
         .w_full()
         .h_full()
         .fill(t.bg)
-        .px(16.0)
-        .py(12.0)
+        .px(12.0)
+        .py(10.0)
         .gap(10.0)
         .child(
             row()
@@ -195,27 +316,31 @@ fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                     s.rx.is_none(),
                     |_: &mut AppState, _: &mut Tx| {},
                     &t,
-                )),
-        )
-        .child(text(&s.status).font(type_::LABEL).color(t.text_secondary))
-        .child(
-            text(format!("项目 {} · 线程 {}", s.projects, s.threads.len()))
-                .font(type_::LABEL)
-                .color(t.text_secondary),
+                ))
+                .child(text(&s.status).font(type_::LABEL).color(t.text_secondary))
+                .child(
+                    text(&s.server_url)
+                        .font(type_::LABEL)
+                        .color(t.text_secondary),
+                ),
         )
         .child(
             text(format!(
-                "当前线程: {} · 事件 {}",
-                s.selected_thread.as_deref().unwrap_or("—"),
-                s.thread_events
+                "项目 {} · 线程 {} · 时间线 {} 项",
+                s.projects.len(),
+                s.threads.len(),
+                s.timeline.len()
             ))
             .font(type_::LABEL)
             .color(t.text_secondary),
         )
         .child(
-            text(&s.server_url)
-                .font(type_::LABEL)
-                .color(t.text_secondary),
+            row()
+                .w_full()
+                .grow(1.0)
+                .gap(10.0)
+                .child(thread_list(s, &t))
+                .child(timeline(s, &t)),
         )
 }
 

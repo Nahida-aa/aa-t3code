@@ -175,8 +175,7 @@ mod tests {
     #[ignore]
     fn dev_server_mint_ws_ticket() {
         let token = std::fs::read_to_string(
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../../tmp/dev-auth-token"),
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tmp/dev-auth-token"),
         )
         .unwrap();
         let creds = mint_ws_ticket("http://127.0.0.1:13773", token.trim()).unwrap();

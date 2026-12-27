@@ -14,7 +14,8 @@ use serde_json::Value;
 pub struct ExecutionEnvironmentDescriptor {
     pub environment_id: String,
     pub label: String,
-    pub platform: String,
+    #[serde(default)]
+    pub platform: Value,
     pub server_version: String,
     #[serde(default)]
     pub orchestration_protocol_version: Option<i64>,
@@ -145,12 +146,22 @@ pub enum HttpShellSnapshotResponse {
     },
 }
 
-/// `OrchestrationV2ThreadStreamItem`（orchestrationV2.ts）的最小子集。
+/// `OrchestrationV2ThreadStreamItem`（orchestrationV2.ts:5076）的最小子集。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all_fields = "camelCase")]
 pub enum ThreadStreamItem {
     #[serde(rename = "snapshot")]
-    Snapshot { snapshot: Value },
+    Snapshot {
+        #[serde(default)]
+        snapshot_sequence: u64,
+        #[serde(default)]
+        projection: ThreadProjection,
+    },
+    #[serde(rename = "synchronized")]
+    Synchronized {
+        #[serde(default)]
+        event_log_id: Option<String>,
+    },
     #[serde(rename = "event")]
     Event {
         #[serde(default)]
@@ -175,10 +186,125 @@ pub enum ThreadStreamItem {
     Other,
 }
 
+/// `OrchestrationV2ThreadProjection` 中时间线渲染所需部分。
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadProjection {
+    #[serde(default)]
+    pub thread: Value,
+    #[serde(default)]
+    pub visible_turn_items: Vec<ProjectedTurnItem>,
+}
+
+/// `OrchestrationV2ProjectedTurnItem`（orchestrationV2.ts:2588）。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectedTurnItem {
+    #[serde(default)]
+    pub position: u64,
+    #[serde(default)]
+    pub visibility: String,
+    #[serde(default)]
+    pub source_item_id: String,
+    #[serde(default)]
+    pub item: TurnItem,
+}
+
+/// `OrchestrationV2TurnItem` 的 UI 相关子集（orchestrationV2.ts:2284）。
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(tag = "type", rename_all_fields = "camelCase")]
+pub enum TurnItem {
+    #[serde(rename = "user_message")]
+    UserMessage {
+        #[serde(default)]
+        text: String,
+    },
+    #[serde(rename = "assistant_message")]
+    AssistantMessage {
+        #[serde(default)]
+        text: String,
+        #[serde(default)]
+        streaming: bool,
+    },
+    #[serde(rename = "reasoning")]
+    Reasoning {
+        #[serde(default)]
+        text: String,
+        #[serde(default)]
+        streaming: bool,
+    },
+    #[serde(rename = "proposed_plan")]
+    ProposedPlan {
+        #[serde(default)]
+        markdown: String,
+    },
+    #[serde(rename = "todo_list")]
+    TodoList {
+        #[serde(default)]
+        steps: Vec<Value>,
+    },
+    #[serde(rename = "file_change")]
+    FileChange {
+        #[serde(default)]
+        file_name: String,
+        #[serde(default)]
+        additions: Option<u64>,
+        #[serde(default)]
+        deletions: Option<u64>,
+        #[serde(default)]
+        diff_str: Option<String>,
+    },
+    #[serde(rename = "command_execution")]
+    CommandExecution {
+        #[serde(default)]
+        input: String,
+    },
+    #[serde(rename = "notification")]
+    Notification {
+        #[serde(default)]
+        title: String,
+        #[serde(default)]
+        body: String,
+    },
+    #[serde(other)]
+    #[default]
+    Other,
+}
+
+impl TurnItem {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::UserMessage { .. } => "USER",
+            Self::AssistantMessage { .. } => "ASSISTANT",
+            Self::Reasoning { .. } => "REASONING",
+            Self::ProposedPlan { .. } => "PLAN",
+            Self::TodoList { .. } => "TODO",
+            Self::FileChange { .. } => "FILE CHANGE",
+            Self::CommandExecution { .. } => "COMMAND",
+            Self::Notification { .. } => "NOTICE",
+            Self::Other => "ITEM",
+        }
+    }
+
+    pub fn body(&self) -> &str {
+        match self {
+            Self::UserMessage { text }
+            | Self::AssistantMessage { text, .. }
+            | Self::Reasoning { text, .. }
+            | Self::ProposedPlan { markdown: text } => text.as_str(),
+            Self::FileChange { file_name, .. } => file_name.as_str(),
+            Self::CommandExecution { input } => input.as_str(),
+            Self::Notification { body, .. } => body.as_str(),
+            Self::TodoList { .. } | Self::Other => "",
+        }
+    }
+}
+
 /// `OrchestrationV2SubscribeShellInput`（orchestrationV2.ts:4751）。
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SubscribeShellInput {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub event_log_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after_sequence: Option<u64>,
@@ -191,6 +317,7 @@ pub struct SubscribeShellInput {
 #[serde(rename_all = "camelCase")]
 pub struct SubscribeThreadInput {
     pub thread_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub event_log_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after_sequence: Option<u64>,
@@ -296,5 +423,41 @@ mod tests {
         }))
         .unwrap();
         assert!(matches!(snap, HttpShellSnapshotResponse::Snapshot { .. }));
+    }
+
+    #[test]
+    fn thread_snapshot_projection_parses() {
+        let item: ThreadStreamItem = serde_json::from_value(serde_json::json!({
+            "kind": "snapshot",
+            "snapshotSequence": 3,
+            "projection": {
+                "thread": { "id": "t1", "title": "Demo" },
+                "visibleTurnItems": [
+                    {
+                        "position": 0,
+                        "visibility": "local",
+                        "sourceThreadId": "t1",
+                        "sourceItemId": "i1",
+                        "item": { "type": "user_message", "text": "hello" }
+                    },
+                    {
+                        "position": 1,
+                        "visibility": "local",
+                        "sourceThreadId": "t1",
+                        "sourceItemId": "i2",
+                        "item": { "type": "file_change", "fileName": "src/main.rs", "additions": 3 }
+                    }
+                ]
+            }
+        }))
+        .unwrap();
+        let ThreadStreamItem::Snapshot { projection, .. } = item else {
+            panic!("expected snapshot");
+        };
+        assert_eq!(projection.visible_turn_items.len(), 2);
+        assert_eq!(projection.visible_turn_items[0].item.label(), "USER");
+        assert_eq!(projection.visible_turn_items[0].item.body(), "hello");
+        assert_eq!(projection.visible_turn_items[1].item.label(), "FILE CHANGE");
+        assert_eq!(projection.visible_turn_items[1].item.body(), "src/main.rs");
     }
 }

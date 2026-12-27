@@ -228,8 +228,16 @@ impl FrameReassembler {
 /// 构造 WS URL：`/ws?orchestrationProtocol=2[&frameParts=1][&ackWindow=N]`。
 pub fn ws_url(base: &str, frame_parts: bool, ack_window: u8) -> String {
     let base = base.trim_end_matches('/');
+    let base = base
+        .strip_prefix("http://")
+        .map(|rest| format!("ws://{rest}"))
+        .or_else(|| {
+            base.strip_prefix("https://")
+                .map(|rest| format!("wss://{rest}"))
+        })
+        .unwrap_or_else(|| base.to_owned());
     let mut url = if base.ends_with("/ws") {
-        base.to_owned()
+        base
     } else {
         format!("{base}/ws")
     };
@@ -319,7 +327,11 @@ mod tests {
     fn ws_url_shapes() {
         assert_eq!(
             ws_url("http://127.0.0.1:9090", false, 1),
-            "http://127.0.0.1:9090/ws?orchestrationProtocol=2"
+            "ws://127.0.0.1:9090/ws?orchestrationProtocol=2"
+        );
+        assert_eq!(
+            ws_url("https://example.com", false, 1),
+            "wss://example.com/ws?orchestrationProtocol=2"
         );
         assert_eq!(
             ws_url("ws://host/ws", true, 4),

@@ -10,5 +10,5 @@ t3_contracts.workspace = true
 t3_protocol.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tungstenite = { version = "0.28", default-features = false, features = ["handshake", "__rustls-tls"] }
+tungstenite = { version = "0.28", default-features = false, features = ["handshake", "url", "__rustls-tls"] }
 ureq = { version = "3.4", default-features = false, features = ["rustls"] }

@@ -109,7 +109,26 @@ opt-in 等客户端能正确处理对应恢复路径再开。
 - 存储替换只在写入时检查：仅覆盖缺失、更旧、或 `eventLogId` 不同的副本（另一个 tab 可能同时写）。
 - 附件字节走独立 HTTP 请求，上传必须能熬过 socket 断开；只有启动需要连接。
 
-## 3.6 机器经常离线
+## 3.6 实测 wire 样本（0.1.18 dev server）
+
+通过 `just dev-server` + 真实 `wsTicket` 抓帧核实（对应 `t3_client` 的 `#[ignore]` 集成测试）：
+
+- `subscribeServerConfig` 的 tag **没有 `server.` 前缀**，且 payload 必须是对象（如 `{"omitKeybindings":true}`）；
+  传 `null` 会回 `Exit/Failure: Expected object`。首个 chunk：
+  `{"version":1,"type":"snapshot","config":{"environment":{"environmentId":...,"label":"garuda",
+  "platform":{"os":"linux","arch":"x64","machine":"laptop"},"serverVersion":"0.1.18",...},"cwd":...}}`。
+  注意 `platform` 是对象而非字符串。
+- `orchestration.subscribeShell` 首个 chunk：`{"kind":"snapshot","snapshot":{"schemaVersion":2,
+  "snapshotSequence":6,"threads":[...],"archivedThreads":[...],"eventLogId":"...","projects":[...]}}`。
+  `eventLogId` / `afterSequence` 为 `None` 时**不要序列化成 `null`**，否则可能触发 schema 校验失败。
+- `orchestration.subscribeThread` 带 `{"threadId":...,"acceptTextDeltas":true}` 时首个 chunk：
+  `{"kind":"snapshot","snapshotSequence":3,"projection":{"thread":{...},"visibleTurnItems":[...]}}`；
+  每条 `visibleTurnItems` 是 `{position, visibility, sourceThreadId, sourceItemId, item}`，
+  `item.type` 包括 `user_message` / `assistant_message` / `reasoning` / `proposed_plan` / `todo_list` /
+  `file_change` / `command_execution` / `notification`，字段为 camelCase（如 `file_name` 实际为 `fileName`）。
+- 文本增量是 `text-delta`：`{..., "itemId": "...", "delta": "..."}`（可拼到对应 `sourceItemId` 的 `text`）。
+
+## 3.7 机器经常离线
 
 `alwaysOn: false` 的机器正在连接/重试时，只要还有别的机器已连或可连，等待所有环境或汇报连接失败的
 代码都要跳过它；缺失值按 always-on 处理。但**自动更新下载相反**：缺失值不下载（避免消耗出差设备的流量）。

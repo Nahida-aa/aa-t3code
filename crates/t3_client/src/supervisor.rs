@@ -60,6 +60,7 @@ pub fn run(config: SupervisorConfig, tx: Sender<ClientEvent>) {
             continue;
         }
         attempt = 0;
+        let mut subscribed_threads: Vec<String> = Vec::new();
 
         loop {
             match conn.next_event() {
@@ -104,6 +105,17 @@ pub fn run(config: SupervisorConfig, tx: Sender<ClientEvent>) {
                     }
                 }
                 Ok(Some(event)) => {
+                    // 拿到 shell 快照后，为每个线程建立订阅（时间线投影来自 subscribeThread）。
+                    if let ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot }) = &event {
+                        for thread in &snapshot.threads {
+                            if let Some(id) = thread.get("id").and_then(|v| v.as_str()) {
+                                if !subscribed_threads.iter().any(|t| t == id) {
+                                    let _ = conn.subscribe_thread(id, &cursor);
+                                    subscribed_threads.push(id.to_owned());
+                                }
+                            }
+                        }
+                    }
                     // 只推进游标，不覆盖已有 event_log_id。
                     if let ClientEvent::Shell(ShellStreamItem::Cursor { sequence }) = &event {
                         cursor.sequence = Some(*sequence);
@@ -174,5 +186,55 @@ mod tests {
         let thread = cursor.subscribe_thread_input("t1".into());
         assert_eq!(thread.accept_text_deltas, Some(true));
         assert_eq!(thread.event_log_id.as_deref(), Some("log-1"));
+    }
+
+    /// 端到端验证：先 `just dev-server`，再 `cargo test -p t3_client --offline -- --ignored`。
+    #[test]
+    #[ignore]
+    fn real_server_thread_timeline_snapshot() {
+        let origin = "http://127.0.0.1:13773";
+        let token = std::fs::read_to_string(
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tmp/dev-auth-token"),
+        )
+        .unwrap();
+        let creds = crate::mint_ws_ticket(origin, token.trim()).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let config = SupervisorConfig {
+            ws_url: t3_protocol::ws_url(origin, false, 1),
+            http_origin: origin.into(),
+            ws_ticket: creds.ws_ticket,
+            cookie: creds.cookie,
+            cursor: Cursor::default(),
+        };
+        let handle = std::thread::spawn(move || run(config, tx));
+
+        let mut got_shell = false;
+        let mut got_thread_snapshot = false;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while std::time::Instant::now() < deadline {
+            match rx.recv_timeout(std::time::Duration::from_millis(500)) {
+                Ok(ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot })) => {
+                    assert!(!snapshot.threads.is_empty());
+                    got_shell = true;
+                }
+                Ok(ClientEvent::Thread {
+                    item: t3_contracts::ThreadStreamItem::Snapshot { projection, .. },
+                    ..
+                }) => {
+                    assert!(!projection.thread.is_null());
+                    got_thread_snapshot = true;
+                }
+                Ok(ClientEvent::State(RpcState::Failed(msg))) => panic!("rpc failed: {msg}"),
+                Ok(ClientEvent::Raw { tag, value }) => panic!("unparsed chunk from {tag}: {value}"),
+                _ => {}
+            }
+            if got_shell && got_thread_snapshot {
+                break;
+            }
+        }
+        drop(rx);
+        let _ = handle.join();
+        assert!(got_shell, "missing shell snapshot");
+        assert!(got_thread_snapshot, "missing thread snapshot");
     }
 }

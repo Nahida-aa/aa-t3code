@@ -132,7 +132,11 @@ impl Connection {
 
     /// 连接后发起 `server.subscribeConfig` 与 `orchestration.subscribeShell`。
     pub fn start_subscriptions(&mut self, cursor: &Cursor) -> Result<(), ConnectionError> {
-        self.request("server.subscribeConfig", Value::Null, None)?;
+        self.request(
+            "subscribeServerConfig",
+            serde_json::json!({ "omitKeybindings": true }),
+            None,
+        )?;
         let input = cursor.subscribe_shell_input(true);
         self.request("orchestration.subscribeShell", to_value(&input)?, None)?;
         Ok(())
@@ -238,7 +242,7 @@ impl Connection {
                 };
                 for value in values {
                     match tag.as_str() {
-                        "server.subscribeConfig" => {
+                        "subscribeServerConfig" => {
                             if let Ok(event) =
                                 serde_json::from_value::<ConfigStreamEvent>(value.clone())
                             {
@@ -329,4 +333,55 @@ impl Connection {
 
 fn to_value<T: Serialize>(value: &T) -> Result<Value, ConnectionError> {
     serde_json::to_value(value).map_err(|e| ConnectionError::Protocol(e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 端到端验证：先 `just dev-server`，再 `cargo test -p t3_client --offline -- --ignored`。
+    #[test]
+    #[ignore]
+    fn real_server_config_and_shell_snapshots() {
+        let origin = "http://127.0.0.1:13773";
+        let token = std::fs::read_to_string(
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tmp/dev-auth-token"),
+        )
+        .unwrap();
+        let creds = crate::mint_ws_ticket(origin, token.trim()).unwrap();
+        let url = format!(
+            "{}&wsTicket={}",
+            t3_protocol::ws_url(origin, false, 1),
+            creds.ws_ticket
+        );
+        let mut conn = Connection::connect(&url).unwrap();
+        conn.start_subscriptions(&Cursor::default()).unwrap();
+
+        let mut got_config = false;
+        let mut got_shell = false;
+        for _ in 0..20 {
+            let event = conn.next_event().unwrap().expect("socket closed");
+            match event {
+                ClientEvent::Config(ConfigStreamEvent::Snapshot { config, .. }) => {
+                    assert!(!config.environment.label.is_empty());
+                    assert!(!config.cwd.is_empty());
+                    got_config = true;
+                }
+                ClientEvent::State(RpcState::Failed(msg)) => panic!("rpc failed: {msg}"),
+                ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot }) => {
+                    assert!(snapshot.event_log_id.is_some());
+                    got_shell = true;
+                }
+                ClientEvent::Raw { tag, value } => {
+                    panic!("unparsed chunk from {tag}: {value}")
+                }
+                _ => {}
+            }
+            if got_config && got_shell {
+                break;
+            }
+        }
+        assert!(got_config, "missing ConfigStreamEvent::Snapshot");
+        assert!(got_shell, "missing ShellStreamItem::Snapshot");
+    }
 }

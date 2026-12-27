@@ -1,0 +1,82 @@
+//! 命令层：幂等 `commandId` 与 `orchestration.dispatchCommand` 封装。
+//!
+//! 对齐 `client-runtime/operations/commands.ts`：
+//! - 每个逻辑写操作固定一个 `commandId`，server 按 receipt 去重；
+//! - 重连只恢复订阅，不自动重放 mutation；只有显式重试才复用同一个 `commandId`。
+
+use serde_json::{Value, json};
+
+pub const DISPATCH_COMMAND: &str = "orchestration.dispatchCommand";
+
+/// 生成一个 UUID v4 风格的 `commandId`（无需额外依赖）。
+pub fn new_command_id() -> String {
+    let mut bytes = [0u8; 16];
+    // 用系统时间 + 原子计数器混入熵；命令幂等性由 server receipt 保证，
+    // 但同一进程内不同命令仍必须唯一。
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    let seq = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    for (i, b) in bytes.iter_mut().enumerate() {
+        *b = (nanos.wrapping_mul(31 + i as u64) ^ seq.wrapping_mul(131 + i as u64)) as u8;
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[0..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..32]
+    )
+}
+
+/// 发送用户消息（`message.dispatch`）的命令 payload。
+///
+/// `commandId` 用于幂等：传入同一个 ID 重试不会重复创建消息。
+pub fn send_user_message(command_id: &str, thread_id: &str, message_id: &str, text: &str) -> Value {
+    json!({
+        "type": "message.dispatch",
+        "commandId": command_id,
+        "threadId": thread_id,
+        "messageId": message_id,
+        "text": text,
+        "createdBy": "user",
+        "creationSource": "web",
+        "attachments": [],
+        "dispatchMode": { "type": "start_immediately" },
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_ids_are_unique_and_uuid_v4_shaped() {
+        let a = new_command_id();
+        let b = new_command_id();
+        assert_ne!(a, b);
+        assert_eq!(a.len(), 36);
+        assert_eq!(&a[14..15], "4");
+        assert!("89ab".contains(&a[19..20]));
+    }
+
+    #[test]
+    fn send_user_message_payload_has_idempotency_fields() {
+        let payload = send_user_message("cmd-1", "thread-1", "msg-1", "hello");
+        assert_eq!(payload["type"], "message.dispatch");
+        assert_eq!(payload["commandId"], "cmd-1");
+        assert_eq!(payload["threadId"], "thread-1");
+        assert_eq!(payload["messageId"], "msg-1");
+        assert_eq!(payload["text"], "hello");
+        assert_eq!(payload["createdBy"], "user");
+        assert_eq!(payload["creationSource"], "web");
+        assert_eq!(payload["attachments"], json!([]));
+        assert_eq!(payload["dispatchMode"]["type"], "start_immediately");
+    }
+}

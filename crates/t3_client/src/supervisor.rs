@@ -10,6 +10,8 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
+use serde_json::Value;
+
 use crate::auth::fetch_http_shell_snapshot;
 use crate::connection::{ClientEvent, Connection, ConnectionError, Cursor, RpcState};
 use crate::state::{Action, Step, SupervisorState};
@@ -37,9 +39,11 @@ pub struct SupervisorConfig {
 pub enum Control {
     /// 切换当前持有 live stream 的线程；`None` 表示不订阅任何线程。
     SelectThread(Option<String>),
+    /// 发起一个一元命令 RPC；结果由 `ClientEvent::CommandResult` 回报。
+    DispatchCommand { payload: Value },
 }
 
-/// 监管者句柄：UI 侧用它表达「当前在看哪个线程」。
+/// 监管者句柄：UI 侧用它表达「当前在看哪个线程」以及发送命令。
 #[derive(Clone, Debug)]
 pub struct SupervisorHandle {
     control: Sender<Control>,
@@ -48,6 +52,11 @@ pub struct SupervisorHandle {
 impl SupervisorHandle {
     pub fn select_thread(&self, thread_id: Option<String>) {
         let _ = self.control.send(Control::SelectThread(thread_id));
+    }
+
+    /// 用 `orchestration.dispatchCommand` 发送一条命令；`payload` 需自带幂等 `commandId`。
+    pub fn dispatch_command(&self, payload: Value) {
+        let _ = self.control.send(Control::DispatchCommand { payload });
     }
 }
 
@@ -108,8 +117,17 @@ fn run_with_control(
 
         loop {
             // 先排空控制消息，避免频繁切换时漏掉最后一次选择。
-            while let Ok(Control::SelectThread(id)) = control_rx.try_recv() {
-                state.active_thread = id;
+            while let Ok(control) = control_rx.try_recv() {
+                match control {
+                    Control::SelectThread(id) => state.active_thread = id,
+                    Control::DispatchCommand { payload } => {
+                        if let Err(e) =
+                            conn.request_unary(crate::commands::DISPATCH_COMMAND, payload, None)
+                        {
+                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
+                        }
+                    }
+                }
             }
             if let Some(Action::Stop) = apply_actions(
                 state.reconcile(),
@@ -241,8 +259,8 @@ fn wait_and_continue(
     let mut remaining = backoff_for(attempt);
     let step = Duration::from_millis(250);
     while remaining > Duration::ZERO {
-        while let Ok(Control::SelectThread(id)) = control_rx.try_recv() {
-            let _ = id;
+        while control_rx.try_recv().is_ok() {
+            // 重连退避期间不重放 mutation；丢弃未确认命令，交由调用方按 commandId 显式重试。
         }
         if tx.send(ClientEvent::State(RpcState::Connecting)).is_err() {
             return false;
@@ -395,5 +413,71 @@ mod tests {
             }
         }
         assert!(switched, "select_thread did not switch live stream");
+    }
+
+    /// 端到端验证：通过 `SupervisorHandle::dispatch_command` 发真实用户消息，
+    /// 收到一元 `CommandResult` 且同一 `commandId` 重放幂等。
+    #[test]
+    #[ignore]
+    fn real_server_dispatch_command_is_idempotent() {
+        let origin = "http://127.0.0.1:13773";
+        let token = std::fs::read_to_string(
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tmp/dev-auth-token"),
+        )
+        .unwrap();
+        let creds = crate::mint_ws_ticket(origin, token.trim()).unwrap();
+        let config = SupervisorConfig {
+            ws_url: t3_protocol::ws_url(origin, false, 1),
+            http_origin: origin.into(),
+            ws_ticket: creds.ws_ticket,
+            cookie: creds.cookie,
+            cursor: Cursor::default(),
+        };
+        let (rx, handle) = spawn(config);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let mut thread_id: Option<String> = None;
+        while std::time::Instant::now() < deadline {
+            if let Ok(ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot })) =
+                rx.recv_timeout(std::time::Duration::from_millis(300))
+            {
+                if let Some(id) = snapshot
+                    .threads
+                    .first()
+                    .and_then(|t| t.get("id").and_then(|v| v.as_str()))
+                {
+                    thread_id = Some(id.to_owned());
+                    break;
+                }
+            }
+        }
+        let thread_id = thread_id.expect("missing thread in shell snapshot");
+        handle.select_thread(Some(thread_id.clone()));
+
+        let command_id = crate::commands::new_command_id();
+        let message_id = crate::commands::new_command_id();
+        let payload = crate::commands::send_user_message(
+            &command_id,
+            &thread_id,
+            &message_id,
+            "hello from rust client integration test",
+        );
+        // 同一个 commandId 连发两次，server 应按 receipt 去重。
+        handle.dispatch_command(payload.clone());
+        handle.dispatch_command(payload);
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let mut results = Vec::new();
+        while std::time::Instant::now() < deadline && results.len() < 2 {
+            if let Ok(ClientEvent::CommandResult { result, .. }) =
+                rx.recv_timeout(std::time::Duration::from_millis(300))
+            {
+                results.push(result.expect("dispatchCommand failed"));
+            }
+        }
+        assert_eq!(results.len(), 2, "missing command results");
+        assert_eq!(
+            results[0], results[1],
+            "commandId replay was not idempotent"
+        );
     }
 }

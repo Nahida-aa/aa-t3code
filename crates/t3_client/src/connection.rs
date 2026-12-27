@@ -65,6 +65,11 @@ pub enum ClientEvent {
     Cancelled {
         request_id: RequestId,
     },
+    /// 一元 RPC 的结果（如 `orchestration.dispatchCommand`）。
+    CommandResult {
+        request_id: RequestId,
+        result: Result<Value, String>,
+    },
     Raw {
         tag: String,
         value: Value,
@@ -102,6 +107,7 @@ impl Cursor {
 struct Pending {
     tag: String,
     thread_id: Option<String>,
+    unary: bool,
 }
 
 /// 同步 WebSocket RPC 客户端。
@@ -174,6 +180,26 @@ impl Connection {
         payload: Value,
         thread_id: Option<String>,
     ) -> Result<RequestId, ConnectionError> {
+        self.request_with_mode(tag, payload, thread_id, false)
+    }
+
+    /// 发一个一元 RPC；`Exit` 会以 `ClientEvent::CommandResult` 回报。
+    pub fn request_unary(
+        &mut self,
+        tag: &str,
+        payload: Value,
+        thread_id: Option<String>,
+    ) -> Result<RequestId, ConnectionError> {
+        self.request_with_mode(tag, payload, thread_id, true)
+    }
+
+    fn request_with_mode(
+        &mut self,
+        tag: &str,
+        payload: Value,
+        thread_id: Option<String>,
+        unary: bool,
+    ) -> Result<RequestId, ConnectionError> {
         let id = RequestId::Num(self.next_id);
         self.next_id += 1;
         let msg = FromClient::request(id.clone(), tag, payload);
@@ -186,6 +212,7 @@ impl Connection {
             Pending {
                 tag: tag.to_owned(),
                 thread_id,
+                unary,
             },
         );
         Ok(id)
@@ -336,6 +363,13 @@ impl Connection {
             FromServer::Exit { request_id, exit } => {
                 let pending = self.pending.remove(&request_id);
                 if let Some(p) = pending {
+                    if p.unary {
+                        let result = match exit {
+                            t3_protocol::Exit::Success { value } => Ok(value),
+                            t3_protocol::Exit::Failure { cause } => Err(format!("{cause:?}")),
+                        };
+                        return Some(ClientEvent::CommandResult { request_id, result });
+                    }
                     let detail = match exit {
                         t3_protocol::Exit::Success { .. } => String::new(),
                         t3_protocol::Exit::Failure { cause } => {

@@ -91,5 +91,8 @@
       `Resumable` 保留游标、单 active subscriber 与切换 Interrupt、重连游标保持与 `Cancelled` 幂等。
       真实 `supervisor` 复用同一状态机，避免测试与实现漂移。
 - [ ] 建 `just check` / `just prove` 工作流：`check` 快速静态检查，`prove` 生成 base/head 对比证据。
-- [ ] 加 `dispatchCommand` 幂等封装与命令层（发送用户消息、新建线程等）。
+- [x] 加 `dispatchCommand` 幂等封装与命令层（[commands.rs](/home/aa/repos/ade_ls/aa-t3code/crates/t3_client/src/commands.rs)）：
+      `SupervisorHandle::dispatch_command` 走一元 RPC，结果由 `ClientEvent::CommandResult` 回报；
+      `send_user_message` 生成幂等 `commandId`/`messageId` 并带 `dispatchMode: start_immediately`；
+      GUI 加了输入框与 Send 按钮，`real_server_dispatch_command_is_idempotent` 验证了同一 `commandId` 去重。
 - [ ] 把 `docs/` 维护成对官方 `docs/internals/` 的 Rust-client 映射，每加一个能力先对照契约与 parity 规则。

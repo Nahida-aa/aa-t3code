@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """对 Rune `--tree` 输出做结构化断言，避免仅凭截图肉眼判断。
 
-用法: python3 scripts/check_tree.py tmp/proof/tree.json
+用法: python3 scripts/check_tree.py tmp/proof/tree.json [--interacted]
 """
 
 import json
@@ -11,7 +11,9 @@ from pathlib import Path
 
 
 def main() -> int:
-    data = json.loads(Path(sys.argv[1]).read_text())
+    interacted = "--interacted" in sys.argv[1:]
+    path = next(a for a in sys.argv[1:] if not a.startswith("--"))
+    data = json.loads(Path(path).read_text())
     elements = data["elements"]
     by_key = {e["key"]: e for e in elements if "key" in e}
     texts = [e.get("text", "") for e in elements if e["role"] == "text"]
@@ -51,11 +53,18 @@ def main() -> int:
             check(int(m.group(1)) >= 1, f"线程列表为空: {stats}")
             check(int(m.group(2)) >= 1, f"时间线为空: {stats}")
 
+    if interacted:
+        check(
+            any("命令已接受" in s for s in labels),
+            "脚本化输入后没有收到 dispatchCommand 确认",
+        )
+
     if failures:
         for f in failures:
             print(f"FAIL: {f}", file=sys.stderr)
         return 1
-    print(f"OK: {len(elements)} elements, warnings=0, {stats}")
+    suffix = " + 交互确认" if interacted else ""
+    print(f"OK: {len(elements)} elements, warnings=0, {stats}{suffix}")
     return 0
 
 

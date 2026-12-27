@@ -54,8 +54,9 @@ e2e:
     # 串行避免多个测试同时向同一个 dev server 争用连接与线程状态。
     cargo test -p t3_client --offline -- --ignored --test-threads=1
 
-# 生成 proof：headless 截图 + --tree 结构化断言（后者是主要正确性依据）。
-# 可传 base=HEAD~1 做前后对比；截图仅用于外观检查。
+# 生成 proof：Rune 官方 --tree / --script / --snap 三件套。
+# --tree 结构化断言是主要正确性依据；--script 驱动真实交互；--snap 仅作外观证据。
+# 可传 base=HEAD~1 做前后对比。
 prove base="":
     mkdir -p "{{justfile_directory()}}/tmp/proof"
     cargo build -p aa-t3code --offline
@@ -66,7 +67,14 @@ prove base="":
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/tree.json"
-    @echo "proof: {{justfile_directory()}}/tmp/proof/head.png + tree.json"
+    ./target/debug/aa-t3code \
+        --script "{{justfile_directory()}}/scripts/proof/interaction.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/interact.json" \
+        --at 4.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/interact.json" --interacted
+    @echo "proof: head.png + tree.json + interact.json"
     if [ -n "{{base}}" ]; then \
         git show "{{base}}:apps/t3code/src/main.rs" > /dev/null; \
         echo "base={{base}} (compare manually with head.png)"; \

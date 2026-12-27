@@ -86,14 +86,30 @@
 现按官方条件修正 `Cursor::subscribe_shell_input`，并在 GUI 侧让空快照不覆盖已渲染列表
 （[apps/t3code/src/main.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/main.rs) 有单测）。
 
+## 7.4.1 每轮开发的验证流程（固定套路）
+
+借鉴 t3code `docs/internals/15_testing.md` 与 Rune `skills/rune/SKILL.md`：
+
+1. **先查源再写**：Rune API 以 pinned rev 的 `crates/**` 为准，t3code 协议以 `packages/contracts` 和
+   `apps/server/src/ws.ts` 为准，aacode 样式以 `packages/apps/desktop/src/chrome.rs` 与
+   `aa_ui_iced/src/shell/title_bar.rs` 为准（见 [06-auth-and-discovery.md](06-auth-and-discovery.md) 等映射文档）。
+2. **改协议/状态机**：加纯确定性故事单测（最低失败层测一次，不 sleep / 不轮询）；
+   真实 server 行为用 `#[ignore]` 集成测试，`just e2e` 串行跑。
+3. **改 GUI**：`just prove` 一次产出三类证据：
+   - `--tree` + `scripts/check_tree.py`：几何、a11y 标签、内容、`warnings == []` 的结构化断言；
+   - `--script scripts/proof/interaction.json`：虚拟时钟驱动真实输入（tap / type），再对结果树断言；
+   - `--snap`：仅作外观前后对比，不靠肉眼判断正确性。
+4. **Proof ≠ permanent test**：一次性复现/验证脚本留在 `scripts/proof/` 与 `tmp/proof/`（后者 gitignored），
+   只有「协议正确性、数据损坏、卡住的运行、高后果回归」才进永久单测；纯视觉/文案调整不新增测试。
+
 ## 7.5 我们能直接借鉴的「做法清单」
 
 - [x] 独立 `contracts` crate，先锁线协议再写 UI；未知字段忽略以兼容 server 演进。
 - [x] 非渲染逻辑集中在 `t3_client`，Rune view 只 `poll` channel 消费事件。
 - [x] 本地 dev server + 固定 dev token + `just` 一键启动，凭据只留 gitignored 临时文件。
 - [x] `#[ignore]` 真实 server 集成测试作为端到端 proof，默认 `cargo test` 保持快。
-- [x] `--tree` 结构化断言（`scripts/check_tree.py`）+ `--snap` 视觉 proof：
-      对应 Rune 官方 `--tree` / `--snap` / `--script` 三件套，正确性问题优先看树与断言而非截图。
+- [x] `--tree` 结构化断言 + `--script` 交互脚本 + `--snap` 视觉 proof（`just prove` 一次跑完）：
+      对应 Rune 官方三件套，正确性问题优先看树与断言而非截图。
 - [x] 把 `subscribeThread` 改成按「当前选中线程」订阅（`SupervisorHandle::select_thread` + `Control` 控制通道），
       切换时发 `effect/rpc` 的 `Interrupt`（含 `interruptors: []`）取消旧流，server 释放 viewer。
       `Connection` 将 `Exit::Failure([Interrupt])` 归类为 `ClientEvent::Cancelled` 而非连接失败；

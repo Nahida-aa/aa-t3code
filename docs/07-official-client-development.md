@@ -86,7 +86,10 @@
       切换时发 `effect/rpc` 的 `Interrupt`（含 `interruptors: []`）取消旧流，server 释放 viewer。
       `Connection` 将 `Exit::Failure([Interrupt])` 归类为 `ClientEvent::Cancelled` 而非连接失败；
       `real_server_select_thread_switches_stream` 验证了切换与取消。
-- [ ] 引入类似 `FakeHost` 的 Story/测试夹具，用确定性事件序列验证 supervisor（包括 `snapshot-required`、http fallback、重连）。
+- [x] 引入类似 `FakeHost` 的确定性状态机故事（[state.rs](/home/aa/repos/ade_ls/aa-t3code/crates/t3_client/src/state.rs)）：
+      纯 `SupervisorState` 无 socket / sleep / 轮询，脚本化验证 `snapshot-required` + HTTP 回退、
+      `Resumable` 保留游标、单 active subscriber 与切换 Interrupt、重连游标保持与 `Cancelled` 幂等。
+      真实 `supervisor` 复用同一状态机，避免测试与实现漂移。
 - [ ] 建 `just check` / `just prove` 工作流：`check` 快速静态检查，`prove` 生成 base/head 对比证据。
 - [ ] 加 `dispatchCommand` 幂等封装与命令层（发送用户消息、新建线程等）。
 - [ ] 把 `docs/` 维护成对官方 `docs/internals/` 的 Rust-client 映射，每加一个能力先对照契约与 parity 规则。

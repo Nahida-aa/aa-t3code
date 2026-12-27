@@ -10,10 +10,9 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use t3_contracts::{HttpShellSnapshotResponse, ShellStreamItem};
-
 use crate::auth::fetch_http_shell_snapshot;
 use crate::connection::{ClientEvent, Connection, ConnectionError, Cursor, RpcState};
+use crate::state::{Action, Step, SupervisorState};
 
 /// 退避序列（秒），上限 300s。
 pub const BACKOFF_SECS: [u64; 8] = [1, 2, 5, 10, 20, 60, 120, 300];
@@ -78,11 +77,8 @@ fn run_with_control(
     control_rx: Receiver<Control>,
 ) {
     let mut attempt = 0usize;
-    let mut cursor = config.cursor.clone();
-    let mut active_thread: Option<String> = None;
-    let mut subscribed_thread: Option<String>;
+    let mut state = SupervisorState::new(config.cursor.clone());
     let mut thread_sub_id: Option<t3_protocol::RequestId>;
-    let mut first_thread: Option<String> = None;
 
     loop {
         let _ = tx.send(ClientEvent::State(RpcState::Connecting));
@@ -91,124 +87,74 @@ fn run_with_control(
             Ok(c) => c,
             Err(e) => {
                 let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
-                if !wait_and_continue(attempt, &control_rx) {
+                if !wait_and_continue(attempt, &control_rx, &tx) {
                     return;
                 }
                 attempt += 1;
                 continue;
             }
         };
-        if let Err(e) = conn.start_subscriptions(&cursor) {
+        if let Err(e) = conn.start_subscriptions(&state.cursor) {
             let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
-            if !wait_and_continue(attempt, &control_rx) {
+            if !wait_and_continue(attempt, &control_rx, &tx) {
                 return;
             }
             attempt += 1;
             continue;
         }
         attempt = 0;
-        subscribed_thread = None;
+        state.on_reconnect();
         thread_sub_id = None;
 
         loop {
             // 先排空控制消息，避免频繁切换时漏掉最后一次选择。
-            while let Ok(control) = control_rx.try_recv() {
-                match control {
-                    Control::SelectThread(id) => active_thread = id,
-                }
+            while let Ok(Control::SelectThread(id)) = control_rx.try_recv() {
+                state.active_thread = id;
             }
-            // 未显式选择时默认跟随 shell 快照里的第一个线程。
-            let wanted = active_thread.clone().or_else(|| first_thread.clone());
-            if wanted != subscribed_thread {
-                if let Some(old) = thread_sub_id.take() {
-                    let _ = conn.interrupt(&old);
-                }
-                let mut new_sub_id = None;
-                if let Some(id) = wanted.clone() {
-                    match conn.subscribe_thread(&id, &cursor) {
-                        Ok(req_id) => new_sub_id = Some(req_id),
-                        Err(e) => {
-                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
-                            break;
-                        }
-                    }
-                }
-                thread_sub_id = new_sub_id;
-                subscribed_thread = wanted;
+            if let Some(Action::Stop) = apply_actions(
+                state.reconcile(),
+                &mut conn,
+                &tx,
+                &config,
+                &mut thread_sub_id,
+                &mut state,
+            ) {
+                return;
             }
 
             match conn.next_event_with_timeout(Some(Duration::from_millis(100))) {
-                Ok(Some(ClientEvent::SnapshotRequired)) => {
-                    match fetch_http_shell_snapshot(
-                        &config.http_origin,
-                        &config.cookie,
-                        cursor.event_log_id.as_deref(),
-                        cursor.sequence,
-                    ) {
-                        Ok(HttpShellSnapshotResponse::Snapshot {
-                            event_log_id,
-                            projects,
-                            threads,
-                            archived_threads,
-                            ..
-                        }) => {
-                            // 快照与游标原子提交：先更新本地投影，再重新订阅。
-                            cursor = Cursor {
-                                sequence: None,
-                                event_log_id: event_log_id.clone(),
-                            };
-                            let snapshot = t3_contracts::ShellSnapshot {
-                                event_log_id,
-                                projects,
-                                threads,
-                                archived_threads,
-                            };
-                            let _ =
-                                tx.send(ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot }));
-                            break; // 重连以新游标重新订阅
-                        }
-                        Ok(HttpShellSnapshotResponse::Resumable { .. }) => {
-                            // socket 可回放，保留游标并重新订阅。
-                            break;
-                        }
-                        Err(e) => {
-                            let _ = tx.send(ClientEvent::State(RpcState::Failed(format!(
-                                "http snapshot fallback: {e}"
-                            ))));
-                        }
-                    }
-                }
                 Ok(Some(event)) => {
-                    if matches!(event, ClientEvent::Cancelled { .. }) {
-                        continue;
-                    }
-                    if let ClientEvent::Shell(ShellStreamItem::Cursor { sequence }) = &event {
-                        cursor.sequence = Some(*sequence);
-                    }
-                    if let ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot }) = &event {
-                        if snapshot.event_log_id.is_some() {
-                            cursor.event_log_id = snapshot.event_log_id.clone();
-                        }
-                        cursor.sequence = None;
-                        if first_thread.is_none() {
-                            first_thread = snapshot
-                                .threads
-                                .first()
-                                .and_then(|t| t.get("id").and_then(|v| v.as_str()))
-                                .map(str::to_owned);
-                        }
-                    }
-                    let stop = matches!(event, ClientEvent::State(RpcState::Failed(_)));
-                    if tx.send(event).is_err() || stop {
-                        return;
+                    let step = state.on_event(event);
+                    match apply_actions(
+                        step,
+                        &mut conn,
+                        &tx,
+                        &config,
+                        &mut thread_sub_id,
+                        &mut state,
+                    ) {
+                        Some(Action::Reconnect) => break,
+                        Some(Action::Stop) => return,
+                        _ => {}
                     }
                 }
                 Ok(None) => {
                     // 读超时或 socket 关闭；控制消息在下一次循环开始时处理。
                 }
                 Err(e @ ConnectionError::Io(_)) | Err(e @ ConnectionError::Protocol(_)) => {
+                    let step = state.on_transport_error(true);
                     let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
-                    break;
+                    match apply_actions(
+                        step,
+                        &mut conn,
+                        &tx,
+                        &config,
+                        &mut thread_sub_id,
+                        &mut state,
+                    ) {
+                        Some(Action::Stop) => return,
+                        _ => break,
+                    }
                 }
                 Err(e) => {
                     let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
@@ -216,22 +162,91 @@ fn run_with_control(
                 }
             }
         }
-        if !wait_and_continue(attempt, &control_rx) {
+        if !wait_and_continue(attempt, &control_rx, &tx) {
             return;
         }
         attempt += 1;
     }
 }
 
-/// 按退避等待；期间排空控制消息。
-fn wait_and_continue(attempt: usize, control_rx: &Receiver<Control>) -> bool {
+/// 将纯状态机的动作翻译成 socket 操作；返回终止性的动作。
+fn apply_actions(
+    step: Step,
+    conn: &mut Connection,
+    tx: &Sender<ClientEvent>,
+    config: &SupervisorConfig,
+    thread_sub_id: &mut Option<t3_protocol::RequestId>,
+    state: &mut SupervisorState,
+) -> Option<Action> {
+    let mut terminal = None;
+    for event in step.events {
+        if tx.send(event).is_err() {
+            return Some(Action::Stop);
+        }
+    }
+    for action in step.actions {
+        match action {
+            Action::SubscribeThread(id) => match conn.subscribe_thread(&id, &state.cursor) {
+                Ok(req_id) => *thread_sub_id = Some(req_id),
+                Err(e) => {
+                    let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
+                    return Some(Action::Stop);
+                }
+            },
+            Action::InterruptThread => {
+                if let Some(old) = thread_sub_id.take() {
+                    let _ = conn.interrupt(&old);
+                }
+            }
+            Action::HttpSnapshot {
+                event_log_id,
+                resume_from,
+            } => {
+                match fetch_http_shell_snapshot(
+                    &config.http_origin,
+                    &config.cookie,
+                    event_log_id.as_deref(),
+                    resume_from,
+                ) {
+                    Ok(response) => {
+                        let step = state.on_http_snapshot(response);
+                        for event in step.events {
+                            if tx.send(event).is_err() {
+                                return Some(Action::Stop);
+                            }
+                        }
+                        terminal = Some(Action::Reconnect);
+                    }
+                    Err(e) => {
+                        let _ = tx.send(ClientEvent::State(RpcState::Failed(format!(
+                            "http snapshot fallback: {e}"
+                        ))));
+                        return Some(Action::Stop);
+                    }
+                }
+            }
+            Action::Reconnect => terminal = Some(Action::Reconnect),
+            Action::Stop => terminal = Some(Action::Stop),
+        }
+    }
+    terminal
+}
+
+/// 按退避等待；期间排空控制消息，UI 接收端关闭时立即退出。
+fn wait_and_continue(
+    attempt: usize,
+    control_rx: &Receiver<Control>,
+    tx: &Sender<ClientEvent>,
+) -> bool {
     let mut remaining = backoff_for(attempt);
     let step = Duration::from_millis(250);
     while remaining > Duration::ZERO {
         while let Ok(Control::SelectThread(id)) = control_rx.try_recv() {
             let _ = id;
         }
-        // 接收端关闭后会在下一次事件发送时退出，这里只做退避等待。
+        if tx.send(ClientEvent::State(RpcState::Connecting)).is_err() {
+            return false;
+        }
         std::thread::sleep(step.min(remaining));
         remaining = remaining.saturating_sub(step);
     }
@@ -241,6 +256,7 @@ fn wait_and_continue(attempt: usize, control_rx: &Receiver<Control>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use t3_contracts::ShellStreamItem;
 
     #[test]
     fn backoff_clamps_at_300s() {

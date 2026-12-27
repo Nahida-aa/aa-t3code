@@ -6,12 +6,14 @@
 
 pub mod auth;
 pub mod connection;
+pub mod state;
 pub mod supervisor;
 
 pub use auth::{
     AuthError, SessionCredentials, discover_origin, fetch_http_shell_snapshot, mint_ws_ticket,
 };
 pub use connection::{ClientEvent, Connection, ConnectionError, Cursor, RpcState};
+pub use state::{Action, SupervisorState};
 pub use supervisor::{
     Control, SupervisorConfig, SupervisorHandle, backoff_for, run as run_supervisor,
     spawn as spawn_supervisor,

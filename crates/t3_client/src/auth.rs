@@ -3,6 +3,14 @@
 use std::path::PathBuf;
 
 use serde::Deserialize;
+use t3_contracts::HttpShellSnapshotResponse;
+
+/// 换票结果：短时 `wsTicket` 与浏览器会话 cookie（供 HTTP 快照回退复用）。
+#[derive(Clone, Debug)]
+pub struct SessionCredentials {
+    pub ws_ticket: String,
+    pub cookie: String,
+}
 
 #[derive(Debug)]
 pub enum AuthError {
@@ -54,7 +62,7 @@ struct WebSocketTicketResult {
 ///
 /// 1. `POST /api/auth/browser-session` `{"credential": ...}`，保留 `Set-Cookie`。
 /// 2. `POST /api/auth/websocket-ticket/rpc`（404 时回退无 `/:use` 的旧路径）。
-pub fn mint_ws_ticket(origin: &str, credential: &str) -> Result<String, AuthError> {
+pub fn mint_ws_ticket(origin: &str, credential: &str) -> Result<SessionCredentials, AuthError> {
     let agent = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(10)))
         .build()
@@ -93,7 +101,10 @@ pub fn mint_ws_ticket(origin: &str, credential: &str) -> Result<String, AuthErro
                     .map_err(|e| AuthError::Http(e.to_string()))?;
                 let result: WebSocketTicketResult =
                     serde_json::from_str(&raw).map_err(|e| AuthError::Json(e.to_string()))?;
-                return Ok(result.ticket);
+                return Ok(SessionCredentials {
+                    ws_ticket: result.ticket,
+                    cookie,
+                });
             }
             Err(e) => last_err = Some(e.to_string()),
         }
@@ -101,6 +112,43 @@ pub fn mint_ws_ticket(origin: &str, credential: &str) -> Result<String, AuthErro
     Err(AuthError::Http(
         last_err.unwrap_or_else(|| "ticket issuance failed".into()),
     ))
+}
+
+/// `GET /api/orchestration/shell` 的 HTTP 快照回退。
+/// `resumeFrom` 为客户端持有的 `sequence`；若 server 能回放则返回 `Resumable`。
+pub fn fetch_http_shell_snapshot(
+    origin: &str,
+    cookie: &str,
+    event_log_id: Option<&str>,
+    resume_from: Option<u64>,
+) -> Result<HttpShellSnapshotResponse, AuthError> {
+    let agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(30)))
+        .build()
+        .new_agent();
+    let mut url = format!("{}/api/orchestration/shell", origin.trim_end_matches('/'));
+    let mut query = Vec::new();
+    if let Some(id) = event_log_id {
+        query.push(format!("eventLogId={id}"));
+    }
+    if let Some(seq) = resume_from {
+        query.push(format!("resumeFrom={seq}"));
+    }
+    if !query.is_empty() {
+        url.push('?');
+        url.push_str(&query.join("&"));
+    }
+    let mut req = agent.get(&url).header("x-t3-orchestration-protocol", "2");
+    if !cookie.is_empty() {
+        req = req.header("cookie", cookie);
+    }
+    let raw = req
+        .call()
+        .map_err(|e| AuthError::Http(e.to_string()))?
+        .into_body()
+        .read_to_string()
+        .map_err(|e| AuthError::Http(e.to_string()))?;
+    serde_json::from_str(&raw).map_err(|e| AuthError::Json(e.to_string()))
 }
 
 #[cfg(test)]

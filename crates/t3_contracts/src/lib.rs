@@ -113,12 +113,89 @@ pub enum ShellStreamItem {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShellSnapshot {
+    /// 游标二元组的一半；与 `sequence` 成对持久化，数据库恢复后不能单用 sequence。
+    #[serde(default)]
+    pub event_log_id: Option<String>,
     #[serde(default)]
     pub projects: Vec<Value>,
     #[serde(default)]
     pub threads: Vec<Value>,
     #[serde(default)]
     pub archived_threads: Vec<Value>,
+}
+
+/// `GET /api/orchestration/shell` 的两种响应（environmentHttp.ts:752）。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
+pub enum HttpShellSnapshotResponse {
+    Resumable {
+        resumable: bool,
+    },
+    Snapshot {
+        #[serde(default)]
+        event_log_id: Option<String>,
+        #[serde(default)]
+        projects: Vec<Value>,
+        #[serde(default)]
+        threads: Vec<Value>,
+        #[serde(default)]
+        archived_threads: Vec<Value>,
+        #[serde(default)]
+        project_identities: Option<String>,
+    },
+}
+
+/// `OrchestrationV2ThreadStreamItem`（orchestrationV2.ts）的最小子集。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "kind", rename_all_fields = "camelCase")]
+pub enum ThreadStreamItem {
+    #[serde(rename = "snapshot")]
+    Snapshot { snapshot: Value },
+    #[serde(rename = "event")]
+    Event {
+        #[serde(default)]
+        sequence: u64,
+        #[serde(default)]
+        event: Value,
+    },
+    #[serde(rename = "text-delta")]
+    TextDelta {
+        #[serde(default)]
+        sequence: u64,
+        #[serde(default)]
+        item_id: Option<String>,
+        #[serde(default)]
+        delta: Option<String>,
+    },
+    #[serde(rename = "cursor")]
+    Cursor { sequence: u64 },
+    #[serde(rename = "snapshot-required")]
+    SnapshotRequired,
+    #[serde(other)]
+    Other,
+}
+
+/// `OrchestrationV2SubscribeShellInput`（orchestrationV2.ts:4751）。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubscribeShellInput {
+    pub event_log_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after_sequence: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub http_snapshot_fallback: Option<bool>,
+}
+
+/// `OrchestrationV2SubscribeThreadInput`（orchestrationV2.ts:4902）。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubscribeThreadInput {
+    pub thread_id: String,
+    pub event_log_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after_sequence: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accept_text_deltas: Option<bool>,
 }
 
 /// `dispatchCommand` 输入（orchestrationV2.ts）。
@@ -192,5 +269,32 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn subscribe_inputs_and_http_snapshot_parse() {
+        let input = SubscribeShellInput {
+            event_log_id: Some("log-1".into()),
+            after_sequence: Some(42),
+            http_snapshot_fallback: Some(true),
+        };
+        let value = serde_json::to_value(&input).unwrap();
+        assert_eq!(value["afterSequence"], 42);
+        assert_eq!(value["httpSnapshotFallback"], true);
+
+        let resumable: HttpShellSnapshotResponse =
+            serde_json::from_value(serde_json::json!({"resumable": true})).unwrap();
+        assert!(matches!(
+            resumable,
+            HttpShellSnapshotResponse::Resumable { .. }
+        ));
+
+        let snap: HttpShellSnapshotResponse = serde_json::from_value(serde_json::json!({
+            "eventLogId": "log-1",
+            "projects": [{"id": "p1"}],
+            "threads": []
+        }))
+        .unwrap();
+        assert!(matches!(snap, HttpShellSnapshotResponse::Snapshot { .. }));
     }
 }

@@ -1,17 +1,20 @@
-//! WebSocket `effect/rpc` 会话与最小订阅状态机。
+//! WebSocket `effect/rpc` 会话与订阅状态机。
 //!
-//! 第一版只做启动闭环：`server.subscribeConfig` → `orchestration.subscribeShell`，
-//! 请求以 `Chunk` 流返回；重连监管与 `(sequence, eventLogId)` 游标持久化在后续接入。
+//! 游标为 `(sequence, eventLogId)` 二元组；`snapshot-required` 需走 HTTP 快照回退
+//! 后重新订阅，不能单用 sequence 恢复（见 `docs/03-core-subscriptions.md`）。
 
 use std::collections::HashMap;
 use std::time::Instant;
 
+use serde::Serialize;
 use serde_json::Value;
 use tungstenite::http::Uri as Url;
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
 
-use t3_contracts::{ConfigStreamEvent, ShellStreamItem};
+use t3_contracts::{
+    ConfigStreamEvent, ShellStreamItem, SubscribeShellInput, SubscribeThreadInput, ThreadStreamItem,
+};
 use t3_protocol::{
     FrameReassembler, FromClient, FromServer, RequestId, decode_frame, encode_message,
 };
@@ -52,13 +55,49 @@ pub enum ClientEvent {
     State(RpcState),
     Config(ConfigStreamEvent),
     Shell(ShellStreamItem),
-    Raw { tag: String, value: Value },
+    Thread {
+        thread_id: String,
+        item: ThreadStreamItem,
+    },
+    /// `subscribeShell` 回复 `snapshot-required`：需 HTTP 快照回退后重新订阅。
+    SnapshotRequired,
+    Raw {
+        tag: String,
+        value: Value,
+    },
+}
+
+/// 游标二元组：必须与 `event_log_id` 成对持久化；取消不得推进游标。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Cursor {
+    pub sequence: Option<u64>,
+    pub event_log_id: Option<String>,
+}
+
+impl Cursor {
+    pub fn subscribe_shell_input(&self, http_fallback: bool) -> SubscribeShellInput {
+        SubscribeShellInput {
+            event_log_id: self.event_log_id.clone(),
+            after_sequence: self.sequence,
+            http_snapshot_fallback: http_fallback.then_some(true),
+        }
+    }
+
+    pub fn subscribe_thread_input(&self, thread_id: String) -> SubscribeThreadInput {
+        SubscribeThreadInput {
+            thread_id,
+            event_log_id: self.event_log_id.clone(),
+            after_sequence: self.sequence,
+            accept_text_deltas: Some(true),
+        }
+    }
 }
 
 /// 一个正在进行的 RPC 请求（一元或订阅流）。
 #[derive(Debug)]
 struct Pending {
     tag: String,
+    thread_id: Option<String>,
 }
 
 /// 同步 WebSocket RPC 客户端。
@@ -69,7 +108,7 @@ pub struct Connection {
     reassembler: FrameReassembler,
     last_frame: Instant,
     config_ready: bool,
-    shell_started: bool,
+    shell_cursor: Cursor,
 }
 
 impl Connection {
@@ -87,19 +126,39 @@ impl Connection {
             reassembler: FrameReassembler::new(),
             last_frame: Instant::now(),
             config_ready: false,
-            shell_started: false,
+            shell_cursor: Cursor::default(),
         })
     }
 
-    /// 连接后立刻发起 `server.subscribeConfig` 与 `orchestration.subscribeShell`。
-    pub fn start_subscriptions(&mut self) -> Result<(), ConnectionError> {
-        self.request("server.subscribeConfig", Value::Null)?;
-        self.request("orchestration.subscribeShell", Value::Null)?;
+    /// 连接后发起 `server.subscribeConfig` 与 `orchestration.subscribeShell`。
+    pub fn start_subscriptions(&mut self, cursor: &Cursor) -> Result<(), ConnectionError> {
+        self.request("server.subscribeConfig", Value::Null, None)?;
+        let input = cursor.subscribe_shell_input(true);
+        self.request("orchestration.subscribeShell", to_value(&input)?, None)?;
         Ok(())
     }
 
-    /// 发一个 RPC；`streaming == true` 时 `Chunk` 会持续到达直到 `Exit`。
-    pub fn request(&mut self, tag: &str, payload: Value) -> Result<RequestId, ConnectionError> {
+    /// 订阅单个线程的时间线（可带 `acceptTextDeltas`）。
+    pub fn subscribe_thread(
+        &mut self,
+        thread_id: &str,
+        cursor: &Cursor,
+    ) -> Result<RequestId, ConnectionError> {
+        let input = cursor.subscribe_thread_input(thread_id.to_owned());
+        self.request(
+            "orchestration.subscribeThread",
+            to_value(&input)?,
+            Some(thread_id.to_owned()),
+        )
+    }
+
+    /// 发一个 RPC；订阅会持续收到 `Chunk` 直到 `Exit`。
+    pub fn request(
+        &mut self,
+        tag: &str,
+        payload: Value,
+        thread_id: Option<String>,
+    ) -> Result<RequestId, ConnectionError> {
         let id = RequestId::Num(self.next_id);
         self.next_id += 1;
         let msg = FromClient::request(id.clone(), tag, payload);
@@ -111,6 +170,7 @@ impl Connection {
             id.clone(),
             Pending {
                 tag: tag.to_owned(),
+                thread_id,
             },
         );
         Ok(id)
@@ -172,7 +232,10 @@ impl Connection {
     fn handle_message(&mut self, message: FromServer) -> Option<ClientEvent> {
         match message {
             FromServer::Chunk { request_id, values } => {
-                let tag = self.pending.get(&request_id)?.tag.clone();
+                let (tag, thread_id) = {
+                    let p = self.pending.get(&request_id)?;
+                    (p.tag.clone(), p.thread_id.clone())
+                };
                 for value in values {
                     match tag.as_str() {
                         "server.subscribeConfig" => {
@@ -181,9 +244,6 @@ impl Connection {
                             {
                                 if matches!(event, ConfigStreamEvent::Snapshot { .. }) {
                                     self.config_ready = true;
-                                    if !self.shell_started {
-                                        self.shell_started = true;
-                                    }
                                 }
                                 return Some(ClientEvent::Config(event));
                             }
@@ -192,7 +252,35 @@ impl Connection {
                             if let Ok(event) =
                                 serde_json::from_value::<ShellStreamItem>(value.clone())
                             {
+                                match &event {
+                                    ShellStreamItem::Snapshot { snapshot } => {
+                                        self.shell_cursor.event_log_id =
+                                            snapshot.event_log_id.clone();
+                                    }
+                                    ShellStreamItem::Synchronized { event_log_id, .. } => {
+                                        if event_log_id.is_some() {
+                                            self.shell_cursor.event_log_id = event_log_id.clone();
+                                        }
+                                    }
+                                    ShellStreamItem::Cursor { sequence } => {
+                                        self.shell_cursor.sequence = Some(*sequence);
+                                    }
+                                    ShellStreamItem::SnapshotRequired => {
+                                        return Some(ClientEvent::SnapshotRequired);
+                                    }
+                                    _ => {}
+                                }
                                 return Some(ClientEvent::Shell(event));
+                            }
+                        }
+                        "orchestration.subscribeThread" => {
+                            if let Ok(item) =
+                                serde_json::from_value::<ThreadStreamItem>(value.clone())
+                            {
+                                return Some(ClientEvent::Thread {
+                                    thread_id: thread_id.unwrap_or_default(),
+                                    item,
+                                });
                             }
                         }
                         _ => {}
@@ -234,7 +322,11 @@ impl Connection {
         self.config_ready
     }
 
-    pub fn shell_started(&self) -> bool {
-        self.shell_started
+    pub fn shell_cursor(&self) -> &Cursor {
+        &self.shell_cursor
     }
+}
+
+fn to_value<T: Serialize>(value: &T) -> Result<Value, ConnectionError> {
+    serde_json::to_value(value).map_err(|e| ConnectionError::Protocol(e.to_string()))
 }

@@ -1,6 +1,7 @@
 //! aa-t3code —— 直连 t3code server 的 Rune 原生 GUI 客户端。
 //!
-//! 网络跑在后台线程，Rune `poll` 只消费 channel 里的 [`ClientEvent`] 更新状态与视图。
+//! 网络跑在 `t3_client::supervisor` 后台线程，Rune `poll` 只消费 channel 里的
+//! [`ClientEvent`] 更新状态与视图，不把网络/状态机写进 view 代码。
 
 #![forbid(unsafe_code)]
 
@@ -9,8 +10,11 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use aa_ui_rune::{icon_button, icons};
 use rune::tok::{self, type_};
 use rune::{App, AppSpec, Cx, El, Tx, col, row, text};
-use t3_client::{ClientEvent, Connection, discover_origin, mint_ws_ticket};
-use t3_contracts::ShellStreamItem;
+use t3_client::{
+    ClientEvent, Cursor, RpcState, SupervisorConfig, discover_origin, mint_ws_ticket,
+    run_supervisor,
+};
+use t3_contracts::{ShellSnapshot, ShellStreamItem};
 use t3_protocol::ws_url;
 
 const WINDOW_W: f32 = 1100.0;
@@ -21,7 +25,9 @@ struct AppState {
     server_url: String,
     status: String,
     projects: usize,
-    threads: usize,
+    threads: Vec<String>,
+    selected_thread: Option<String>,
+    thread_events: usize,
     rx: Option<Receiver<ClientEvent>>,
 }
 
@@ -42,15 +48,27 @@ fn initial() -> AppState {
 
     let ws = ws_url(&http_origin, false, 1);
     let rx = match (&ticket, &token) {
-        (Some(ticket), _) => Some(spawn_connection(ws.clone(), ticket.clone())),
+        (Some(ticket), _) => Some(spawn_supervisor(
+            ws.clone(),
+            http_origin.clone(),
+            ticket.clone(),
+            String::new(),
+        )),
         (None, Some(token)) => match mint_ws_ticket(&http_origin, token) {
-            Ok(ticket) => Some(spawn_connection(ws.clone(), ticket)),
+            Ok(creds) => Some(spawn_supervisor(
+                ws.clone(),
+                http_origin.clone(),
+                creds.ws_ticket,
+                creds.cookie,
+            )),
             Err(e) => {
                 return AppState {
                     server_url: ws,
                     status: format!("换票失败: {e}"),
                     projects: 0,
-                    threads: 0,
+                    threads: Vec::new(),
+                    selected_thread: None,
+                    thread_events: 0,
                     rx: None,
                 };
             }
@@ -67,54 +85,46 @@ fn initial() -> AppState {
         server_url: ws,
         status,
         projects: 0,
-        threads: 0,
+        threads: Vec::new(),
+        selected_thread: None,
+        thread_events: 0,
         rx,
     }
 }
 
-fn spawn_connection(ws_url: String, ticket: String) -> Receiver<ClientEvent> {
+fn spawn_supervisor(
+    ws_url: String,
+    http_origin: String,
+    ws_ticket: String,
+    cookie: String,
+) -> Receiver<ClientEvent> {
     let (tx, rx): (Sender<ClientEvent>, Receiver<ClientEvent>) = channel();
-    std::thread::spawn(move || {
-        let url = format!("{ws_url}&wsTicket={ticket}");
-        let mut conn = match Connection::connect(&url) {
-            Ok(c) => c,
-            Err(e) => {
-                let _ = tx.send(ClientEvent::State(t3_client::RpcState::Failed(
-                    e.to_string(),
-                )));
-                return;
-            }
-        };
-        if let Err(e) = conn.start_subscriptions() {
-            let _ = tx.send(ClientEvent::State(t3_client::RpcState::Failed(
-                e.to_string(),
-            )));
-            return;
-        }
-        loop {
-            match conn.next_event() {
-                Ok(Some(event)) => {
-                    let stop = matches!(event, ClientEvent::State(t3_client::RpcState::Failed(_)));
-                    if tx.send(event).is_err() || stop {
-                        break;
-                    }
-                }
-                Ok(None) => break,
-                Err(e) => {
-                    let _ = tx.send(ClientEvent::State(t3_client::RpcState::Failed(
-                        e.to_string(),
-                    )));
-                    break;
-                }
-            }
-        }
-    });
+    let config = SupervisorConfig {
+        ws_url,
+        http_origin,
+        ws_ticket,
+        cookie,
+        cursor: Cursor::default(),
+    };
+    std::thread::spawn(move || run_supervisor(config, tx));
     rx
+}
+
+fn apply_shell_snapshot(s: &mut AppState, snapshot: ShellSnapshot) {
+    s.projects = snapshot.projects.len();
+    s.threads = snapshot
+        .threads
+        .iter()
+        .filter_map(|t| t.get("id").and_then(|v| v.as_str()).map(str::to_owned))
+        .collect();
+    if s.selected_thread.is_none() {
+        s.selected_thread = s.threads.first().cloned();
+    }
 }
 
 fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
-    let Some(rx) = s.rx.as_ref() else {
+    let Some(rx) = s.rx.take() else {
         return false;
     };
     while let Ok(event) = rx.try_recv() {
@@ -127,14 +137,27 @@ fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
                 );
             }
             ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot }) => {
-                s.projects = snapshot.projects.len();
-                s.threads = snapshot.threads.len();
+                apply_shell_snapshot(s, snapshot);
             }
             ClientEvent::Shell(ShellStreamItem::SnapshotRequired) => {
-                s.status = "需要 HTTP shell snapshot 回退".to_owned();
+                s.status = "HTTP shell snapshot 回退中…".to_owned();
             }
-            ClientEvent::State(t3_client::RpcState::Failed(msg)) => {
+            ClientEvent::Shell(ShellStreamItem::Cursor { sequence }) => {
+                s.status = format!("已同步 · sequence {sequence}");
+            }
+            ClientEvent::Thread { thread_id, item: _ } => {
+                if s.selected_thread.as_deref() == Some(thread_id.as_str()) {
+                    s.thread_events += 1;
+                }
+            }
+            ClientEvent::State(RpcState::Failed(msg)) => {
                 s.status = format!("连接失败: {msg}");
+            }
+            ClientEvent::State(RpcState::Connecting) => {
+                s.status = "正在连接…".to_owned();
+            }
+            ClientEvent::SnapshotRequired => {
+                s.status = "HTTP shell snapshot 回退中…".to_owned();
             }
             ClientEvent::State(_)
             | ClientEvent::Config(_)
@@ -142,6 +165,7 @@ fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
             | ClientEvent::Raw { .. } => {}
         }
     }
+    s.rx = Some(rx);
     if s.rx.is_some() {
         tx.wake_after(std::time::Duration::from_millis(POLL_MS));
     }
@@ -175,9 +199,18 @@ fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
         )
         .child(text(&s.status).font(type_::LABEL).color(t.text_secondary))
         .child(
-            text(format!("项目 {} · 线程 {}", s.projects, s.threads))
+            text(format!("项目 {} · 线程 {}", s.projects, s.threads.len()))
                 .font(type_::LABEL)
                 .color(t.text_secondary),
+        )
+        .child(
+            text(format!(
+                "当前线程: {} · 事件 {}",
+                s.selected_thread.as_deref().unwrap_or("—"),
+                s.thread_events
+            ))
+            .font(type_::LABEL)
+            .color(t.text_secondary),
         )
         .child(
             text(&s.server_url)

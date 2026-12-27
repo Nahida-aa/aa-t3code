@@ -172,12 +172,13 @@ impl WindowControl {
     }
 }
 
-/// aacode `caption_button`：20×20 圆形 hover 块，默认透明无背景，16px 图标。
+/// aacode `caption_button`：圆形 hover 块，默认透明无背景；
+/// 图标按 22pt 渲染（16×16 viewBox 内 7 单位笔画 → 约 10pt，与之前 Rune 原生符号同观感）。
 fn caption_button(control: WindowControl, ink: Color, hover: Color, active: Color) -> El {
     row()
         .key(control.key())
-        .size(20.0, 20.0)
-        .radius(10.0)
+        .size(24.0, 24.0)
+        .radius(12.0)
         .center()
         .hover(hover)
         .press(active)
@@ -185,7 +186,7 @@ fn caption_button(control: WindowControl, ink: Color, hover: Color, active: Colo
         .label(control.label())
         .help(control.label())
         .on_press(move |_: &mut crate::AppState, tx: &mut Tx| control.apply(tx))
-        .child(icon(control.icon(), 16.0).color(ink))
+        .child(icon(control.icon(), 22.0).color(ink))
 }
 
 /// 返回某一侧（左/右）的窗口按钮元素，按系统布局顺序排列。
@@ -204,7 +205,7 @@ pub fn caption_buttons(
         .collect()
 }
 
-/// 一侧按钮占据的宽度（20px 按钮 + 3px 间距 + 12px 两侧内边距）。
+/// 一侧按钮占据的宽度（24px 按钮 + 3px 间距 + 8px 两侧内边距）。
 pub fn side_width(layout: WindowButtonLayout, side: bool) -> f32 {
     let count = (if side { layout.right } else { layout.left })
         .iter()
@@ -213,7 +214,7 @@ pub fn side_width(layout: WindowButtonLayout, side: bool) -> f32 {
     if count == 0 {
         0.0
     } else {
-        12.0 + count as f32 * 20.0 + (count - 1) as f32 * 3.0
+        8.0 + count as f32 * 24.0 + (count - 1) as f32 * 3.0
     }
 }
 

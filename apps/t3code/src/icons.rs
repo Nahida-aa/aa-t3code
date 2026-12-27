@@ -56,6 +56,7 @@ lucide_icon!(SQUARE_PEN, "square-pen");
 lucide_icon!(FLASK_CONICAL, "flask-conical");
 lucide_icon!(LOG_IN, "log-in");
 lucide_icon!(CHECK, "check");
+lucide_icon!(FOLDER, "folder");
 lucide_icon!(FOLDER_PLUS, "folder-plus");
 lucide_icon!(PLAY, "play");
 
@@ -87,12 +88,18 @@ mod tests {
         assert!(LIST_FILTER.body.contains("M9 19h6"));
         // Rune `Icon::body` 是裸 SVG 片段，根元素的 stroke 属性不会生效，
         // 因此每个 lucide 片段都须自带 <g fill="none" stroke="currentColor" ...>。
+        assert!(
+            FOLDER
+                .body
+                .contains("M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9")
+        );
         for body in [
             SEARCH.body,
             SQUARE_PEN.body,
             LIST_FILTER.body,
             SETTINGS.body,
             FOLDER_PLUS.body,
+            FOLDER.body,
         ] {
             assert!(
                 body.contains("fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\""),

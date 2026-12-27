@@ -184,7 +184,8 @@
       `rune_kit::Dialog` 默认 scrim 没有模糊，改用 `rune_kit::headless::Dialog` 自定义 scrim
       （`#0a0a0a` 64% + `backdrop_blur(4.0)`）对齐 `dialog-backdrop` 的 `blur(4px)`。
       [SidebarProjectScopeMenu.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx)
-      的触发按钮改为弹出菜单（按 `baseKeys` 顺序：Add project / All projects / 项目行），项目图标按
+      的触发按钮改为弹出菜单（按 `baseKeys` 顺序：Add project / All projects / 项目行；
+      All projects 行用 lucide `FolderIcon` + 右下选中标记），项目图标按
       [projectIconColors.ts](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/projectIconColors.ts)
       与 [ProjectMonogram.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/ProjectMonogram.tsx)
       对齐：31 进制名字取色、14% 淡底、25% 圆角等宽双字母，选中项显示 `Check` 标记；
@@ -204,4 +205,6 @@
       切换按钮为 `IconSize::Small`（22×22、14px 图标）双态 `ThreadsSidebarRightOpen/Closed`；
       右面板展开时隐藏标题栏右槽与右侧窗口按钮（`hide_right_controls`），将它们移入
       右面板 header（aacode `RightSidebar` 同款），点击展开 1px 分割线 + 240pt 右面板；
-      `just prove` 校验窗口按钮静止填充透明与 `--right-panel` 切换按钮位置。
+      左侧窗口按钮在侧边栏展开时由 sidebar header 绘制、折叠时由 titlebar 接管，
+      按钮为 24×24 圆形 hover（默认透明）+ 22pt 图标（与之前 Rune 原生符号观感一致）；
+      `just prove` 校验窗口按钮静止填充透明、折叠后不消失与 `--right-panel` 切换按钮位置。

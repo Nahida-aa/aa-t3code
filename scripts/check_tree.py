@@ -89,6 +89,8 @@ def main() -> int:
     if collapsed:
         check("sidebar-toggle" not in by_key, "折叠后仍显示侧边栏折叠按钮")
         check("sidebar-expand" in by_key, "折叠后缺少标题栏展开按钮")
+        for name in ("window-control-minimize", "window-control-maximize", "window-control-close"):
+            check(name in by_key, f"折叠侧边栏后窗口按钮 {name} 消失")
         for key in ("sidebar", "sidebar-divider", "sidebar-settings", "sidebar-resize"):
             check(key not in by_key, f"折叠后仍存在 {key}")
         if main:

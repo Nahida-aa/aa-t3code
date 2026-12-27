@@ -1050,7 +1050,7 @@ fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
                 row()
                     .size(16.0, 16.0)
                     .center()
-                    .child(icon(&crate::icons::LIST_FILTER, 16.0).color(Color::WHITE))
+                    .child(icon(&crate::icons::FOLDER, 16.0).color(Color::WHITE))
                     .child(
                         el().key("projects-menu-all-check")
                             .pin(Some(11.0), Some(11.0), None, None)
@@ -1246,12 +1246,7 @@ fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
         .fill(t.bg)
         .window_drag()
         .items_center()
-        // 侧边栏展开时窗口左缘已由 sidebar-topbar 画左侧窗口按钮，主区域 titlebar 不再叠加。
-        .pl(if s.sidebar_open {
-            12.0
-        } else {
-            window_buttons::side_width(s.window_control_layout, false) + 12.0
-        })
+        .pl(8.0)
         .pr(if s.right_panel_open {
             4.0
         } else {
@@ -1260,6 +1255,17 @@ fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
         .gap(6.0);
     let mut bar = bar;
     if !s.sidebar_open {
+        // 侧边栏折叠时 sidebar-topbar 不挂载，左侧窗口按钮由 titlebar 接管。
+        let left_controls = window_buttons::caption_buttons(
+            s.window_control_layout,
+            false,
+            t.text_secondary,
+            st.hover,
+            st.active,
+        );
+        if !left_controls.is_empty() {
+            bar = bar.children(left_controls).child(el().w(4.0));
+        }
         bar = bar.child(
             row()
                 .key("sidebar-expand")

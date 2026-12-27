@@ -129,7 +129,21 @@ prove base="":
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/min_width.json" --min-width
-    @echo "proof: head.png + tree.json + interact.json + collapsed.json + filtered.json + resized.json + settings.json + settings_nav.json + settings_close.json + min_width.json"
+    ./target/debug/aa-t3code \
+        --script "{{justfile_directory()}}/scripts/proof/sidebar_search.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/sidebar_search.json" \
+        --at 4.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/sidebar_search.json" --sidebar-search
+    ./target/debug/aa-t3code \
+        --script "{{justfile_directory()}}/scripts/proof/sidebar_new_thread.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/new_thread.json" \
+        --at 4.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/new_thread.json" --new-thread
+    @echo "proof: head.png + tree.json + interact.json + collapsed.json + filtered.json + resized.json + settings.json + settings_nav.json + settings_close.json + min_width.json + sidebar_search.json + new_thread.json"
     if [ -n "{{base}}" ]; then \
         git show "{{base}}:apps/t3code/src/main.rs" > /dev/null; \
         echo "base={{base}} (compare manually with head.png)"; \

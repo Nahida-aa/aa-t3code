@@ -58,6 +58,20 @@ pub static X: Icon = Icon {
     body: r#"<path d="M18 6 6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="m6 6 12 12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>"#,
 };
 
+/// lucide `list-filter`：t3code Projects 按钮无筛选时的默认图标。
+pub static LIST_FILTER: Icon = Icon {
+    name: "aa-list-filter",
+    view: 24.0,
+    body: r#"<path d="M3 6h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 12h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 18h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8 6h13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M8 12h13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M8 18h13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>"#,
+};
+
+/// lucide `square-pen`：t3code New thread 按钮图标。
+pub static SQUARE_PEN: Icon = Icon {
+    name: "aa-square-pen",
+    view: 24.0,
+    body: r#"<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.375 2.625a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub static PLAY: Icon = Icon {
     name: "aa-play",
     view: 24.0,

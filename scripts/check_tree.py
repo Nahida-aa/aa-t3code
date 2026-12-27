@@ -19,6 +19,8 @@ def main() -> int:
     settings_nav = "--settings-nav" in sys.argv[1:]
     settings_close = "--settings-close" in sys.argv[1:]
     min_width = "--min-width" in sys.argv[1:]
+    sidebar_search = "--sidebar-search" in sys.argv[1:]
+    new_thread = "--new-thread" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -67,6 +69,11 @@ def main() -> int:
             )
     else:
         check("sidebar-toggle" in by_key, "缺少侧边栏折叠按钮")
+        check("Threads" not in texts, "侧边栏折叠按钮不应带 Threads 文字")
+        check("sidebar-search" in by_key, "侧边栏缺少搜索框")
+        check("sidebar-search-input" in by_key, "侧边栏缺少搜索输入框")
+        check("sidebar-projects" in by_key, "侧边栏缺少 Projects 按钮")
+        check("sidebar-new-thread" in by_key, "侧边栏缺少 New Thread 按钮")
         check("sidebar-expand" not in by_key, "展开时不应显示标题栏展开按钮")
         sidebar = by_key.get("sidebar")
         divider = by_key.get("sidebar-divider")
@@ -167,7 +174,7 @@ def main() -> int:
     stats = next((s for s in labels if "项目" in s and "线程" in s), None)
     if not (settings or settings_nav or min_width):
         check(stats is not None, "缺少状态统计行")
-    if stats:
+    if stats and not new_thread:
         m = re.search(r"线程 (\d+) · 时间线 (\d+) 项", stats)
         check(m is not None, f"状态统计格式异常: {stats}")
         if m:
@@ -180,7 +187,8 @@ def main() -> int:
             "脚本化输入后没有收到 dispatchCommand 确认",
         )
     if filtered:
-        check("clear-scope" in by_key, "项目筛选后缺少清除筛选按钮")
+        check("sidebar-projects-dot" in by_key, "项目筛选后 Projects 按钮缺少筛选圆点")
+        check("clear-scope" not in by_key, "侧边栏不应再显示旧的项目列表清除行")
         check(
             sum(1 for k in by_key if k.startswith("thread-")) == 1,
             "项目筛选后线程数不为 1",
@@ -255,6 +263,12 @@ def main() -> int:
     if min_width:
         check("20 px" in texts, "接口字号未调到 20px")
         check("260 pt" in texts, "最小侧边栏宽度未按 13×20=260pt 对齐 t3code")
+    if sidebar_search:
+        check("sidebar-search-clear" not in by_key, "清除搜索后仍显示清除按钮")
+        check(sum(1 for k in by_key if k.startswith("thread-")) == 2, "清除搜索后线程未恢复")
+    if new_thread:
+        check(any("新会话草稿" in s for s in labels), "点击 New Thread 后未进入草稿")
+        check(sum(1 for k in by_key if k.startswith("thread-")) == 2, "New Thread 不应删除线程列表")
     if settings_nav:
         check("settings-nav-connections" in by_key, "设置页导航缺少 Environments 入口")
         check("Environments" in texts, "设置页未切换到 Environments 内容")
@@ -269,17 +283,20 @@ def main() -> int:
         for f in failures:
             print(f"FAIL: {f}", file=sys.stderr)
         return 1
-    suffix = (
-        " + 交互确认" if interacted
-        else (
-            " + 侧边栏折叠" if collapsed
-            else (" + 项目筛选" if filtered
-                  else (" + 拖拽宽度" if resized
-                        else (" + 设置页" if settings
-                              else (" + 设置导航" if settings_nav
-                                    else (" + 关闭设置模态" if settings_close
-                                    else (" + 最小宽度对齐" if min_width else ""))))))
-        )
+    suffix = next(
+        (label for flag, label in [
+            (interacted, " + 交互确认"),
+            (collapsed, " + 侧边栏折叠"),
+            (filtered, " + 项目筛选"),
+            (resized, " + 拖拽宽度"),
+            (settings, " + 设置页"),
+            (settings_nav, " + 设置导航"),
+            (settings_close, " + 关闭设置模态"),
+            (min_width, " + 最小宽度对齐"),
+            (sidebar_search, " + 侧边栏搜索"),
+            (new_thread, " + 新会话草稿"),
+        ] if flag),
+        "",
     )
     print(f"OK: {len(elements)} elements, warnings=0, {stats or '设置视图'}{suffix}")
     return 0

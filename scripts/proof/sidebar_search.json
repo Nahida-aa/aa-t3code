@@ -1,0 +1,6 @@
+[
+  {"t": 0.50, "type": "wait", "key": "sidebar-search-input", "wait_s": 5.0},
+  {"t": 1.00, "type": "tap", "key": "sidebar-search-input"},
+  {"t": 1.20, "type": "type", "text": "nonexistent-thread-xyz", "every": 0.02},
+  {"t": 2.00, "type": "tap", "key": "sidebar-search-clear"}
+]

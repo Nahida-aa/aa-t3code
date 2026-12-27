@@ -114,6 +114,7 @@ struct AppState {
     selected_thread: Option<String>,
     timeline: TimelineState,
     composer: TextEdit,
+    sidebar_search: TextEdit,
     sidebar_open: bool,
     sidebar_width: f32,
     interface_font_size: u8,
@@ -274,6 +275,7 @@ fn base_state(
         selected_thread: None,
         timeline: TimelineState::new(),
         composer: TextEdit::default(),
+        sidebar_search: TextEdit::default(),
         sidebar_open: prefs.sidebar_open,
         sidebar_width: clamp_sidebar_width(
             prefs.sidebar_width,
@@ -528,6 +530,165 @@ fn sidebar_icon_button(
         .child(icon(glyph, 16.0).color(st.muted))
 }
 
+/// 项目色块（t3code `ProjectFavicon` 的最小近似：按 id 稳定取色 + 首字母）。
+fn project_tile(project: &ProjectRow, size: f32) -> El {
+    const SWATCHES: &[&str] = &[
+        "#346bf1", "#7c5cff", "#e06c9f", "#20a887", "#d9822b", "#4a90d9", "#b06fd9",
+    ];
+    let hash = project.id.bytes().fold(0usize, |acc, b| {
+        acc.wrapping_mul(31).wrapping_add(b as usize)
+    });
+    let bg = color(SWATCHES[hash % SWATCHES.len()]);
+    let initial: String = project
+        .title
+        .chars()
+        .next()
+        .map(|c| c.to_ascii_uppercase())
+        .map(|c| c.to_string())
+        .unwrap_or_default();
+    row()
+        .size(size, size)
+        .radius((size * 0.25).max(2.0))
+        .center()
+        .fill(bg)
+        .label(project.title.clone())
+        .child(text(initial).font(type_::LABEL).color(Color::WHITE))
+}
+
+/// 点击 Projects 按钮循环切换项目范围（无筛选 → 第 1 个项目 → … → 无筛选）。
+fn cycle_project_scope(s: &mut AppState) {
+    if s.projects.is_empty() {
+        return;
+    }
+    s.project_scope = match s.project_scope.as_deref() {
+        None => Some(s.projects[0].id.clone()),
+        Some(current) => {
+            let idx = s.projects.iter().position(|p| p.id == current).unwrap_or(0);
+            if idx + 1 >= s.projects.len() {
+                None
+            } else {
+                Some(s.projects[idx + 1].id.clone())
+            }
+        }
+    };
+}
+
+/// New Thread 按钮：清理当前选择并进入新会话草稿（模型选择接入后再派发 thread.create）。
+fn start_new_thread(s: &mut AppState) {
+    s.selected_thread = None;
+    s.timeline.clear();
+    s.composer.text.clear();
+    s.composer.set_caret(0);
+    s.status = "新会话草稿（等待模型选择）".to_owned();
+}
+
+/// 侧边栏顶部搜索 + Projects 范围按钮 + New Thread 按钮
+/// （对齐 t3code `SidebarThreadHeader` / `SidebarProjectScopeMenu`）。
+fn sidebar_search_row(s: &AppState, st: SidebarStyle) -> El {
+    let query = s.sidebar_search.text.to_lowercase();
+    let mut search = row()
+        .key("sidebar-search")
+        .grow(1.0)
+        .h(32.0)
+        .min_w(0.0)
+        .px(8.0)
+        .gap(6.0)
+        .radius(6.0)
+        .items_center()
+        .fill(Color::TRANSPARENT)
+        .hover(st.hover)
+        .child(icon(&crate::icons::SEARCH, 16.0).color(st.muted))
+        .child(
+            text_input(&s.sidebar_search, TextStyle::new(13.0, 400.0))
+                .key("sidebar-search-input")
+                .single_line()
+                .grow(1.0)
+                .min_w(0.0)
+                .color(st.fg)
+                .placeholder("Search", st.muted)
+                .label("Search threads")
+                .on_edit(|s: &mut AppState| &mut s.sidebar_search),
+        );
+    if !query.is_empty() {
+        search = search.child(
+            row()
+                .key("sidebar-search-clear")
+                .w(20.0)
+                .h(20.0)
+                .radius(4.0)
+                .center()
+                .hover(st.hover)
+                .role("button")
+                .label("清除搜索")
+                .on_press(|s: &mut AppState, _: &mut Tx| {
+                    s.sidebar_search.text.clear();
+                    s.sidebar_search.set_caret(0);
+                })
+                .child(icon(&crate::icons::X, 12.0).color(st.muted)),
+        );
+    }
+
+    let scoped: Vec<&ProjectRow> = match s.project_scope.as_deref() {
+        Some(id) => s.projects.iter().filter(|p| p.id == id).collect(),
+        None => Vec::new(),
+    };
+    let mut projects_btn = row()
+        .key("sidebar-projects")
+        .size(28.0, 28.0)
+        .radius(6.0)
+        .center()
+        .hover(st.hover)
+        .press(st.active)
+        .role("button")
+        .label("Projects")
+        .help("切换项目筛选")
+        .on_press(|s: &mut AppState, _: &mut Tx| cycle_project_scope(s));
+    if scoped.len() > 1 {
+        // t3code：多选项目时最多展示两个重叠的项目图标（`-ml-1 rounded-[25%] ring-sidebar`）。
+        projects_btn = projects_btn
+            .child(project_tile(scoped[0], 16.0))
+            .child(project_tile(scoped[1], 16.0));
+    } else if let Some(project) = scoped.first() {
+        projects_btn = projects_btn.child(project_tile(project, 16.0));
+    } else {
+        projects_btn = projects_btn.child(icon(&crate::icons::LIST_FILTER, 16.0).color(st.muted));
+    }
+    if !scoped.is_empty() {
+        // t3code：筛选生效时右上角显示告警圆点。
+        projects_btn = projects_btn.child(
+            el().key("sidebar-projects-dot")
+                .pin(Some(20.0), Some(3.0), None, None)
+                .size(6.0, 6.0)
+                .radius(3.0)
+                .fill(oklch(0.75, 0.14, 75.0)),
+        );
+    }
+
+    let new_thread_btn = row()
+        .key("sidebar-new-thread")
+        .size(28.0, 28.0)
+        .radius(6.0)
+        .center()
+        .hover(st.hover)
+        .press(st.active)
+        .role("button")
+        .label("New Thread")
+        .help("新建会话")
+        .on_press(|s: &mut AppState, _: &mut Tx| start_new_thread(s))
+        .child(icon(&crate::icons::SQUARE_PEN, 16.0).color(st.muted));
+
+    row()
+        .key("sidebar-search-row")
+        .w_full()
+        .h(32.0)
+        .px(8.0)
+        .gap(4.0)
+        .items_center()
+        .child(search)
+        .child(projects_btn)
+        .child(new_thread_btn)
+}
+
 /// 左侧栏：对齐 t3code 桌面侧边栏——
 /// 纯黑背景、独立于主画布的 1px 全高分割线、固定顶部 chrome 与底部 footer，
 /// 仅项目/线程列表滚动；右缘 rail 可拖拽宽度（双击复位、拖过阈值折叠）。
@@ -556,104 +717,44 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, _t: &tok::Theme) -> El {
         .child(
             row()
                 .key("sidebar-toggle")
-                .h(28.0)
-                .px(8.0)
-                .gap(6.0)
-                .items_center()
+                .size(28.0, 28.0)
+                .center()
                 .radius(5.0)
                 .hover(st.hover)
                 .press(st.active)
                 .role("button")
                 .label("折叠侧边栏")
+                .help("折叠侧边栏")
                 .on_press(|s: &mut AppState, _: &mut Tx| {
                     s.sidebar_open = false;
                     persist_ui(s);
                 })
-                .child(icon(&crate::icons::SIDEBAR_LEFT_OPEN, 16.0).color(st.muted))
-                .child(text("Threads").font(type_::TITLE).color(st.fg)),
+                .child(icon(&crate::icons::SIDEBAR_LEFT_OPEN, 16.0).color(st.muted)),
         )
-        .child(el().grow(1.0))
-        .child(
-            text(format!("{}", s.threads.len()))
-                .font(type_::LABEL)
-                .color(st.muted),
-        );
-    panel = panel.child(header);
+        .child(el().grow(1.0));
+    panel = panel.child(header).child(sidebar_search_row(s, st));
 
+    let query = s.sidebar_search.text.to_lowercase();
     let mut body = col().w_full().grow(1.0).min_h(0.0).px(8.0).py(6.0).gap(4.0);
-    if !s.projects.is_empty() {
-        body = body.child(
-            text("PROJECTS")
-                .font(type_::LABEL)
-                .color(st.muted.alpha(0.7)),
-        );
-        for (idx, project) in s.projects.iter().enumerate() {
-            let scoped = s.project_scope.as_deref() == Some(project.id.as_str());
-            let id = project.id.clone();
-            body = body.child(
-                row()
-                    .key(format!("project-{idx}"))
-                    .w_full()
-                    .px(8.0)
-                    .py(4.0)
-                    .gap(6.0)
-                    .radius(5.0)
-                    .fill(if scoped {
-                        st.selected
-                    } else {
-                        Color::TRANSPARENT
-                    })
-                    .hover(st.hover)
-                    .press(st.active)
-                    .on_press(move |s: &mut AppState, _: &mut Tx| {
-                        s.project_scope = if s.project_scope.as_deref() == Some(id.as_str()) {
-                            None
-                        } else {
-                            Some(id.clone())
-                        };
-                    })
-                    .items_center()
-                    .child(text("◆").font(type_::LABEL).color(st.muted))
-                    .child(text(project.title.clone()).font(type_::BODY).color(st.fg)),
-            );
-        }
-        if let Some(scope) = s.project_scope.as_deref() {
-            let title = s
-                .projects
-                .iter()
-                .find(|p| p.id == scope)
-                .map_or(scope, |p| p.title.as_str());
-            body = body.child(
-                row()
-                    .key("clear-scope")
-                    .w_full()
-                    .px(8.0)
-                    .py(2.0)
-                    .radius(5.0)
-                    .hover(st.hover)
-                    .on_press(|s: &mut AppState, _: &mut Tx| s.project_scope = None)
-                    .child(
-                        text(format!("筛选: {title} ×"))
-                            .font(type_::LABEL)
-                            .color(st.fg),
-                    ),
-            );
-        }
-        body = body.child(text("").font(type_::LABEL).color(st.muted));
-    }
-    body = body.child(
-        text("THREADS")
-            .font(type_::LABEL)
-            .color(st.muted.alpha(0.7)),
-    );
-    if s.threads.is_empty() {
-        body = body.child(text("还没有线程").font(type_::BODY).color(st.muted));
-    }
-    for row_data in s
+    let visible_count = s
         .threads
         .iter()
-        .filter(|t| s.project_scope.as_deref().is_none_or(|p| t.project_id == p))
-    {
+        .filter(|t| {
+            s.project_scope.as_deref().is_none_or(|p| t.project_id == p)
+                && (query.is_empty()
+                    || t.title.to_lowercase().contains(&query)
+                    || t.project_title.to_lowercase().contains(&query))
+        })
+        .count();
+    if visible_count == 0 {
+        body = body.child(text("还没有线程").font(type_::BODY).color(st.muted));
+    }
+    for row_data in s.threads.iter().filter(|t| {
+        s.project_scope.as_deref().is_none_or(|p| t.project_id == p)
+            && (query.is_empty()
+                || t.title.to_lowercase().contains(&query)
+                || t.project_title.to_lowercase().contains(&query))
+    }) {
         let selected = s.selected_thread.as_deref() == Some(row_data.id.as_str());
         let id = row_data.id.clone();
         // t3code 默认三行布局（threadRowLayout.ts:79）：
@@ -1093,6 +1194,7 @@ mod tests {
             selected_thread: None,
             timeline: TimelineState::new(),
             composer: TextEdit::default(),
+            sidebar_search: TextEdit::default(),
             sidebar_open: true,
             sidebar_width: SIDEBAR_DEFAULT_W,
             interface_font_size: prefs::DEFAULT_INTERFACE_FONT_SIZE,

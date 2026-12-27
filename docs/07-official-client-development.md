@@ -1,0 +1,89 @@
+# 7. 官方客户端开发流程（可借鉴部分）
+
+对照 `/home/aa/repos/ade_ls/learn_ls/t3code` 的 `docs/internals/` 与目录结构核实。
+结论：**官方流程绝大部分与语言无关**，我们只是把 TS/React/Effect 换成 Rust/Rune，分层、开发循环、验证纪律都可以直接搬过来。
+
+## 7.1 官方的四层边界（与语言无关）
+
+| 层 | 官方位置 | 职责 | 我们的对应 |
+| --- | --- | --- | --- |
+| Server | `apps/server` | 唯一权威：provider、终端、git、checkpoint、持久化 | 不动，直连 |
+| Contracts | `packages/contracts` | 独立版本化的线协议边界，订阅只发客户端需要的字段 | `crates/t3_contracts` + `crates/t3_protocol` |
+| Client runtime | `packages/client-runtime` | **无 React** 的共享连接与领域状态：auth、supervisor、游标、缓存、投影派生、排序过滤、草稿、命令 | `crates/t3_client`（目前偏薄，应继续加领域状态） |
+| App / UI | `apps/web`、`apps/desktop`、`apps/mobile`、`apps/mobile-nitro` | 渲染、布局、平台适配、hooks | `apps/t3code`（Rune） |
+
+依据 [01_architecture.md](/home/aa/repos/ade_ls/learn_ls/t3code/docs/internals/01_architecture.md)、
+[18_client-parity.md](/home/aa/repos/ade_ls/learn_ls/t3code/docs/internals/18_client-parity.md)：
+**非渲染逻辑一律放 `client-runtime`，应用里不写第二份**。web/desktop 的关系是「desktop 包装并扩展 web」，
+不是独立协议客户端；每个 client 通过认证 RPC 控制同一个 server。
+
+## 7.2 官方日常开发循环
+
+1. **起 dev server**：`vp i` → `vp run dev`（server + web）或 `vp run dev:server`（仅 backend）。
+   linked worktree 默认 `<worktree>/.t3/userdata`，首次从 `~/.t3/userdata/statev2.sqlite` 只读 seed；
+   端口从 `[dev-runner]` 输出读（基础 13773 / 5733），`T3CODE_PORT_OFFSET` / `T3CODE_DEV_INSTANCE` 可覆盖。
+   见 [00_development.md](/home/aa/repos/ade_ls/learn_ls/t3code/docs/operations/00_development.md)。
+2. **可复用 dev 凭据**：`openssl rand -hex 32` 写进 gitignored `.env` 的 `T3CODE_DEV_AUTH_TOKEN`，
+   只能通过 pairing URL 在浏览器里配对一次；**从不把 token 或启动 URL 提交/发布**。
+   我们 `just dev-server` + `tmp/dev-auth-token` 是同一套思路。
+3. **复现用 Replay (dev) agent**：`vp run dev` 自动注册本地 ACP agent，用录制 transcript 流式输出，
+   不调用付费模型。这样开发客户端不需要真实 API key。
+4. **改代码 → 静态检查**：`vp run check:changed`（CI 的快速检查：format、lint、knip、i18n、受影响包的 typecheck、
+   邻近测试、React Compiler 覆盖率）；全量 `vp run check`。
+5. **Story DSL 验证领域行为**：`packages/client-runtime/stories/*.story.ts` 用 `FakeHost` 精确编排
+   `Thread.push` / `acceptSub` / `mount` / `unmount` / `expectHost`，不靠 sleep 或轮询。
+6. **真机端到端证据**：`scripts/scenarios/*.e2e.ts` 用 e2e 驱动真实 server + web + Replay agent 出截图；
+   `vp run scenarios:prove <file> --base main` 只在 base 失败且 head 通过时退出 0——即「证明修复」。
+7. **PR 纪律**：`Surface Parity` 检查要求改动同时覆盖 web/desktop、mobile、mobile-nitro，
+   以及 PR 模板的 `Surfaces` 与 `Verification` 两节；不允许「下个 PR 补」。
+
+## 7.3 测试分层（最值得借鉴）
+
+来自 [15_testing.md](/home/aa/repos/ade_ls/learn_ls/t3code/docs/internals/15_testing.md)：
+
+- **Proof ≠ permanent test**：每个修复都要在 PR 留证据（复现命令、临时测试、scenario、trace、前后截图），
+  但临时 proof 测完删掉。新测试的「留存门槛」是两条同时成立：
+  1. 能抓到 TS/schema/lint/现有测试抓不到的真实回归；
+  2. 普通用户会遇到且值得热修，或守护高后果区域（安全/权限/凭据、数据损坏、卡住的运行、**协议正确性**、迁移、git/worktree 安全、性能预算）。
+- **不测**：类型/ schema 已保证的、trivial 逻辑、冒烟、mock 镜像、回调接线、静态 markup 的 props、
+  纯视觉/文案/顺序/滚动/focus 微调。
+- **Extend before add**：已有表/用例覆盖就加一行，不为一个 bug 新建独立测试文件；**在最低失败层测一次**。
+- **等待方式**：绝不 sleep / 轮询 / timeout / retry / `Date.now()` 差值；等 `Deferred`、队列或 worker drain。
+  lint 用 `t3code/no-wall-clock-in-tests`、`no-polling-loop-in-tests` 等强制执行。
+- **测试基础设施与测试分离**：`testkit/` 里放可复用 harness 和 `PascalCase` fixture，里面不放 `*.test.ts`。
+
+映射到我们：
+- `t3_protocol` / `t3_contracts` 的线格式、serde 往返、游标构造 → **永久单测**（协议正确性，高后果）。
+- `t3_client` 的 supervisor / 换票 / 快照回退 → **永久单测 + `#[ignore]` 真实 dev-server 集成测试**（后者用 `just e2e` 当 proof，不进默认测试）。
+- Rune 视图的视觉效果 → `--snap` 前后截图当 proof，不写脆的 UI 断言。
+
+## 7.4 客户端运行时的硬约束（我们已经在做，还需补齐）
+
+来自 [09_connection-runtime.md](/home/aa/repos/ade_ls/learn_ls/t3code/docs/internals/09_connection-runtime.md)
+与 [18_client-parity.md](/home/aa/repos/ade_ls/learn_ls/t3code/docs/internals/18_client-parity.md)：
+
+1. **唯一传输重试 owner**：一个 environment 只有一个 supervisor；TCP/HTTP 探针优先于盲目重连。
+   我们有 `run_supervisor`，但还没有「探针存活会话再决定是否替换」。
+2. **HTTP 授权与 socket 寿命分离**：HTTP 刷新失败绝不能拆掉健康 socket。我们目前换票在启动阶段一次性完成，
+   还没有刷新逻辑；接入持久化/长时运行后需要补。
+3. **传输健康 ≠ 数据新鲜**：config、shell、thread 各自维护同步状态；订阅失败不要标成 reconnecting。
+4. **游标是 `(sequence, eventLogId)` 二元组**，缓存状态和游标在更新完成后一起提交；取消不得推进游标。
+5. **订阅生命周期与缓存生命周期分离**：挂载的消费者共享一条 live stream，最后一个卸载时才停；
+   短期缓存保留状态和 replay cursor 便于快速返回。**没人看的线程不要订阅**（server 把每个 subscriber 计为 viewer，
+   并保持该线程的 provider session 加载）；后台预加载走有界 HTTP 快照 `GET /api/orchestration/threads/:threadId`。
+   我们目前在 shell 快照后给所有线程都发了 `subscribeThread`，这是明确的待修项。
+6. **命令幂等与重连不自动重放 mutation**：`dispatchCommand` 用 `commandId` 幂等；重连只恢复订阅，不重放写操作。
+7. **Agent reach**：用户触发的能力必须能被 MCP 工具和定时任务通过同一 service method 触达，不能在 WS handler 里私写。
+
+## 7.5 我们能直接借鉴的「做法清单」
+
+- [x] 独立 `contracts` crate，先锁线协议再写 UI；未知字段忽略以兼容 server 演进。
+- [x] 非渲染逻辑集中在 `t3_client`，Rune view 只 `poll` channel 消费事件。
+- [x] 本地 dev server + 固定 dev token + `just` 一键启动，凭据只留 gitignored 临时文件。
+- [x] `#[ignore]` 真实 server 集成测试作为端到端 proof，默认 `cargo test` 保持快。
+- [x] `--snap` headless PNG / a11y tree 做视觉 proof（对应官方 browser test 的前后截图）。
+- [ ] 把 `subscribeThread` 改成按「当前选中线程」订阅；其它线程走 HTTP 快照或按需订阅。
+- [ ] 引入类似 `FakeHost` 的 Story/测试夹具，用确定性事件序列验证 supervisor（包括 `snapshot-required`、http fallback、重连）。
+- [ ] 建 `just check` / `just prove` 工作流：`check` 快速静态检查，`prove` 生成 base/head 对比证据。
+- [ ] 加 `dispatchCommand` 幂等封装与命令层（发送用户消息、新建线程等）。
+- [ ] 把 `docs/` 维护成对官方 `docs/internals/` 的 Rust-client 映射，每加一个能力先对照契约与 parity 规则。

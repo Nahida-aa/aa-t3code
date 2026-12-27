@@ -14,6 +14,7 @@
 | [04-commands-and-diffs.md](./04-commands-and-diffs.md) | `dispatchCommand` 命令模型、幂等、diff RPC、terminal RPC |
 | [05-client-implementation-notes.md](./05-client-implementation-notes.md) | 对 Rust/Rune 客户端的落地建议、最小可用方法集、风险点 |
 | [06-auth-and-discovery.md](./06-auth-and-discovery.md) | 本地 server 发现（`server-runtime.json`）、bootstrap 凭据、换票与 WS upgrade |
+| [07-official-client-development.md](./07-official-client-development.md) | 官方客户端分层、日常开发循环、测试留存门槛与可借鉴做法清单 |
 
 ## 一句话结论
 

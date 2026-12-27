@@ -1,11 +1,11 @@
-//! 设置页：对齐 t3code v0.1.18 `SettingsSidebarNav` 的分组导航与右侧内容区。
+//! 设置页：对齐 t3code v0.1.18 `SettingsSidebarNav` / `AppRouteModal` 的分组导航与模态框。
 //!
-//! 打开设置时替换主区域内容，而不是以浮层覆盖时间线；
-//! 侧边栏底部的 Settings 按钮与标题栏的返回按钮负责进出。
+//! 导航包含 Labs、底部登录入口，右侧内容文字可选中复制；
+//! 模态遮罩对齐 `dialog-backdrop` 的 64% 暗色 + `blur(4px)`。
 
 use rune::tok::type_;
 use rune::{Color, El, TextEdit, TextStyle, Tx, col, el, icon, row, text, text_input};
-use rune_kit::{Dialog, Kit};
+use rune_kit::headless;
 
 use crate::icons;
 use crate::{AppState, color, connect, restore_device_defaults, set_interface_font_size};
@@ -20,6 +20,7 @@ pub enum SettingsSection {
     Appearance,
     Environments,
     Diagnostics,
+    Labs,
     About,
 }
 
@@ -30,6 +31,7 @@ impl SettingsSection {
             Self::Appearance => "appearance",
             Self::Environments => "connections",
             Self::Diagnostics => "diagnostics",
+            Self::Labs => "labs",
             Self::About => "about",
         }
     }
@@ -40,6 +42,7 @@ impl SettingsSection {
             Self::Appearance => "Appearance",
             Self::Environments => "Environments",
             Self::Diagnostics => "Diagnostics",
+            Self::Labs => "Labs",
             Self::About => "About",
         }
     }
@@ -50,6 +53,7 @@ impl SettingsSection {
             Self::Appearance => &icons::PALETTE,
             Self::Environments => &icons::SERVER,
             Self::Diagnostics => &icons::WRENCH,
+            Self::Labs => &icons::FLASK_CONICAL,
             Self::About => &icons::INFO,
         }
     }
@@ -62,12 +66,14 @@ impl SettingsSection {
             Self::Diagnostics => {
                 "diagnostics maintenance status version platform protocol socket hostname cwd workspace client"
             }
+            Self::Labs => "labs experimental features beta preview flask",
             Self::About => "about version compatibility runtime release",
         }
     }
 }
 
 /// 对齐 t3code `settingsNavGroups`：Preferences（无标题）→ Connections → More（无标题）。
+/// More 中的顺序为 Diagnostics → Labs → About。
 const NAV_GROUPS: &[(Option<&str>, &[SettingsSection])] = &[
     (
         None,
@@ -76,7 +82,11 @@ const NAV_GROUPS: &[(Option<&str>, &[SettingsSection])] = &[
     (Some("Connections"), &[SettingsSection::Environments]),
     (
         None,
-        &[SettingsSection::Diagnostics, SettingsSection::About],
+        &[
+            SettingsSection::Diagnostics,
+            SettingsSection::Labs,
+            SettingsSection::About,
+        ],
     ),
 ];
 
@@ -185,20 +195,42 @@ fn nav_button(
         .child(
             text(label)
                 .font(type_::BODY)
-                .color(if selected { p.fg } else { p.muted }),
+                .color(if selected { p.fg } else { p.muted })
+                .selectable(true),
         )
 }
 
-/// 设置页左侧导航：顶部搜索框 + 分组列表。
+/// t3code `SidebarFooter` + `T3ConnectSidebarSignIn`：设置导航底部登录入口。
+fn settings_nav_footer(p: Palette) -> El {
+    row()
+        .key("settings-nav-footer")
+        .w_full()
+        .h(40.0)
+        .px(8.0)
+        .gap(8.0)
+        .items_center()
+        .border_sides([1.0, 0.0, 0.0, 0.0], p.divider)
+        .role("button")
+        .label("Sign in to T3 Connect")
+        .help("Sign in to T3 Connect")
+        .hover(p.hover)
+        .child(icon(&icons::LOG_IN, 16.0).color(p.icon_muted))
+        .child(
+            text("Sign in to T3 Connect")
+                .font(type_::BODY)
+                .color(p.muted)
+                .selectable(true),
+        )
+}
+
+/// 设置页左侧导航：顶部搜索框 + 分组列表 + 底部登录入口。
 fn settings_nav(s: &AppState, p: Palette) -> El {
     let query = s.settings_search.text.to_lowercase();
-    let mut col_el = col()
-        .key("settings-nav")
-        .w(SETTINGS_NAV_W)
-        .h_full()
-        .fill(p.nav)
-        .px(8.0)
-        .py(8.0)
+    let mut nav_list = col()
+        .key("settings-nav-list")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
         .gap(8.0);
 
     let mut search = row()
@@ -238,7 +270,7 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
                 .child(icon(&icons::X, 12.0).color(p.muted)),
         );
     }
-    col_el = col_el.child(search);
+    nav_list = nav_list.child(search);
 
     let mut found = 0usize;
     for (group_idx, (heading, sections)) in NAV_GROUPS.iter().enumerate() {
@@ -252,15 +284,16 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
         }
         found += visible.len();
         if let Some(title) = heading {
-            col_el = col_el.child(
+            nav_list = nav_list.child(
                 text(*title)
                     .key(format!("settings-nav-group-{group_idx}"))
                     .font(type_::LABEL)
                     .color(p.muted.alpha(0.7))
-                    .pl(8.0),
+                    .pl(8.0)
+                    .selectable(true),
             );
         } else {
-            col_el = col_el.child(
+            nav_list = nav_list.child(
                 text("")
                     .key(format!("settings-nav-group-{group_idx}"))
                     .font(type_::LABEL)
@@ -269,7 +302,7 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
         }
         for section in visible {
             let selected = s.settings_section == section;
-            col_el = col_el.child(nav_button(
+            nav_list = nav_list.child(nav_button(
                 format!("settings-nav-{}", section.id()),
                 section,
                 section.label().to_owned(),
@@ -279,17 +312,31 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
         }
     }
     if found == 0 {
-        col_el = col_el.child(
+        nav_list = nav_list.child(
             text("No settings found")
                 .key("settings-nav-empty")
                 .font(type_::BODY)
                 .color(p.muted)
-                .pl(8.0),
+                .pl(8.0)
+                .selectable(true),
         );
     }
-    col_el.scroll(rune::ScrollSpec {
-        stick_bottom: false,
-    })
+    col()
+        .key("settings-nav")
+        .w(SETTINGS_NAV_W)
+        .h_full()
+        .fill(p.nav)
+        .px(8.0)
+        .py(8.0)
+        .gap(8.0)
+        .child(
+            nav_list
+                .scroll(rune::ScrollSpec {
+                    stick_bottom: false,
+                })
+                .selection_group(true),
+        )
+        .child(settings_nav_footer(p))
 }
 
 fn setting_row(title: &str, description: &str, value: &str, p: Palette) -> El {
@@ -300,9 +347,20 @@ fn setting_row(title: &str, description: &str, value: &str, p: Palette) -> El {
         .py(10.0)
         .gap(4.0)
         .fill(p.card)
-        .child(text(title).font(type_::BODY).color(p.fg))
-        .child(text(description).font(type_::LABEL).color(p.muted))
-        .child(text(value).font(type_::LABEL).color(p.accent))
+        .selection_group(true)
+        .child(text(title).font(type_::BODY).color(p.fg).selectable(true))
+        .child(
+            text(description)
+                .font(type_::LABEL)
+                .color(p.muted)
+                .selectable(true),
+        )
+        .child(
+            text(value)
+                .font(type_::LABEL)
+                .color(p.accent)
+                .selectable(true),
+        )
 }
 
 fn action_button(
@@ -322,7 +380,7 @@ fn action_button(
         .role("button")
         .label(label)
         .on_press(handler)
-        .child(text(label).font(type_::LABEL).color(p.fg))
+        .child(text(label).font(type_::LABEL).color(p.fg).selectable(true))
 }
 
 fn settings_content(s: &AppState, p: Palette) -> El {
@@ -335,6 +393,7 @@ fn settings_content(s: &AppState, p: Palette) -> El {
         .px(24.0)
         .py(16.0)
         .gap(12.0)
+        .selection_group(true)
         .child(
             row()
                 .key("settings-content-header")
@@ -347,7 +406,8 @@ fn settings_content(s: &AppState, p: Palette) -> El {
                 .child(
                     text(format!("Settings / {title}"))
                         .font(type_::TITLE)
-                        .color(p.fg),
+                        .color(p.fg)
+                        .selectable(true),
                 )
                 .child(el().grow(1.0))
                 .child(
@@ -513,6 +573,27 @@ fn settings_content(s: &AppState, p: Palette) -> El {
                 ))
                 .child(setting_row("Host / cwd", &info.cwd, &info.hostname, p));
         }
+        SettingsSection::Labs => {
+            body = body
+                .child(setting_row(
+                    "Experimental features",
+                    "对齐 t3code /settings/labs：实验性能力开关在此集中展示。",
+                    "Off",
+                    p,
+                ))
+                .child(setting_row(
+                    "Projects menu",
+                    "侧边栏 Projects 弹出菜单（多选范围与项目图标）。",
+                    "Enabled",
+                    p,
+                ))
+                .child(setting_row(
+                    "Native modal blur",
+                    "AppRouteModal 遮罩模糊，对齐 dialog-backdrop 的 blur(4px)。",
+                    "Enabled",
+                    p,
+                ));
+        }
         SettingsSection::About => {
             body = body
                 .child(setting_row(
@@ -547,18 +628,32 @@ pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
         .child(settings_nav(s, p))
         .child(el().key("settings-divider").w(1.0).h_full().fill(p.divider))
         .child(settings_content(s, p));
-    Dialog::new("settings-dialog", "Settings")
+    let panel = col()
+        .key("settings-panel")
+        .w(1120.0)
+        .h(680.0)
+        .radius(16.0)
+        .border(1.0, color("#262626"))
+        .fill(p.bg)
+        .child(surface);
+    // `rune_kit::Dialog` 的默认 scrim 是 `.fill(k.c.scrim)`，没有 backdrop_blur；
+    // 这里改用 `headless::Dialog` 的自定义 scrim 对齐 t3code `dialog-backdrop`：
+    // `color-mix(in srgb, var(--background) 64%, transparent)` + `backdrop-filter: blur(4px)`。
+    let scrim = el()
+        .key("settings-dialog-scrim")
+        .fill(color("#0a0a0a").alpha(0.64))
+        .backdrop_blur(4.0);
+    headless::Dialog::new("settings-dialog")
         .open(s.settings_open)
-        .width(1120.0)
-        .height(680.0)
-        .layer_margin(40.0)
-        .header(false)
-        .body_padded(false)
-        .body_scrollable(false)
+        .modal(true)
         .click_outside(true)
+        .label("Settings")
+        .scrim(scrim)
+        .layer_box(col().padding(40.0).center())
+        .content(panel)
+        .content_key("settings-panel")
         .on_close(|s: &mut AppState| close(s))
-        .child(surface)
-        .build(&Kit::neutral(true), layer);
+        .build(layer);
 }
 
 /// 初始设置状态（供 `base_state` 构造）。

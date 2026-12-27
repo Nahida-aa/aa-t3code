@@ -78,6 +78,34 @@ pub static PLAY: Icon = Icon {
     body: r#"<polygon points="6 3 20 12 6 21 6 3" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>"#,
 };
 
+/// lucide `flask-conical`：t3code `/settings/labs` 导航图标。
+pub static FLASK_CONICAL: Icon = Icon {
+    name: "aa-flask-conical",
+    view: 24.0,
+    body: r#"<path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.5 2h7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M7 16h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>"#,
+};
+
+/// lucide `log-in`：t3code `T3ConnectSidebarSignIn` 的登录图标。
+pub static LOG_IN: Icon = Icon {
+    name: "aa-log-in",
+    view: 24.0,
+    body: r#"<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><polyline points="10 17 15 12 10 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><line x1="15" x2="3" y1="12" y2="12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>"#,
+};
+
+/// lucide `check`：Projects 菜单中标记当前筛选项目。
+pub static CHECK: Icon = Icon {
+    name: "aa-check",
+    view: 24.0,
+    body: r#"<path d="M20 6 9 17l-5-5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+/// lucide `folder-plus`：t3code Projects 菜单首项 Add project。
+pub static FOLDER_PLUS: Icon = Icon {
+    name: "aa-folder-plus",
+    view: 24.0,
+    body: r#"<path d="M12 10H2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M12 2H4a2 2 0 0 0-2 2v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="m20 13-1.9 1.9a2 2 0 0 0 0 2.8l1.9 1.9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M16 19h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M22 13v6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M2 7h20v4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;

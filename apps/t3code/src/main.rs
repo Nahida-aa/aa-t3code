@@ -16,10 +16,10 @@ use std::sync::mpsc::Receiver;
 use aa_ui_rune::icon_button;
 use rune::tok::{self, type_};
 use rune::{
-    App, AppSpec, Color, Cx, Drag, El, Phase, TextEdit, TextStyle, Titlebar, Tx, col, el, icon,
-    oklch, row, text, text_input,
+    Align, App, AppSpec, Color, Cx, Drag, El, Phase, Side, TextEdit, TextStyle, Titlebar, Tx, col,
+    el, icon, oklch, row, text, text_input,
 };
-use rune_kit::{Kit, Markdown};
+use rune_kit::{Kit, Markdown, PopupItem, PopupList};
 use t3_client::{
     ClientEvent, Cursor, RpcState, ShellApply, ShellState, SupervisorConfig, SupervisorHandle,
     TimelineState, discover_origin, mint_ws_ticket, spawn_supervisor,
@@ -120,6 +120,8 @@ struct AppState {
     interface_font_size: u8,
     /// 当前按项目筛选的 project id。
     project_scope: Option<String>,
+    /// Projects 按钮的弹出菜单是否打开。
+    projects_menu_open: bool,
     settings_open: bool,
     settings_section: SettingsSection,
     settings_search: TextEdit,
@@ -284,6 +286,7 @@ fn base_state(
         ),
         interface_font_size: prefs.interface_font_size,
         project_scope: None,
+        projects_menu_open: false,
         settings_open,
         settings_section,
         settings_search,
@@ -530,47 +533,81 @@ fn sidebar_icon_button(
         .child(icon(glyph, 16.0).color(st.muted))
 }
 
-/// 项目色块（t3code `ProjectFavicon` 的最小近似：按 id 稳定取色 + 首字母）。
+/// t3code `projectIconColors.ts`：深色模式下 18 个 monogram 前景色。
+const PROJECT_ICON_COLORS: &[&str] = &[
+    "#9ca3af", // gray-400
+    "#f87171", // red-400
+    "#fb923c", // orange-400
+    "#fbbf24", // amber-400
+    "#facc15", // yellow-400
+    "#a3e635", // lime-400
+    "#4ade80", // green-400
+    "#34d399", // emerald-400
+    "#2dd4bf", // teal-400
+    "#22d3ee", // cyan-400
+    "#38bdf8", // sky-400
+    "#60a5fa", // blue-400
+    "#818cf8", // indigo-400
+    "#a78bfa", // violet-400
+    "#c084fc", // purple-400
+    "#e879f9", // fuchsia-400
+    "#f472b6", // pink-400
+    "#fb7185", // rose-400
+];
+
+/// t3code `projectMonogram` 的拉丁字母近似：取首词首字母 + 末词首字母，单字则重复。
+fn project_monogram(name: &str) -> String {
+    let words: Vec<&str> = name
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let first = words.first().copied().unwrap_or("P");
+    let second = words.last().copied().unwrap_or(first);
+    let upper = |s: &str| {
+        s.chars()
+            .next()
+            .map(|c| c.to_uppercase().to_string())
+            .unwrap_or_default()
+    };
+    if words.len() <= 1 {
+        format!(
+            "{}{}",
+            upper(first),
+            first.chars().nth(1).unwrap_or('P').to_ascii_uppercase()
+        )
+    } else {
+        format!("{}{}", upper(first), upper(second))
+    }
+}
+
+/// t3code `ProjectFavicon` / `ProjectMonogram`：16×16 圆角 25%、14% 淡色底 + 等宽双字母。
 fn project_tile(project: &ProjectRow, size: f32) -> El {
-    const SWATCHES: &[&str] = &[
-        "#346bf1", "#7c5cff", "#e06c9f", "#20a887", "#d9822b", "#4a90d9", "#b06fd9",
-    ];
-    let hash = project.id.bytes().fold(0usize, |acc, b| {
-        acc.wrapping_mul(31).wrapping_add(b as usize)
-    });
-    let bg = color(SWATCHES[hash % SWATCHES.len()]);
-    let initial: String = project
-        .title
-        .chars()
-        .next()
-        .map(|c| c.to_ascii_uppercase())
-        .map(|c| c.to_string())
-        .unwrap_or_default();
+    let idx = project_color_index(&project.title);
+    let fg = color(PROJECT_ICON_COLORS[idx]);
+    let monogram = project_monogram(&project.title);
     row()
+        .key(format!("project-tile-{}", project.id))
         .size(size, size)
         .radius((size * 0.25).max(2.0))
         .center()
-        .fill(bg)
+        .fill(fg.alpha(0.14))
         .label(project.title.clone())
-        .child(text(initial).font(type_::LABEL).color(Color::WHITE))
+        .child(text(monogram).font(type_::LABEL).color(fg))
 }
 
-/// 点击 Projects 按钮循环切换项目范围（无筛选 → 第 1 个项目 → … → 无筛选）。
-fn cycle_project_scope(s: &mut AppState) {
-    if s.projects.is_empty() {
-        return;
+fn project_color_index(name: &str) -> usize {
+    let seed = name.to_lowercase();
+    let mut index = 0usize;
+    for glyph in seed.chars() {
+        index = index.wrapping_mul(31).wrapping_add(glyph as usize) % PROJECT_ICON_COLORS.len();
     }
-    s.project_scope = match s.project_scope.as_deref() {
-        None => Some(s.projects[0].id.clone()),
-        Some(current) => {
-            let idx = s.projects.iter().position(|p| p.id == current).unwrap_or(0);
-            if idx + 1 >= s.projects.len() {
-                None
-            } else {
-                Some(s.projects[idx + 1].id.clone())
-            }
-        }
-    };
+    index
+}
+
+/// 在 Projects 菜单中选中某一项：all 清空筛选，其余设置对应 project id。
+fn select_project_scope(s: &mut AppState, id: &str) {
+    s.projects_menu_open = false;
+    s.project_scope = (id != "all").then(|| id.to_owned());
 }
 
 /// New Thread 按钮：清理当前选择并进入新会话草稿（模型选择接入后再派发 thread.create）。
@@ -641,8 +678,10 @@ fn sidebar_search_row(s: &AppState, st: SidebarStyle) -> El {
         .press(st.active)
         .role("button")
         .label("Projects")
-        .help("切换项目筛选")
-        .on_press(|s: &mut AppState, _: &mut Tx| cycle_project_scope(s));
+        .help("Projects")
+        .on_press(|s: &mut AppState, _: &mut Tx| {
+            s.projects_menu_open = !s.projects_menu_open;
+        });
     if scoped.len() > 1 {
         // t3code：多选项目时最多展示两个重叠的项目图标（`-ml-1 rounded-[25%] ring-sidebar`）。
         projects_btn = projects_btn
@@ -977,6 +1016,65 @@ fn session_view(s: &AppState, t: &tok::Theme) -> El {
         .child(composer(s, t))
 }
 
+/// t3code `SidebarProjectScopeMenu`：锚定在 Projects 按钮下方的弹出菜单。
+/// 首项 All projects，随后 Add project 与每个项目的 monogram 图标 + 选中标记。
+fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
+    if !s.projects_menu_open {
+        return;
+    }
+    let check = icon(&crate::icons::CHECK, 12.0).color(Color::WHITE);
+    let mut items = vec![
+        PopupItem::new("all", "All projects")
+            .selected(s.project_scope.is_none())
+            .label_with(text("All projects").key("projects-menu-item-all"))
+            .leading(
+                row()
+                    .size(16.0, 16.0)
+                    .center()
+                    .child(if s.project_scope.is_none() {
+                        check.clone()
+                    } else {
+                        el()
+                    }),
+            ),
+    ];
+    for (idx, project) in s.projects.iter().enumerate() {
+        let selected = s.project_scope.as_deref() == Some(project.id.as_str());
+        items.push(
+            PopupItem::new(project.id.clone(), project.title.clone())
+                .selected(selected)
+                .label_with(
+                    text(project.title.clone())
+                        .key(format!("projects-menu-item-{idx}"))
+                        .selectable(true),
+                )
+                .leading(project_tile(project, 16.0))
+                .trailing(if selected { check.clone() } else { el() }),
+        );
+    }
+    items.push(
+        PopupItem::new("add-project", "Add project")
+            .label_with(text("Add project").key("projects-menu-item-add"))
+            .leading(icon(&crate::icons::FOLDER_PLUS, 16.0).color(Color::WHITE)),
+    );
+    PopupList::<AppState>::new("projects-menu", "sidebar-projects")
+        .anchored("sidebar-projects", Side::Bottom, Align::Start, 4.0)
+        .width(260.0)
+        .max_height(320.0)
+        .open(true)
+        .label("Projects")
+        .items(items)
+        .on_choose(|s: &mut AppState, id: &str, _: &mut Tx| {
+            if id != "add-project" {
+                select_project_scope(s, id);
+            } else {
+                s.projects_menu_open = false;
+            }
+        })
+        .on_close(|s: &mut AppState| s.projects_menu_open = false)
+        .build(&Kit::neutral(true), layer);
+}
+
 fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let t = app_theme();
     cx.titlebar_height(TITLEBAR_H);
@@ -989,6 +1087,7 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     // 全高侧边栏（纯黑）+ 右侧主区域（#0a0a0a）：两者背景不同，中间 1px 分割线全高。
     // 设置以模态对话框叠在会话之上（t3code AppRouteModal），会话内容仍在背景中。
     let mut layer = Vec::new();
+    projects_menu(s, &mut layer);
     if s.settings_open {
         settings::build_dialog(s, &mut layer);
     }
@@ -1186,6 +1285,7 @@ mod tests {
 
     fn empty_state() -> AppState {
         AppState {
+            projects_menu_open: false,
             server_url: String::new(),
             status: String::new(),
             shell: ShellState::new(),

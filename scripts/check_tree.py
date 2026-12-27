@@ -21,6 +21,8 @@ def main() -> int:
     min_width = "--min-width" in sys.argv[1:]
     sidebar_search = "--sidebar-search" in sys.argv[1:]
     new_thread = "--new-thread" in sys.argv[1:]
+    projects_menu = "--projects-menu" in sys.argv[1:]
+    labs = "--labs" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -172,9 +174,9 @@ def main() -> int:
     labels: list[str] = []
     walk(a11y, labels)
     stats = next((s for s in labels if "项目" in s and "线程" in s), None)
-    if not (settings or settings_nav or min_width):
+    if not (settings or settings_nav or min_width or labs):
         check(stats is not None, "缺少状态统计行")
-    if stats and not new_thread:
+    if stats and not new_thread and not (settings or settings_nav or min_width or labs):
         m = re.search(r"线程 (\d+) · 时间线 (\d+) 项", stats)
         check(m is not None, f"状态统计格式异常: {stats}")
         if m:
@@ -189,10 +191,17 @@ def main() -> int:
     if filtered:
         check("sidebar-projects-dot" in by_key, "项目筛选后 Projects 按钮缺少筛选圆点")
         check("clear-scope" not in by_key, "侧边栏不应再显示旧的项目列表清除行")
+        check("projects-menu-content" not in by_key, "选中项目后 Projects 菜单未关闭")
         check(
             sum(1 for k in by_key if k.startswith("thread-")) == 1,
             "项目筛选后线程数不为 1",
         )
+    if projects_menu:
+        check("projects-menu-content" in by_key, "点击 Projects 后未弹出菜单")
+        check("projects-menu-item-all" in by_key, "Projects 菜单缺少 All projects")
+        check("projects-menu-item-0" in by_key, "Projects 菜单缺少项目行")
+        check("projects-menu-item-add" in by_key, "Projects 菜单缺少 Add project")
+        check("sidebar-projects-dot" not in by_key, "未筛选时不应显示 Projects 告警圆点")
     if resized:
         handle = by_key.get("sidebar-resize")
         divider = by_key.get("sidebar-divider")
@@ -216,7 +225,7 @@ def main() -> int:
     if settings or settings_nav or min_width:
         check(settings_view is not None, "点击 Settings 按钮后未打开设置模态对话框")
         scrim = by_key.get("settings-dialog-scrim")
-        dialog = by_key.get("settings-dialog-dialog")
+        dialog = by_key.get("settings-panel")
         check(scrim is not None, "设置模态缺少遮罩层")
         check(dialog is not None and dialog.get("role") == "dialog", "设置模态缺少 dialog 面板")
         if scrim:
@@ -226,6 +235,13 @@ def main() -> int:
                 and abs(scrim["rect"][3] - 760.0) < 0.01,
                 f"遮罩未覆盖全窗口: {scrim['rect']}",
             )
+            check(
+                abs(scrim.get("backdropBlur", 0.0) - 4.0) < 0.01,
+                f"设置模态遮罩缺少 blur(4px): {scrim.get('backdropBlur')}",
+            )
+        check("settings-nav-labs" in by_key, "设置页导航缺少 Labs 入口")
+        check("settings-nav-footer" in by_key, "设置页导航底部缺少 T3 Connect 登录入口")
+        check("Sign in to T3 Connect" in texts, "设置页导航底部缺少登录文案")
         if dialog:
             check(
                 abs(dialog["rect"][0] - 40.0) < 0.01
@@ -275,9 +291,12 @@ def main() -> int:
         check("Server" in texts, "Environments 内容缺少 Server 设置项")
     if settings_close:
         check(settings_view is None, "点击关闭后仍停留在设置模态")
-        check("settings-dialog-dialog" not in by_key, "点击关闭后模态面板未消失")
+        check("settings-panel" not in by_key, "点击关闭后模态面板未消失")
         check("settings-dialog-scrim" not in by_key, "点击关闭后遮罩未消失")
         check(composer is not None, "关闭设置后缺少 composer")
+    if labs:
+        check("Labs" in texts, "Labs 设置页未显示标题")
+        check("Experimental features" in texts, "Labs 设置页缺少 Experimental features")
 
     if failures:
         for f in failures:
@@ -295,6 +314,8 @@ def main() -> int:
             (min_width, " + 最小宽度对齐"),
             (sidebar_search, " + 侧边栏搜索"),
             (new_thread, " + 新会话草稿"),
+            (projects_menu, " + Projects 菜单"),
+            (labs, " + Labs 设置"),
         ] if flag),
         "",
     )

@@ -173,5 +173,20 @@
       折叠按钮改为纯 aacode 双态图标按钮（去掉 "Threads" 文字与计数）；其下为搜索框 +
       Projects 范围按钮 + New Thread 按钮。Projects 按钮按 `SidebarProjectScopeMenu` 特别设计：
       无筛选时用 `ListFilter` 图标，按范围显示项目颜色块/首字母（多选时两个重叠），筛选生效时右上角显示告警圆点；
-      点击循环切换项目范围。New Thread 用 `SquarePen` 图标进入草稿（模型选择接入后再派发 `thread.create`）。
+      点击弹出 `PopupList` 锚定菜单。New Thread 用 `SquarePen` 图标进入草稿（模型选择接入后再派发 `thread.create`）。
       搜索框按标题/项目名过滤线程；侧边栏列表不再重复渲染 PROJECTS 区段。
+- [x] 设置与 Projects 菜单深度对齐 t3code v0.1.18：
+      [settingsSearch.ts](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/settingsSearch.ts)
+      的 More 组加入 `/settings/labs`（`FlaskConicalIcon`）；设置导航底部补
+      [T3ConnectSidebarSignIn](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/clerk/T3ConnectSidebarSignIn.tsx)
+      的 `LogInIcon` + "Sign in to T3 Connect" 登录入口；设置页的标题、分组、描述、数值等静态文本
+      均用 Rune `El::selectable(true)` + `selection_group(true)` 支持选中复制。
+      `rune_kit::Dialog` 默认 scrim 没有模糊，改用 `rune_kit::headless::Dialog` 自定义 scrim
+      （`#0a0a0a` 64% + `backdrop_blur(4.0)`）对齐 `dialog-backdrop` 的 `blur(4px)`。
+      [SidebarProjectScopeMenu.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx)
+      的触发按钮改为弹出菜单（All projects / 项目行 / Add project），项目图标按
+      [projectIconColors.ts](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/projectIconColors.ts)
+      与 [ProjectMonogram.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/ProjectMonogram.tsx)
+      对齐：31 进制名字取色、14% 淡底、25% 圆角等宽双字母，选中项显示 `Check` 标记。
+      `just prove` 新增 `--projects-menu` / `--labs` 两段，并在设置断言中校验 `backdropBlur=4`、
+      Labs 与登录入口；`--filtered` 改为点击弹出菜单中的项目行。

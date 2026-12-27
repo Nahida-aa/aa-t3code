@@ -1,4 +1,6 @@
 [
   {"t": 0.50, "type": "wait", "key": "sidebar-projects", "wait_s": 5.0},
-  {"t": 1.00, "type": "tap", "key": "sidebar-projects"}
+  {"t": 1.00, "type": "tap", "key": "sidebar-projects"},
+  {"t": 1.20, "type": "wait", "key": "projects-menu-item-0", "wait_s": 3.0},
+  {"t": 1.40, "type": "tap", "key": "projects-menu-item-0"}
 ]

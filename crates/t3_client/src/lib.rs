@@ -12,4 +12,7 @@ pub use auth::{
     AuthError, SessionCredentials, discover_origin, fetch_http_shell_snapshot, mint_ws_ticket,
 };
 pub use connection::{ClientEvent, Connection, ConnectionError, Cursor, RpcState};
-pub use supervisor::{SupervisorConfig, backoff_for, run as run_supervisor};
+pub use supervisor::{
+    Control, SupervisorConfig, SupervisorHandle, backoff_for, run as run_supervisor,
+    spawn as spawn_supervisor,
+};

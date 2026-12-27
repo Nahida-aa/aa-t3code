@@ -4,7 +4,7 @@
 //! 后重新订阅，不能单用 sequence 恢复（见 `docs/03-core-subscriptions.md`）。
 
 use std::collections::HashMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -61,6 +61,10 @@ pub enum ClientEvent {
     },
     /// `subscribeShell` 回复 `snapshot-required`：需 HTTP 快照回退后重新订阅。
     SnapshotRequired,
+    /// 客户端主动 `Interrupt` 某个订阅后的正常终结确认。
+    Cancelled {
+        request_id: RequestId,
+    },
     Raw {
         tag: String,
         value: Value,
@@ -156,6 +160,13 @@ impl Connection {
         )
     }
 
+    /// 取消一个订阅/请求（`effect/rpc` 的 `Interrupt`），让 server 释放 viewer。
+    pub fn interrupt(&mut self, id: &RequestId) -> Result<(), ConnectionError> {
+        let msg = FromClient::interrupt(id.clone());
+        let text = encode_message(&msg).map_err(|e| ConnectionError::Protocol(e.to_string()))?;
+        self.send_text(&text)
+    }
+
     /// 发一个 RPC；订阅会持续收到 `Chunk` 直到 `Exit`。
     pub fn request(
         &mut self,
@@ -189,6 +200,26 @@ impl Connection {
     /// 从 socket 读出下一条 UI 事件；返回 `None` 表示通道关闭。
     /// 阻塞读取，适合放在后台线程；GUI 侧通过 channel 消费。
     pub fn next_event(&mut self) -> Result<Option<ClientEvent>, ConnectionError> {
+        self.next_event_with_timeout(None)
+    }
+
+    /// 带超时的读取：`Ok(None)` 既可能是关闭也可能是超时，调用方用 `try_recv` 区分，
+    /// 以便监管者在等待帧的同时响应控制消息（如切换当前订阅线程）。
+    pub fn next_event_with_timeout(
+        &mut self,
+        timeout: Option<Duration>,
+    ) -> Result<Option<ClientEvent>, ConnectionError> {
+        if let Some(d) = timeout {
+            set_read_timeout(self.ws.get_mut(), Some(d))?;
+        }
+        let result = self.next_event_inner();
+        if timeout.is_some() {
+            let _ = set_read_timeout(self.ws.get_mut(), None);
+        }
+        result
+    }
+
+    fn next_event_inner(&mut self) -> Result<Option<ClientEvent>, ConnectionError> {
         loop {
             if self.last_frame.elapsed() >= t3_protocol::PING_INTERVAL {
                 let ping = encode_message(&FromClient::Ping)
@@ -197,10 +228,16 @@ impl Connection {
                 self.last_frame = Instant::now();
             }
 
-            let msg = self
-                .ws
-                .read()
-                .map_err(|e| ConnectionError::Io(e.to_string()))?;
+            let msg = match self.ws.read() {
+                Ok(msg) => msg,
+                Err(tungstenite::Error::Io(e))
+                    if e.kind() == std::io::ErrorKind::WouldBlock
+                        || e.kind() == std::io::ErrorKind::TimedOut =>
+                {
+                    return Ok(None);
+                }
+                Err(e) => return Err(ConnectionError::Io(e.to_string())),
+            };
             let text = match msg {
                 Message::Text(t) => t.to_string(),
                 Message::Ping(p) => {
@@ -301,7 +338,16 @@ impl Connection {
                 if let Some(p) = pending {
                     let detail = match exit {
                         t3_protocol::Exit::Success { .. } => String::new(),
-                        t3_protocol::Exit::Failure { cause } => format!("{cause:?}"),
+                        t3_protocol::Exit::Failure { cause } => {
+                            // effect/rpc 会把被 Interrupt 的流以 Failure([Interrupt]) 结束，
+                            // 这是客户端主动取消的确认，不是连接故障。
+                            if cause.len() == 1
+                                && matches!(cause[0], t3_protocol::Cause::Interrupt { .. })
+                            {
+                                return Some(ClientEvent::Cancelled { request_id });
+                            }
+                            format!("{cause:?}")
+                        }
                     };
                     if !detail.is_empty() {
                         return Some(ClientEvent::State(RpcState::Failed(format!(
@@ -329,6 +375,18 @@ impl Connection {
     pub fn shell_cursor(&self) -> &Cursor {
         &self.shell_cursor
     }
+}
+
+fn set_read_timeout(
+    stream: &mut MaybeTlsStream<std::net::TcpStream>,
+    timeout: Option<Duration>,
+) -> Result<(), ConnectionError> {
+    let tcp = match stream {
+        MaybeTlsStream::Plain(tcp) => tcp,
+        _ => return Ok(()),
+    };
+    tcp.set_read_timeout(timeout)
+        .map_err(|e| ConnectionError::Io(e.to_string()))
 }
 
 fn to_value<T: Serialize>(value: &T) -> Result<Value, ConnectionError> {

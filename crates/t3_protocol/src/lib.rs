@@ -64,6 +64,8 @@ pub enum FromClient {
     },
     Interrupt {
         request_id: RequestId,
+        #[serde(default)]
+        interruptors: Vec<u64>,
     },
     Ping,
     Eof,
@@ -94,6 +96,7 @@ impl FromClient {
     pub fn interrupt(id: impl Into<RequestId>) -> Self {
         Self::Interrupt {
             request_id: id.into(),
+            interruptors: Vec::new(),
         }
     }
 }
@@ -264,6 +267,16 @@ mod tests {
         assert!(json.contains("\"tag\":\"server.subscribeConfig\""));
         let back: FromClient = serde_json::from_str(&json).unwrap();
         assert_eq!(back, msg);
+    }
+
+    #[test]
+    fn interrupt_encoding_includes_interruptors() {
+        // effect/rpc 的 InterruptEncoded 要求 interruptors 字段，缺失会被 server 当 defect。
+        let json = encode_message(&FromClient::interrupt(3u64)).unwrap();
+        assert_eq!(
+            json,
+            r#"{"_tag":"Interrupt","requestId":3,"interruptors":[]}"#
+        );
     }
 
     #[test]

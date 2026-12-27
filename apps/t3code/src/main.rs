@@ -5,14 +5,14 @@
 
 #![forbid(unsafe_code)]
 
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::Receiver;
 
 use aa_ui_rune::{icon_button, icons};
 use rune::tok::{self, type_};
 use rune::{App, AppSpec, Cx, El, Tx, col, row, text};
 use t3_client::{
-    ClientEvent, Cursor, RpcState, SupervisorConfig, discover_origin, mint_ws_ticket,
-    run_supervisor,
+    ClientEvent, Cursor, RpcState, SupervisorConfig, SupervisorHandle, discover_origin,
+    mint_ws_ticket, spawn_supervisor,
 };
 use t3_contracts::{ProjectedTurnItem, ShellSnapshot, ShellStreamItem, ThreadStreamItem};
 use t3_protocol::ws_url;
@@ -34,6 +34,7 @@ struct AppState {
     selected_thread: Option<String>,
     timeline: Vec<ProjectedTurnItem>,
     rx: Option<Receiver<ClientEvent>>,
+    handle: Option<SupervisorHandle>,
 }
 
 fn arg_value<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
@@ -52,15 +53,15 @@ fn initial() -> AppState {
     let ticket = arg_value(&args, "--ws-ticket=").map(str::to_owned);
 
     let ws = ws_url(&http_origin, false, 1);
-    let rx = match (&ticket, &token) {
-        (Some(ticket), _) => Some(spawn_supervisor(
+    let started = match (&ticket, &token) {
+        (Some(ticket), _) => Some(start_supervisor(
             ws.clone(),
             http_origin.clone(),
             ticket.clone(),
             String::new(),
         )),
         (None, Some(token)) => match mint_ws_ticket(&http_origin, token) {
-            Ok(creds) => Some(spawn_supervisor(
+            Ok(creds) => Some(start_supervisor(
                 ws.clone(),
                 http_origin.clone(),
                 creds.ws_ticket,
@@ -75,10 +76,15 @@ fn initial() -> AppState {
                     selected_thread: None,
                     timeline: Vec::new(),
                     rx: None,
+                    handle: None,
                 };
             }
         },
         (None, None) => None,
+    };
+    let (rx, handle) = match started {
+        Some((rx, handle)) => (Some(rx), Some(handle)),
+        None => (None, None),
     };
 
     let status = if rx.is_some() {
@@ -94,16 +100,16 @@ fn initial() -> AppState {
         selected_thread: None,
         timeline: Vec::new(),
         rx,
+        handle,
     }
 }
 
-fn spawn_supervisor(
+fn start_supervisor(
     ws_url: String,
     http_origin: String,
     ws_ticket: String,
     cookie: String,
-) -> Receiver<ClientEvent> {
-    let (tx, rx): (Sender<ClientEvent>, Receiver<ClientEvent>) = channel();
+) -> (Receiver<ClientEvent>, SupervisorHandle) {
     let config = SupervisorConfig {
         ws_url,
         http_origin,
@@ -111,8 +117,7 @@ fn spawn_supervisor(
         cookie,
         cursor: Cursor::default(),
     };
-    std::thread::spawn(move || run_supervisor(config, tx));
-    rx
+    spawn_supervisor(config)
 }
 
 fn thread_title(value: &serde_json::Value) -> (String, String) {
@@ -146,6 +151,9 @@ fn apply_shell_snapshot(s: &mut AppState, snapshot: ShellSnapshot) {
         .collect();
     if s.selected_thread.is_none() {
         s.selected_thread = s.threads.first().map(|t| t.id.clone());
+        if let (Some(handle), Some(id)) = (&s.handle, &s.selected_thread) {
+            handle.select_thread(Some(id.clone()));
+        }
     }
 }
 
@@ -211,6 +219,7 @@ fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
             | ClientEvent::Config(_)
             | ClientEvent::Shell(_)
             | ClientEvent::Thread { .. }
+            | ClientEvent::Cancelled { .. }
             | ClientEvent::Raw { .. } => {}
         }
     }
@@ -247,6 +256,9 @@ fn thread_list(s: &AppState, t: &tok::Theme) -> El {
                 .on_press(move |s: &mut AppState, _: &mut Tx| {
                     s.selected_thread = Some(id.clone());
                     s.timeline.clear();
+                    if let Some(handle) = &s.handle {
+                        handle.select_thread(Some(id.clone()));
+                    }
                 })
                 .child(text(label).font(type_::BODY).color(t.text)),
         );

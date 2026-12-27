@@ -82,7 +82,10 @@
 - [x] 本地 dev server + 固定 dev token + `just` 一键启动，凭据只留 gitignored 临时文件。
 - [x] `#[ignore]` 真实 server 集成测试作为端到端 proof，默认 `cargo test` 保持快。
 - [x] `--snap` headless PNG / a11y tree 做视觉 proof（对应官方 browser test 的前后截图）。
-- [ ] 把 `subscribeThread` 改成按「当前选中线程」订阅；其它线程走 HTTP 快照或按需订阅。
+- [x] 把 `subscribeThread` 改成按「当前选中线程」订阅（`SupervisorHandle::select_thread` + `Control` 控制通道），
+      切换时发 `effect/rpc` 的 `Interrupt`（含 `interruptors: []`）取消旧流，server 释放 viewer。
+      `Connection` 将 `Exit::Failure([Interrupt])` 归类为 `ClientEvent::Cancelled` 而非连接失败；
+      `real_server_select_thread_switches_stream` 验证了切换与取消。
 - [ ] 引入类似 `FakeHost` 的 Story/测试夹具，用确定性事件序列验证 supervisor（包括 `snapshot-required`、http fallback、重连）。
 - [ ] 建 `just check` / `just prove` 工作流：`check` 快速静态检查，`prove` 生成 base/head 对比证据。
 - [ ] 加 `dispatchCommand` 幂等封装与命令层（发送用户消息、新建线程等）。

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """对 Rune `--tree` 输出做结构化断言，避免仅凭截图肉眼判断。
 
-用法: python3 scripts/check_tree.py tmp/proof/tree.json [--interacted]
+用法: python3 scripts/check_tree.py tmp/proof/tree.json [--interacted|--collapsed]
 """
 
 import json
@@ -12,6 +12,7 @@ from pathlib import Path
 
 def main() -> int:
     interacted = "--interacted" in sys.argv[1:]
+    collapsed = "--collapsed" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -38,6 +39,13 @@ def main() -> int:
     check("aa-t3code" in texts, "titlebar 缺少应用名")
     check("● 已连接" in texts, "titlebar 未显示已连接状态")
 
+    if collapsed:
+        check("sidebar-toggle" not in by_key, "折叠后仍显示侧边栏折叠按钮")
+        check("sidebar-expand" in by_key, "折叠后缺少标题栏展开按钮")
+    else:
+        check("sidebar-toggle" in by_key, "缺少侧边栏折叠按钮")
+        check("sidebar-expand" not in by_key, "展开时不应显示标题栏展开按钮")
+
     composer = by_key.get("composer")
     check(composer is not None and composer["role"] == "textbox", "缺少 composer 输入框")
     check("send" in by_key and by_key["send"]["role"] == "button", "缺少 Send 按钮")
@@ -63,7 +71,7 @@ def main() -> int:
         for f in failures:
             print(f"FAIL: {f}", file=sys.stderr)
         return 1
-    suffix = " + 交互确认" if interacted else ""
+    suffix = " + 交互确认" if interacted else (" + 侧边栏折叠" if collapsed else "")
     print(f"OK: {len(elements)} elements, warnings=0, {stats}{suffix}")
     return 0
 

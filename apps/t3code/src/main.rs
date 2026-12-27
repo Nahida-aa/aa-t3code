@@ -40,6 +40,7 @@ struct AppState {
     selected_thread: Option<String>,
     timeline: Vec<ProjectedTurnItem>,
     composer: TextEdit,
+    sidebar_open: bool,
     rx: Option<Receiver<ClientEvent>>,
     handle: Option<SupervisorHandle>,
 }
@@ -83,6 +84,7 @@ fn initial() -> AppState {
                     selected_thread: None,
                     timeline: Vec::new(),
                     composer: TextEdit::default(),
+                    sidebar_open: true,
                     rx: None,
                     handle: None,
                 };
@@ -108,6 +110,7 @@ fn initial() -> AppState {
         selected_thread: None,
         timeline: Vec::new(),
         composer: TextEdit::default(),
+        sidebar_open: true,
         rx,
         handle,
     }
@@ -258,15 +261,62 @@ fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
     changed
 }
 
-fn thread_list(s: &AppState, t: &tok::Theme) -> El {
-    let mut col_el = col()
-        .w(240.0)
-        .h_full()
-        .fill(t.bg)
-        .px(10.0)
-        .py(10.0)
-        .gap(4.0)
-        .child(text("Threads").font(type_::TITLE).color(t.text));
+/// 左侧栏：参考 t3code `Sidebar` 与 aacode `sidebar.rs` 的结构——
+/// 固定 header（折叠按钮 + 标题 + 项目数），下面是项目与线程列表（仅列表滚动）。
+fn sidebar(s: &AppState, t: &tok::Theme) -> El {
+    let mut col_el = col().w(240.0).h_full().fill(t.bg).gap(4.0);
+    col_el = col_el.child(
+        row()
+            .key("sidebar-toggle")
+            .w_full()
+            .h(28.0)
+            .px(10.0)
+            .gap(6.0)
+            .items_center()
+            .fill(t.card)
+            .hover(t.hover)
+            .role("button")
+            .label("折叠侧边栏")
+            .on_press(|s: &mut AppState, _: &mut Tx| s.sidebar_open = false)
+            .child(text("☰").font(type_::LABEL).color(t.text_secondary))
+            .child(text("Threads").font(type_::TITLE).color(t.text))
+            .child(el().grow(1.0))
+            .child(
+                text(format!("{}", s.threads.len()))
+                    .font(type_::LABEL)
+                    .color(t.text_secondary),
+            ),
+    );
+    let mut body = col().w_full().grow(1.0).px(8.0).py(6.0).gap(4.0);
+    if !s.projects.is_empty() {
+        body = body.child(
+            text("PROJECTS")
+                .font(type_::LABEL)
+                .color(t.text_secondary.alpha(0.7)),
+        );
+        for (idx, project) in s.projects.iter().enumerate() {
+            body = body.child(
+                row()
+                    .key(format!("project-{idx}"))
+                    .w_full()
+                    .px(8.0)
+                    .py(4.0)
+                    .gap(6.0)
+                    .items_center()
+                    .child(text("◆").font(type_::LABEL).color(t.indicator))
+                    .child(text(project.clone()).font(type_::BODY).color(t.text)),
+            );
+        }
+        body = body.child(text("").font(type_::LABEL).color(t.text_secondary));
+    }
+    body = body.child(
+        text("THREADS")
+            .font(type_::LABEL)
+            .color(t.text_secondary.alpha(0.7)),
+    );
+    if s.threads.is_empty() {
+        body = body.child(text("还没有线程").font(type_::BODY).color(t.text_secondary));
+    }
     for row_data in &s.threads {
         let selected = s.selected_thread.as_deref() == Some(row_data.id.as_str());
         let id = row_data.id.clone();
@@ -275,12 +325,15 @@ fn thread_list(s: &AppState, t: &tok::Theme) -> El {
         } else {
             format!("  {}", row_data.title)
         };
-        col_el = col_el.child(
+        body = body.child(
             row()
+                .key(format!("thread-{}", row_data.id))
                 .w_full()
                 .px(8.0)
                 .py(6.0)
+                .radius(5.0)
                 .fill(if selected { t.hover } else { t.card })
+                .hover(t.hover)
                 .on_press(move |s: &mut AppState, _: &mut Tx| {
                     s.selected_thread = Some(id.clone());
                     s.timeline.clear();
@@ -291,9 +344,9 @@ fn thread_list(s: &AppState, t: &tok::Theme) -> El {
                 .child(text(label).font(type_::BODY).color(t.text)),
         );
     }
-    col_el.scroll(rune::ScrollSpec {
+    col_el.child(body.scroll(rune::ScrollSpec {
         stick_bottom: false,
-    })
+    }))
 }
 
 fn timeline(s: &AppState, t: &tok::Theme) -> El {
@@ -386,7 +439,7 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                         .w_full()
                         .grow(1.0)
                         .gap(10.0)
-                        .child(thread_list(s, &t))
+                        .child(if s.sidebar_open { sidebar(s, &t) } else { el() })
                         .child(timeline(s, &t).grow(1.0)),
                 )
                 .child(composer(s, &t)),
@@ -423,7 +476,23 @@ fn titlebar(s: &AppState, cx: &Cx<AppState>, t: &tok::Theme) -> El {
         .pl(insets.leading + 12.0)
         .pr(insets.trailing + 12.0)
         .gap(6.0);
-    let mut bar = bar.child(text("aa-t3code").font(type_::LABEL).color(t.text_secondary));
+    let mut bar = bar;
+    if !s.sidebar_open {
+        bar = bar.child(
+            row()
+                .key("sidebar-expand")
+                .w(24.0)
+                .h(24.0)
+                .radius(5.0)
+                .center()
+                .hover(t.hover)
+                .role("button")
+                .label("展开侧边栏")
+                .on_press(|s: &mut AppState, _: &mut Tx| s.sidebar_open = true)
+                .child(text("☰").font(type_::LABEL).color(t.text)),
+        );
+    }
+    bar = bar.child(text("aa-t3code").font(type_::LABEL).color(t.text_secondary));
     if !s.projects.is_empty() {
         bar = bar
             .child(
@@ -533,6 +602,7 @@ mod tests {
             selected_thread: None,
             timeline: Vec::new(),
             composer: TextEdit::default(),
+            sidebar_open: true,
             rx: None,
             handle: None,
         }

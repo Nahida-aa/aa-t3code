@@ -202,9 +202,10 @@
       沿用 aacode 的 KWin → GNOME `button-layout` → 默认布局读取与 `Tx::minimize` /
       `toggle_maximized` / `request_user_close`。
       标题栏右槽按 aacode `TitleBar` 的「状态文字 → 右面板切换 → 右侧窗口按钮」排列，
-      切换按钮为 `IconSize::Small`（22×22、14px 图标）双态 `ThreadsSidebarRightOpen/Closed`；
+      切换按钮与左侧 `sidebar-toggle` 对称（28×28、16px 图标）双态 `ThreadsSidebarRightOpen/Closed`；
       右面板展开时隐藏标题栏右槽与右侧窗口按钮（`hide_right_controls`），将它们移入
       右面板 header（aacode `RightSidebar` 同款），点击展开 1px 分割线 + 240pt 右面板；
       左侧窗口按钮在侧边栏展开时由 sidebar header 绘制、折叠时由 titlebar 接管，
       按钮为 24×24 圆形 hover（默认透明）+ 22pt 图标（与之前 Rune 原生符号观感一致）；
-      `just prove` 校验窗口按钮静止填充透明、折叠后不消失与 `--right-panel` 切换按钮位置。
+      `just prove` 校验窗口按钮静止填充透明、折叠后不消失与 `--right-panel` 切换按钮位置；
+      标题栏与主区域去掉「已连接 / 已同步 / server URL」等常驻状态文字，保持画面干净。

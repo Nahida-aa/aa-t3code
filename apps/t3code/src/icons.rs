@@ -58,7 +58,6 @@ lucide_icon!(LOG_IN, "log-in");
 lucide_icon!(CHECK, "check");
 lucide_icon!(FOLDER, "folder");
 lucide_icon!(FOLDER_PLUS, "folder-plus");
-lucide_icon!(PLAY, "play");
 
 #[cfg(test)]
 mod tests {

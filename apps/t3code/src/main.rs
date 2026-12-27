@@ -14,7 +14,6 @@ mod window_buttons;
 
 use std::sync::mpsc::Receiver;
 
-use aa_ui_rune::icon_button;
 use rune::tok::{self, type_};
 use rune::{
     Align, App, AppSpec, Color, Cx, Drag, El, Phase, Side, TextEdit, TextStyle, Titlebar, Tx, col,
@@ -990,27 +989,6 @@ fn session_view(s: &AppState, t: &tok::Theme) -> El {
         .py(10.0)
         .gap(10.0)
         .child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .items_center()
-                .child(icon_button(
-                    "connect",
-                    &icons::PLAY,
-                    "连接",
-                    "连接 t3code server",
-                    s.rx.is_none(),
-                    |_: &mut AppState, _: &mut Tx| {},
-                    t,
-                ))
-                .child(text(&s.status).font(type_::LABEL).color(t.text_secondary))
-                .child(
-                    text(&s.server_url)
-                        .font(type_::LABEL)
-                        .color(t.text_secondary),
-                ),
-        )
-        .child(
             text(format!(
                 "项目 {} · 线程 {} · 时间线 {} 项",
                 s.projects.len(),
@@ -1135,14 +1113,14 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         .children(layer)
 }
 
-/// aacode `IconButton::new(ThreadsSidebarRight*, IconSize::Small)`：22×22、14px 图标。
-fn right_panel_toggle(s: &AppState, t: &tok::Theme) -> El {
+/// 与 `sidebar-toggle` 对称：28×28 按钮、16px 图标（aacode `ThreadsSidebarRight*` 双态）。
+fn right_panel_toggle(s: &AppState, _t: &tok::Theme) -> El {
     let st = sidebar_style();
     row()
         .key("right-panel-toggle")
-        .size(22.0, 22.0)
-        .radius(4.0)
+        .size(28.0, 28.0)
         .center()
+        .radius(5.0)
         .hover(st.hover)
         .press(st.active)
         .role("button")
@@ -1158,9 +1136,9 @@ fn right_panel_toggle(s: &AppState, t: &tok::Theme) -> El {
                 } else {
                     &crate::icons::SIDEBAR_RIGHT_CLOSED
                 },
-                14.0,
+                16.0,
             )
-            .color(t.text_secondary),
+            .color(st.muted),
         )
 }
 
@@ -1218,7 +1196,6 @@ fn right_panel(s: &AppState, t: &tok::Theme) -> El {
 /// 标题栏：参考 aacode `TitleBar` 的右槽（状态文字 → 右面板切换 → 右侧窗口按钮）。
 /// 右面板展开时隐藏右槽与右侧窗口按钮（由右面板 header 接管）。
 fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
-    let connected = s.rx.is_some();
     let thread_title = s
         .selected_thread
         .as_deref()
@@ -1293,19 +1270,6 @@ fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
             )
             .child(text("Settings").font(type_::LABEL).color(t.text))
             .child(el().grow(1.0))
-            .child(
-                text(if connected {
-                    "● 已连接"
-                } else {
-                    "○ 未连接"
-                })
-                .font(type_::LABEL)
-                .color(if connected {
-                    oklch(0.74, 0.16, 145.0)
-                } else {
-                    t.text_secondary
-                }),
-            )
             .children(trailing.clone());
     }
     if !s.projects.is_empty() {
@@ -1329,19 +1293,6 @@ fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
         )
         .child(text(thread_title).font(type_::LABEL).color(t.text))
         .child(el().grow(1.0))
-        .child(
-            text(if connected {
-                "● 已连接"
-            } else {
-                "○ 未连接"
-            })
-            .font(type_::LABEL)
-            .color(if connected {
-                oklch(0.74, 0.16, 145.0)
-            } else {
-                t.text_secondary
-            }),
-        )
         .children(trailing);
     bar
 }

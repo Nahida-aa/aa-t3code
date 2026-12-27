@@ -48,7 +48,15 @@ def main() -> int:
     # 窗口三按钮由 Rune 的 own_frame 按桌面 button-layout 绘制，不在视图树内；
     # 不再断言自绘的 minimize/maximize/fullscreen（那会造成重复按钮）。
     check("aa-t3code" in texts, "titlebar 缺少应用名")
-    check("● 已连接" in texts, "titlebar 未显示已连接状态")
+    chrome_texts = [
+        e.get("text", "")
+        for e in elements
+        if e["role"] == "text" and "settings-dialog" not in e.get("path", "")
+    ]
+    check(
+        not any("已连接" in t or "未连接" in t or "已同步" in t for t in chrome_texts),
+        "标题栏/主区域不应显示连接或同步状态文案",
+    )
     check("right-panel-toggle" in by_key, "标题栏最右侧缺少右面板切换按钮")
     for name in ("window-control-minimize", "window-control-maximize", "window-control-close"):
         btn = by_key.get(name)
@@ -219,8 +227,8 @@ def main() -> int:
 
     if interacted:
         check(
-            any("命令已接受" in s for s in labels),
-            "脚本化输入后没有收到 dispatchCommand 确认",
+            any("proof from rune script" in s for s in labels),
+            "脚本化输入后时间线未出现发送的消息",
         )
     if filtered:
         check("sidebar-projects-dot" in by_key, "项目筛选后 Projects 按钮缺少筛选圆点")
@@ -324,7 +332,11 @@ def main() -> int:
         check("sidebar-search-clear" not in by_key, "清除搜索后仍显示清除按钮")
         check(sum(1 for k in by_key if k.startswith("thread-")) == 2, "清除搜索后线程未恢复")
     if new_thread:
-        check(any("新会话草稿" in s for s in labels), "点击 New Thread 后未进入草稿")
+        check(any("选择一个线程" in s for s in labels), "点击 New Thread 后未清空时间线")
+        check(
+            sum(1 for k in by_key if k.startswith("turn-item-")) == 0,
+            "点击 New Thread 后时间线仍有内容",
+        )
         check(sum(1 for k in by_key if k.startswith("thread-")) == 2, "New Thread 不应删除线程列表")
     if settings_nav:
         check("settings-nav-connections" in by_key, "设置页导航缺少 Environments 入口")

@@ -157,7 +157,14 @@ prove base="":
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/settings_labs.json" --labs
-    @echo "proof: head.png + tree.json + interact.json + collapsed.json + filtered.json + resized.json + settings.json + settings_nav.json + settings_close.json + min_width.json + sidebar_search.json + new_thread.json + projects_menu.json + settings_labs.json"
+    ./target/debug/aa-t3code \
+        --script "{{justfile_directory()}}/scripts/proof/right_panel.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/right_panel.json" \
+        --at 4.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/right_panel.json" --right-panel
+    @echo "proof: head.png + tree.json + interact.json + collapsed.json + filtered.json + resized.json + settings.json + settings_nav.json + settings_close.json + min_width.json + sidebar_search.json + new_thread.json + projects_menu.json + settings_labs.json + right_panel.json"
     if [ -n "{{base}}" ]; then \
         git show "{{base}}:apps/t3code/src/main.rs" > /dev/null; \
         echo "base={{base}} (compare manually with head.png)"; \

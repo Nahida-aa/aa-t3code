@@ -10,6 +10,7 @@
 mod icons;
 mod prefs;
 mod settings;
+mod window_buttons;
 
 use std::sync::mpsc::Receiver;
 
@@ -116,6 +117,8 @@ struct AppState {
     composer: TextEdit,
     sidebar_search: TextEdit,
     sidebar_open: bool,
+    right_panel_open: bool,
+    window_control_layout: window_buttons::WindowButtonLayout,
     sidebar_width: f32,
     interface_font_size: u8,
     /// 当前按项目筛选的 project id。
@@ -279,6 +282,8 @@ fn base_state(
         composer: TextEdit::default(),
         sidebar_search: TextEdit::default(),
         sidebar_open: prefs.sidebar_open,
+        right_panel_open: false,
+        window_control_layout: window_buttons::WindowButtonLayout::read_from_system(),
         sidebar_width: clamp_sidebar_width(
             prefs.sidebar_width,
             WINDOW_W,
@@ -734,7 +739,6 @@ fn sidebar_search_row(s: &AppState, st: SidebarStyle) -> El {
 fn sidebar(s: &AppState, cx: &mut Cx<AppState>, _t: &tok::Theme) -> El {
     let width = clamp_sidebar_width(s.sidebar_width, cx.window_size().0, s.interface_font_size);
     let st = sidebar_style();
-    let insets = cx.chrome_insets();
     let panel_w = (width - 1.0).max(0.0);
     let mut panel = col()
         .key("sidebar")
@@ -743,16 +747,28 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, _t: &tok::Theme) -> El {
         .fill(st.bg)
         .gap(0.0);
 
-    let header = row()
+    let mut header = row()
         .key("sidebar-topbar")
         .w_full()
         .h(TITLEBAR_H)
-        .pl(insets.leading + 8.0)
+        .pl(8.0)
         .pr(8.0)
         .gap(6.0)
         .items_center()
         .fill(st.bg)
-        .window_drag()
+        .window_drag();
+    // 左侧窗口按钮按系统布局插入（aacode 由 sidebar_header 画该侧按钮）。
+    let left_controls = window_buttons::caption_buttons(
+        s.window_control_layout,
+        false,
+        st.muted,
+        st.hover,
+        st.active,
+    );
+    if !left_controls.is_empty() {
+        header = header.children(left_controls).child(el().w(2.0));
+    }
+    header = header
         .child(
             row()
                 .key("sidebar-toggle")
@@ -1078,11 +1094,6 @@ fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
 fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let t = app_theme();
     cx.titlebar_height(TITLEBAR_H);
-    cx.caption_color(if cx.system_dark() {
-        Color::WHITE
-    } else {
-        Color::BLACK
-    });
 
     // 全高侧边栏（纯黑）+ 右侧主区域（#0a0a0a）：两者背景不同，中间 1px 分割线全高。
     // 设置以模态对话框叠在会话之上（t3code AppRouteModal），会话内容仍在背景中。
@@ -1111,6 +1122,33 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 .child(titlebar(s, cx, &t))
                 .child(session_view(s, &t)),
         )
+        .child(if s.right_panel_open {
+            row()
+                .key("right-panel")
+                .h_full()
+                .child(
+                    el().key("right-panel-divider")
+                        .w(1.0)
+                        .h_full()
+                        .fill(color("#141414")),
+                )
+                .child(
+                    col()
+                        .key("right-panel-body")
+                        .w(240.0)
+                        .h_full()
+                        .fill(color("#000000"))
+                        .child(
+                            text("Right panel")
+                                .font(type_::LABEL)
+                                .color(t.text_secondary)
+                                .pl(12.0)
+                                .pt(12.0),
+                        ),
+                )
+        } else {
+            el()
+        })
         .children(layer)
 }
 
@@ -1119,8 +1157,7 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 /// 窗口三按钮不在这里自绘：Rune 的 `own_frame(true)` 按桌面 `button-layout`
 /// （GNOME gsettings / KWin kwinrc / XDG portal）决定按钮在左、右还是分列，
 /// 与 aacode `WindowButtonLayout` 一致。用 `cx.chrome_insets()` 让内容避开它们。
-fn titlebar(s: &AppState, cx: &Cx<AppState>, t: &tok::Theme) -> El {
-    let insets = cx.chrome_insets();
+fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
     let connected = s.rx.is_some();
     let thread_title = s
         .selected_thread
@@ -1129,6 +1166,41 @@ fn titlebar(s: &AppState, cx: &Cx<AppState>, t: &tok::Theme) -> El {
         .map(|row| row.title.as_str())
         .unwrap_or("New Thread")
         .to_owned();
+    let st = sidebar_style();
+    // 标题栏最右侧：右面板切换按钮（aacode 双态图标）+ 自绘窗口按钮（默认无背景）。
+    let mut trailing = vec![
+        row()
+            .key("right-panel-toggle")
+            .size(28.0, 28.0)
+            .radius(6.0)
+            .center()
+            .hover(st.hover)
+            .press(st.active)
+            .role("button")
+            .label("切换右面板")
+            .help("切换右面板")
+            .on_press(|s: &mut AppState, _: &mut Tx| {
+                s.right_panel_open = !s.right_panel_open;
+            })
+            .child(
+                icon(
+                    if s.right_panel_open {
+                        &crate::icons::SIDEBAR_RIGHT_OPEN
+                    } else {
+                        &crate::icons::SIDEBAR_RIGHT_CLOSED
+                    },
+                    16.0,
+                )
+                .color(t.text_secondary),
+            ),
+    ];
+    trailing.extend(window_buttons::caption_buttons(
+        s.window_control_layout,
+        true,
+        t.text_secondary,
+        st.hover,
+        st.active,
+    ));
     let bar = row()
         .key("titlebar")
         .w_full()
@@ -1136,9 +1208,13 @@ fn titlebar(s: &AppState, cx: &Cx<AppState>, t: &tok::Theme) -> El {
         .fill(t.bg)
         .window_drag()
         .items_center()
-        // 侧边栏展开时窗口左缘已由 sidebar-topbar 避让 chrome 按钮，主区域 titlebar 不再叠加。
-        .pl((if s.sidebar_open { 0.0 } else { insets.leading }) + 12.0)
-        .pr(insets.trailing + 12.0)
+        // 侧边栏展开时窗口左缘已由 sidebar-topbar 画左侧窗口按钮，主区域 titlebar 不再叠加。
+        .pl(if s.sidebar_open {
+            12.0
+        } else {
+            window_buttons::side_width(s.window_control_layout, false) + 12.0
+        })
+        .pr(window_buttons::side_width(s.window_control_layout, true) + 8.0)
         .gap(6.0);
     let mut bar = bar;
     if !s.sidebar_open {
@@ -1181,7 +1257,8 @@ fn titlebar(s: &AppState, cx: &Cx<AppState>, t: &tok::Theme) -> El {
                 } else {
                     t.text_secondary
                 }),
-            );
+            )
+            .children(trailing.clone());
     }
     if !s.projects.is_empty() {
         bar = bar
@@ -1216,7 +1293,8 @@ fn titlebar(s: &AppState, cx: &Cx<AppState>, t: &tok::Theme) -> El {
             } else {
                 t.text_secondary
             }),
-        );
+        )
+        .children(trailing);
     bar
 }
 
@@ -1275,7 +1353,7 @@ fn main() {
         ..AppSpec::new("aa-t3code", (WINDOW_W, WINDOW_H), initial, view)
     };
     App::new(spec)
-        .titlebar(Titlebar::new(TITLEBAR_H).own_frame(true))
+        .titlebar(Titlebar::new(TITLEBAR_H).controls(false).own_frame(true))
         .run();
 }
 
@@ -1296,6 +1374,8 @@ mod tests {
             composer: TextEdit::default(),
             sidebar_search: TextEdit::default(),
             sidebar_open: true,
+            right_panel_open: false,
+            window_control_layout: window_buttons::WindowButtonLayout::linux_default(),
             sidebar_width: SIDEBAR_DEFAULT_W,
             interface_font_size: prefs::DEFAULT_INTERFACE_FONT_SIZE,
             project_scope: None,

@@ -106,6 +106,39 @@ pub static FOLDER_PLUS: Icon = Icon {
     body: r#"<path d="M12 10H2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M12 2H4a2 2 0 0 0-2 2v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="m20 13-1.9 1.9a2 2 0 0 0 0 2.8l1.9 1.9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M16 19h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M22 13v6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M2 7h20v4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+/// aacode `ThreadsSidebarRightOpen`：右侧栏已展开（右侧 5/16 色块高不透明）。
+pub static SIDEBAR_RIGHT_OPEN: Icon = Icon {
+    name: "aa-sidebar-right-open",
+    view: 16.0,
+    body: r#"<rect x="9" y="2" width="5" height="12" rx="2" fill="currentColor" fill-opacity="0.8"/><path d="M9 2V14" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="2" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.2"/>"#,
+};
+
+/// aacode `ThreadsSidebarRightClosed`：右侧栏已折叠（右侧 5/16 色块淡色）。
+pub static SIDEBAR_RIGHT_CLOSED: Icon = Icon {
+    name: "aa-sidebar-right-closed",
+    view: 16.0,
+    body: r#"<rect x="9" y="2" width="5" height="12" rx="2" fill="currentColor" fill-opacity="0.1"/><path d="M9 2V14" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="2" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.2"/>"#,
+};
+
+/// aacode `GenericMinimize` / `GenericMaximize` / `GenericClose`：20×20 圆形窗口按钮的 16px 图标。
+pub static WINDOW_MINIMIZE: Icon = Icon {
+    name: "aa-window-minimize",
+    view: 16.0,
+    body: r#"<path d="M4 8H12" stroke="currentColor" stroke-width="1.2"/>"#,
+};
+
+pub static WINDOW_MAXIMIZE: Icon = Icon {
+    name: "aa-window-maximize",
+    view: 16.0,
+    body: r#"<path d="M11.5 4.5H4.5V11.5H11.5V4.5Z" stroke="currentColor" stroke-width="1.2"/>"#,
+};
+
+pub static WINDOW_CLOSE: Icon = Icon {
+    name: "aa-window-close",
+    view: 16.0,
+    body: r#"<path d="M11.5 4.5L4.5 11.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="square" stroke-linejoin="round"/><path d="M4.5 4.5L11.5 11.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="square" stroke-linejoin="round"/>"#,
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -119,5 +152,9 @@ mod tests {
         assert_ne!(SIDEBAR_LEFT_OPEN.body, SIDEBAR_LEFT_CLOSED.body);
         assert!(SIDEBAR_LEFT_OPEN.body.contains("fill-opacity=\"0.8\""));
         assert!(SIDEBAR_LEFT_CLOSED.body.contains("fill-opacity=\"0.1\""));
+        assert_eq!(SIDEBAR_RIGHT_OPEN.name, "aa-sidebar-right-open");
+        assert_eq!(SIDEBAR_RIGHT_CLOSED.name, "aa-sidebar-right-closed");
+        assert!(SIDEBAR_RIGHT_OPEN.body.contains("fill-opacity=\"0.8\""));
+        assert!(SIDEBAR_RIGHT_CLOSED.body.contains("fill-opacity=\"0.1\""));
     }
 }

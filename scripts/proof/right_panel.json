@@ -1,0 +1,4 @@
+[
+  {"t": 0.50, "type": "wait", "key": "right-panel-toggle", "wait_s": 5.0},
+  {"t": 1.00, "type": "tap", "key": "right-panel-toggle"}
+]

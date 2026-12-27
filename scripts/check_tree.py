@@ -23,6 +23,7 @@ def main() -> int:
     new_thread = "--new-thread" in sys.argv[1:]
     projects_menu = "--projects-menu" in sys.argv[1:]
     labs = "--labs" in sys.argv[1:]
+    right_panel = "--right-panel" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -48,6 +49,27 @@ def main() -> int:
     # 不再断言自绘的 minimize/maximize/fullscreen（那会造成重复按钮）。
     check("aa-t3code" in texts, "titlebar 缺少应用名")
     check("● 已连接" in texts, "titlebar 未显示已连接状态")
+    check("right-panel-toggle" in by_key, "标题栏最右侧缺少右面板切换按钮")
+    for name in ("window-control-minimize", "window-control-maximize", "window-control-close"):
+        btn = by_key.get(name)
+        if btn:
+            check(
+                btn.get("fill") == "#00000000",
+                f"窗口按钮 {name} 默认状态不应有背景色: {btn.get('fill')}",
+            )
+    if right_panel:
+        check("right-panel" in by_key, "点击切换后未显示右面板")
+        check("right-panel-divider" in by_key, "右面板缺少 1px 分割线")
+        panel = by_key.get("right-panel")
+        if panel and panel.get("rect"):
+            check(
+                abs(panel["rect"][0] + panel["rect"][2] - 1200.0) < 0.01,
+                f"右面板未贴窗口右缘: {panel['rect']}",
+            )
+            check(
+                abs(panel["rect"][2] - 241.0) < 0.01,
+                f"右面板宽度不是 1px 分割线 + 240pt: {panel['rect']}",
+            )
 
     root = by_key.get("root")
     main = by_key.get("main")
@@ -316,6 +338,7 @@ def main() -> int:
             (new_thread, " + 新会话草稿"),
             (projects_menu, " + Projects 菜单"),
             (labs, " + Labs 设置"),
+            (right_panel, " + 右面板展开"),
         ] if flag),
         "",
     )

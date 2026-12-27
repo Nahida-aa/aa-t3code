@@ -190,3 +190,13 @@
       对齐：31 进制名字取色、14% 淡底、25% 圆角等宽双字母，选中项显示 `Check` 标记。
       `just prove` 新增 `--projects-menu` / `--labs` 两段，并在设置断言中校验 `backdropBlur=4`、
       Labs 与登录入口；`--filtered` 改为点击弹出菜单中的项目行。
+- [x] 窗口按钮与标题栏最右侧对齐 aacode（[title_bar.rs](/home/aa/repos/lib_ls/aa-stack/packages/ui/aa_ui_iced/src/shell/title_bar.rs)、
+      [chrome.rs](/home/aa/repos/ide_ls/aacode/packages/apps/desktop/src/chrome.rs)）：
+      Rune `own_frame` 自带的 Linux 圆形按钮默认带 `ROUND_ALPHA = 0.1` 静止底色，
+      与 aacode「默认无背景、hover/press 才出现 20×20 圆形色块」不一致；
+      改为 `Titlebar::new(...).controls(false).own_frame(true)` + 自绘 20×20 圆形窗口按钮
+      （[window_buttons.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/window_buttons.rs)），
+      沿用 aacode 的 KWin → GNOME `button-layout` → 默认布局读取与 `Tx::minimize` /
+      `toggle_maximized` / `request_user_close`。
+      标题栏最右侧新增右面板切换按钮（aacode `ThreadsSidebarRightOpen/Closed` 双态图标），
+      点击展开 1px 分割线 + 240pt 右面板；`just prove` 校验窗口按钮静止填充透明与 `--right-panel`。

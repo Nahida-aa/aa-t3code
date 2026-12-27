@@ -13,6 +13,7 @@
 | [03-core-subscriptions.md](./03-core-subscriptions.md) | `subscribeServerConfig` / `subscribeShell` / `subscribeThread` 的快照、游标、delta 语义 |
 | [04-commands-and-diffs.md](./04-commands-and-diffs.md) | `dispatchCommand` 命令模型、幂等、diff RPC、terminal RPC |
 | [05-client-implementation-notes.md](./05-client-implementation-notes.md) | 对 Rust/Rune 客户端的落地建议、最小可用方法集、风险点 |
+| [06-auth-and-discovery.md](./06-auth-and-discovery.md) | 本地 server 发现（`server-runtime.json`）、bootstrap 凭据、换票与 WS upgrade |
 
 ## 一句话结论
 

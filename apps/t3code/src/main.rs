@@ -12,8 +12,8 @@ use std::sync::mpsc::Receiver;
 use aa_ui_rune::{icon_button, icons};
 use rune::tok::{self, type_};
 use rune::{
-    App, AppSpec, Color, Cx, Drag, El, Phase, TextEdit, TextStyle, Titlebar, Tx, col, el, oklch,
-    row, text, text_input,
+    App, AppSpec, Color, Cx, Drag, El, Icon, Phase, TextEdit, TextStyle, Titlebar, Tx, col, el,
+    icon, oklch, row, text, text_input,
 };
 use rune_kit::{Kit, Markdown};
 use t3_client::{
@@ -32,6 +32,55 @@ const SIDEBAR_DEFAULT_W: f32 = prefs::DEFAULT_SIDEBAR_WIDTH;
 const SIDEBAR_MIN_W: f32 = 208.0;
 const MAIN_CONTENT_MIN_W: f32 = 640.0;
 const POLL_MS: u64 = 100;
+
+/// 侧边栏底部的 Settings 图标（lucide settings 路径）。
+static SETTINGS_ICON: Icon = Icon {
+    name: "aa-settings",
+    view: 24.0,
+    body: r#"<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.7"/>"#,
+};
+
+fn color(hex_value: &str) -> Color {
+    rune::hex(hex_value).expect("hard-coded hex color")
+}
+
+/// t3code 默认深色主题（`T3_CODE_DARK_THEME_COLORS`）：主画布 #0a0a0a，卡片/输入区 #111111。
+fn app_theme() -> tok::Theme {
+    let mut t = tok::theme(true);
+    t.bg = color("#0a0a0a");
+    t.card = color("#111111");
+    t.card_border = color("#191919");
+    t.text = color("#f5f5f5");
+    t.text_secondary = color("#818181");
+    t.separator = color("#191919");
+    t.hover = color("#141414");
+    t.press = color("#1a1b1b");
+    t
+}
+
+/// 侧边栏 tokens 对齐 t3code `[data-app-sidebar]` 的深色覆盖：纯黑背景 + 8% 白边框。
+#[derive(Clone, Copy)]
+struct SidebarStyle {
+    bg: Color,
+    fg: Color,
+    muted: Color,
+    border: Color,
+    hover: Color,
+    active: Color,
+    selected: Color,
+}
+
+fn sidebar_style() -> SidebarStyle {
+    SidebarStyle {
+        bg: color("#000000"),
+        fg: color("#f1f3f7"),
+        muted: color("#a3a3a3"),
+        border: color("#141414"),
+        hover: color("#131313"),
+        active: color("#1a1b1b"),
+        selected: color("#111111"),
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ProjectRow {
@@ -341,43 +390,86 @@ fn clamp_sidebar_width(width: f32, viewport_w: f32) -> f32 {
     width.clamp(SIDEBAR_MIN_W, max)
 }
 
-/// 左侧栏：参考 t3code `Sidebar` 与 aacode `sidebar.rs` 的结构——
-/// 固定 header（折叠按钮 + 标题 + 项目数），下面是项目与线程列表（仅列表滚动），
-/// 右缘有可拖拽宽度手柄（双击复位）。
-fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
+/// 侧边栏底部的图标按钮（与 t3code SidebarUtilityItem 同构）。
+fn sidebar_icon_button(
+    key: &'static str,
+    glyph: &'static Icon,
+    label: &'static str,
+    help: &'static str,
+    st: SidebarStyle,
+    handler: impl Fn(&mut AppState, &mut Tx) + 'static,
+) -> El {
+    el().key(key)
+        .role("button")
+        .label(label)
+        .help(help)
+        .size(28.0, 28.0)
+        .center()
+        .radius(6.0)
+        .hover(st.hover)
+        .press(st.active)
+        .on_press(move |s: &mut AppState, tx: &mut Tx| handler(s, tx))
+        .child(icon(glyph, 16.0).color(st.muted))
+}
+
+/// 左侧栏：对齐 t3code 桌面侧边栏——
+/// 纯黑背景、独立于主画布的 1px 全高分割线、固定顶部 chrome 与底部 footer，
+/// 仅项目/线程列表滚动；右缘 rail 可拖拽宽度（双击复位）。
+fn sidebar(s: &AppState, cx: &mut Cx<AppState>, _t: &tok::Theme) -> El {
     let width = clamp_sidebar_width(s.sidebar_width, cx.window_size().0);
-    let mut col_el = col().w(width - 4.0).h_full().fill(t.bg).gap(4.0);
-    col_el = col_el.child(
-        row()
-            .key("sidebar-toggle")
-            .w_full()
-            .h(28.0)
-            .px(10.0)
-            .gap(6.0)
-            .items_center()
-            .fill(t.card)
-            .hover(t.hover)
-            .role("button")
-            .label("折叠侧边栏")
-            .on_press(|s: &mut AppState, _: &mut Tx| {
-                s.sidebar_open = false;
-                persist_ui(s);
-            })
-            .child(text("☰").font(type_::LABEL).color(t.text_secondary))
-            .child(text("Threads").font(type_::TITLE).color(t.text))
-            .child(el().grow(1.0))
-            .child(
-                text(format!("{}", s.threads.len()))
-                    .font(type_::LABEL)
-                    .color(t.text_secondary),
-            ),
-    );
-    let mut body = col().w_full().grow(1.0).px(8.0).py(6.0).gap(4.0);
+    let st = sidebar_style();
+    let insets = cx.chrome_insets();
+    let panel_w = (width - 1.0).max(0.0);
+    let mut panel = col()
+        .key("sidebar")
+        .w(panel_w)
+        .h_full()
+        .fill(st.bg)
+        .gap(0.0);
+
+    let header = row()
+        .key("sidebar-topbar")
+        .w_full()
+        .h(TITLEBAR_H)
+        .pl(insets.leading + 8.0)
+        .pr(8.0)
+        .gap(6.0)
+        .items_center()
+        .fill(st.bg)
+        .window_drag()
+        .child(
+            row()
+                .key("sidebar-toggle")
+                .h(28.0)
+                .px(8.0)
+                .gap(6.0)
+                .items_center()
+                .radius(5.0)
+                .hover(st.hover)
+                .press(st.active)
+                .role("button")
+                .label("折叠侧边栏")
+                .on_press(|s: &mut AppState, _: &mut Tx| {
+                    s.sidebar_open = false;
+                    persist_ui(s);
+                })
+                .child(text("☰").font(type_::LABEL).color(st.muted))
+                .child(text("Threads").font(type_::TITLE).color(st.fg)),
+        )
+        .child(el().grow(1.0))
+        .child(
+            text(format!("{}", s.threads.len()))
+                .font(type_::LABEL)
+                .color(st.muted),
+        );
+    panel = panel.child(header);
+
+    let mut body = col().w_full().grow(1.0).min_h(0.0).px(8.0).py(6.0).gap(4.0);
     if !s.projects.is_empty() {
         body = body.child(
             text("PROJECTS")
                 .font(type_::LABEL)
-                .color(t.text_secondary.alpha(0.7)),
+                .color(st.muted.alpha(0.7)),
         );
         for (idx, project) in s.projects.iter().enumerate() {
             let scoped = s.project_scope.as_deref() == Some(project.id.as_str());
@@ -390,8 +482,13 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
                     .py(4.0)
                     .gap(6.0)
                     .radius(5.0)
-                    .fill(if scoped { t.hover } else { t.card })
-                    .hover(t.hover)
+                    .fill(if scoped {
+                        st.selected
+                    } else {
+                        Color::TRANSPARENT
+                    })
+                    .hover(st.hover)
+                    .press(st.active)
                     .on_press(move |s: &mut AppState, _: &mut Tx| {
                         s.project_scope = if s.project_scope.as_deref() == Some(id.as_str()) {
                             None
@@ -400,8 +497,8 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
                         };
                     })
                     .items_center()
-                    .child(text("◆").font(type_::LABEL).color(t.indicator))
-                    .child(text(project.title.clone()).font(type_::BODY).color(t.text)),
+                    .child(text("◆").font(type_::LABEL).color(st.muted))
+                    .child(text(project.title.clone()).font(type_::BODY).color(st.fg)),
             );
         }
         if let Some(scope) = s.project_scope.as_deref() {
@@ -416,24 +513,25 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
                     .w_full()
                     .px(8.0)
                     .py(2.0)
-                    .hover(t.hover)
+                    .radius(5.0)
+                    .hover(st.hover)
                     .on_press(|s: &mut AppState, _: &mut Tx| s.project_scope = None)
                     .child(
                         text(format!("筛选: {title} ×"))
                             .font(type_::LABEL)
-                            .color(t.indicator),
+                            .color(st.fg),
                     ),
             );
         }
-        body = body.child(text("").font(type_::LABEL).color(t.text_secondary));
+        body = body.child(text("").font(type_::LABEL).color(st.muted));
     }
     body = body.child(
         text("THREADS")
             .font(type_::LABEL)
-            .color(t.text_secondary.alpha(0.7)),
+            .color(st.muted.alpha(0.7)),
     );
     if s.threads.is_empty() {
-        body = body.child(text("还没有线程").font(type_::BODY).color(t.text_secondary));
+        body = body.child(text("还没有线程").font(type_::BODY).color(st.muted));
     }
     for row_data in s
         .threads
@@ -447,7 +545,7 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
         let status_color = match row_data.status.as_str() {
             "failed" | "error" => oklch(0.65, 0.19, 25.0),
             "running" | "active" => oklch(0.74, 0.16, 145.0),
-            _ => t.text_secondary,
+            _ => st.muted,
         };
         body = body.child(
             col()
@@ -457,8 +555,13 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
                 .py(6.0)
                 .gap(2.0)
                 .radius(5.0)
-                .fill(if selected { t.hover } else { t.card })
-                .hover(t.hover)
+                .fill(if selected {
+                    st.selected
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(st.hover)
+                .press(st.active)
                 .on_press(move |s: &mut AppState, _: &mut Tx| {
                     s.selected_thread = Some(id.clone());
                     s.timeline.clear();
@@ -471,20 +574,20 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
                         .w_full()
                         .gap(4.0)
                         .items_center()
-                        .child(text("◆").font(type_::LABEL).color(t.indicator))
+                        .child(text("◆").font(type_::LABEL).color(st.muted))
                         .child(
                             text(row_data.project_title.clone())
                                 .font(type_::LABEL)
-                                .color(t.text_secondary),
+                                .color(st.muted),
                         )
                         .child(el().grow(1.0))
                         .child(
                             text(row_data.updated_at.clone())
                                 .font(type_::LABEL)
-                                .color(t.text_secondary),
+                                .color(st.muted),
                         ),
                 )
-                .child(text(row_data.title.clone()).font(type_::BODY).color(t.text))
+                .child(text(row_data.title.clone()).font(type_::BODY).color(st.fg))
                 .child(
                     row()
                         .w_full()
@@ -498,20 +601,44 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
                         .child(
                             text(row_data.provider.clone())
                                 .font(type_::LABEL)
-                                .color(t.text_secondary),
+                                .color(st.muted),
                         ),
                 ),
         );
     }
-    col_el = col_el.child(body.scroll(rune::ScrollSpec {
+    panel = panel.child(body.scroll(rune::ScrollSpec {
         stick_bottom: false,
     }));
+
+    let footer = row()
+        .key("sidebar-footer")
+        .w_full()
+        .px(8.0)
+        .pt(4.0)
+        .pb(8.0)
+        .gap(4.0)
+        .items_center()
+        .fill(st.bg)
+        .child(sidebar_icon_button(
+            "sidebar-settings",
+            &SETTINGS_ICON,
+            "设置",
+            "打开设置",
+            st,
+            |s: &mut AppState, _: &mut Tx| {
+                s.status = "设置面板待实现".to_owned();
+            },
+        ));
+    panel = panel.child(footer);
+
+    // 1px 分隔线属于布局；4px 拖拽 rail 绝对定位压在分隔线上（默认透明，悬停高亮）。
+    let divider = el().key("sidebar-divider").w(1.0).h_full().fill(st.border);
     let handle = el()
         .key("sidebar-resize")
+        .pin(Some(width - 4.0), Some(0.0), None, Some(0.0))
         .w(4.0)
-        .h_full()
-        .fill(t.bg)
-        .hover(t.hover)
+        .fill(Color::TRANSPARENT)
+        .hover(st.border)
         .role("button")
         .label("拖动调整侧边栏宽度")
         .on_drag(|s: &mut AppState, d: &mut Drag, _: &mut Tx| {
@@ -530,11 +657,24 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
                 }
             }
         });
-    row().w(width).h_full().gap(0.0).child(col_el).child(handle)
+    row()
+        .w(width)
+        .h_full()
+        .gap(0.0)
+        .child(panel)
+        .child(divider)
+        .child(handle)
 }
 
 fn timeline(s: &AppState, t: &tok::Theme) -> El {
-    let mut col_el = col().w_full().h_full().px(20.0).py(14.0).gap(10.0);
+    let mut col_el = col()
+        .key("timeline")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .px(4.0)
+        .py(4.0)
+        .gap(10.0);
     if s.timeline.items.is_empty() {
         return col_el.child(
             text("选择一个线程，时间线将在 subscribeThread 快照到达后显示")
@@ -567,7 +707,7 @@ fn timeline(s: &AppState, t: &tok::Theme) -> El {
 }
 
 fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
-    let t = tok::theme(true);
+    let t = app_theme();
     cx.titlebar_height(TITLEBAR_H);
     cx.caption_color(if cx.system_dark() {
         Color::WHITE
@@ -575,62 +715,75 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         Color::BLACK
     });
 
-    col()
+    // 全高侧边栏（纯黑）+ 右侧主区域（#0a0a0a）：两者背景不同，中间 1px 分割线全高。
+    row()
+        .key("root")
         .w_full()
         .h_full()
         .fill(t.bg)
-        .child(titlebar(s, cx, &t))
+        .child(if s.sidebar_open {
+            sidebar(s, cx, &t)
+        } else {
+            el()
+        })
         .child(
             col()
-                .w_full()
+                .key("main")
+                .h_full()
                 .grow(1.0)
-                .px(12.0)
-                .py(10.0)
-                .gap(10.0)
+                .min_w(0.0)
+                .fill(t.bg)
+                .child(titlebar(s, cx, &t))
                 .child(
-                    row()
-                        .w_full()
-                        .gap(8.0)
-                        .items_center()
-                        .child(icon_button(
-                            "connect",
-                            &icons::PLAY,
-                            "连接",
-                            "连接 t3code server",
-                            s.rx.is_none(),
-                            |_: &mut AppState, _: &mut Tx| {},
-                            &t,
-                        ))
-                        .child(text(&s.status).font(type_::LABEL).color(t.text_secondary))
-                        .child(
-                            text(&s.server_url)
-                                .font(type_::LABEL)
-                                .color(t.text_secondary),
-                        ),
-                )
-                .child(
-                    text(format!(
-                        "项目 {} · 线程 {} · 时间线 {} 项",
-                        s.projects.len(),
-                        s.threads.len(),
-                        s.timeline.items.len()
-                    ))
-                    .font(type_::LABEL)
-                    .color(t.text_secondary),
-                )
-                .child(
-                    row()
+                    col()
                         .w_full()
                         .grow(1.0)
+                        .min_h(0.0)
+                        .px(12.0)
+                        .py(10.0)
                         .gap(10.0)
-                        .child(if s.sidebar_open {
-                            sidebar(s, cx, &t)
-                        } else {
-                            el()
-                        })
-                        .child(timeline(s, &t).grow(1.0)),
-                )
-                .child(composer(s, &t)),
+                        .child(
+                            row()
+                                .w_full()
+                                .gap(8.0)
+                                .items_center()
+                                .child(icon_button(
+                                    "connect",
+                                    &icons::PLAY,
+                                    "连接",
+                                    "连接 t3code server",
+                                    s.rx.is_none(),
+                                    |_: &mut AppState, _: &mut Tx| {},
+                                    &t,
+                                ))
+                                .child(text(&s.status).font(type_::LABEL).color(t.text_secondary))
+                                .child(
+                                    text(&s.server_url)
+                                        .font(type_::LABEL)
+                                        .color(t.text_secondary),
+                                ),
+                        )
+                        .child(
+                            text(format!(
+                                "项目 {} · 线程 {} · 时间线 {} 项",
+                                s.projects.len(),
+                                s.threads.len(),
+                                s.timeline.items.len()
+                            ))
+                            .font(type_::LABEL)
+                            .color(t.text_secondary),
+                        )
+                        .child(
+                            row()
+                                .key("content")
+                                .w_full()
+                                .grow(1.0)
+                                .min_h(0.0)
+                                .gap(10.0)
+                                .child(timeline(s, &t)),
+                        )
+                        .child(composer(s, &t)),
+                ),
         )
 }
 
@@ -653,15 +806,11 @@ fn titlebar(s: &AppState, cx: &Cx<AppState>, t: &tok::Theme) -> El {
         .key("titlebar")
         .w_full()
         .h(TITLEBAR_H)
-        .fill(if cx.system_dark() {
-            // aacode: title_bar_background = crust #181926
-            oklch(0.175, 0.012, 265.0)
-        } else {
-            oklch(0.94, 0.008, 265.0)
-        })
+        .fill(t.bg)
         .window_drag()
         .items_center()
-        .pl(insets.leading + 12.0)
+        // 侧边栏展开时窗口左缘已由 sidebar-topbar 避让 chrome 按钮，主区域 titlebar 不再叠加。
+        .pl((if s.sidebar_open { 0.0 } else { insets.leading }) + 12.0)
         .pr(insets.trailing + 12.0)
         .gap(6.0);
     let mut bar = bar;

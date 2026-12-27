@@ -101,7 +101,14 @@ prove base="":
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/resized.json" --resized
-    @echo "proof: head.png + tree.json + interact.json + collapsed.json + filtered.json + resized.json"
+    ./target/debug/aa-t3code \
+        --script "{{justfile_directory()}}/scripts/proof/sidebar_settings.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/settings.json" \
+        --at 4.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/settings.json" --settings
+    @echo "proof: head.png + tree.json + interact.json + collapsed.json + filtered.json + resized.json + settings.json"
     if [ -n "{{base}}" ]; then \
         git show "{{base}}:apps/t3code/src/main.rs" > /dev/null; \
         echo "base={{base}} (compare manually with head.png)"; \

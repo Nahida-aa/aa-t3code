@@ -146,3 +146,11 @@
       `titleBarOverlay`）：**不固定三按钮在右上角**，由 Rune `own_frame(true)` 按桌面 `button-layout`
       （GNOME / KWin / XDG portal）决定左/右/分列，与 aacode `WindowButtonLayout` 同策略；
       `cx.chrome_insets()` 保证标题栏内容避开按钮。
+- [x] 侧边栏视觉对齐 t3code 桌面版（[themePalettes.ts](/home/aa/repos/ade_ls/learn_ls/t3code/packages/shared/src/themePalettes.ts)、
+      [sidebar.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/ui/sidebar.tsx)、
+      [SidebarChrome.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/sidebar/SidebarChrome.tsx)）：
+      全高根布局 = 左侧纯黑侧边栏（`#000000`）+ 独立 1px 全高分割线（`#141414`）+ 右侧主画布（`#0a0a0a`），
+      两者背景不同；侧边栏顶部 34px chrome（可拖窗、含折叠按钮）、底部固定 footer 放 Settings 图标按钮
+      （占位，点击更新状态待实现），仅项目/线程列表滚动；4px 拖拽 rail 绝对定位贴合分割线，hover 高亮，
+      双击复位。`scripts/check_tree.py` 断言背景色差异、分割线全高、footer/Settings 位置、折叠后主区域全宽、
+      拖拽后分割线位置，并新增 `scripts/proof/sidebar_settings.json` 验证 Settings 点击反馈。

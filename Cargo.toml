@@ -11,6 +11,7 @@ members = [
     "apps/t3code",
     "crates/t3_protocol",
     "crates/t3_contracts",
+    "crates/t3_client",
 ]
 
 [workspace.package]
@@ -22,6 +23,7 @@ publish = false
 [workspace.dependencies]
 t3_contracts = { path = "crates/t3_contracts" }
 t3_protocol = { path = "crates/t3_protocol" }
+t3_client = { path = "crates/t3_client" }
 
 # 与 aa-audio-edit 及本地 rune 克隆 HEAD 保持同一 rev。
 rune = { git = "https://github.com/anomalyco/rune", rev = "9041fe22435887699c7633a6704f344622146b48" }

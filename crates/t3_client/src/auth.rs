@@ -1,0 +1,124 @@
+//! server 发现与 HTTP 换票（见 `docs/06-auth-and-discovery.md`）。
+
+use std::path::PathBuf;
+
+use serde::Deserialize;
+
+#[derive(Debug)]
+pub enum AuthError {
+    Http(String),
+    Json(String),
+    NoOrigin,
+}
+
+impl std::fmt::Display for AuthError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Http(m) => write!(f, "HTTP error: {m}"),
+            Self::Json(m) => write!(f, "JSON error: {m}"),
+            Self::NoOrigin => write!(f, "no server origin found"),
+        }
+    }
+}
+
+impl std::error::Error for AuthError {}
+
+/// 从 `<T3 home>/userdata/server-runtime.json` 读取 `origin`。
+/// 本地 desktop 默认 `~/.t3/userdata`；可用 `T3CODE_HOME` 覆盖。
+pub fn discover_origin() -> Result<String, AuthError> {
+    let home = std::env::var_os("T3CODE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".t3")))
+        .ok_or(AuthError::NoOrigin)?;
+    discover_origin_with_home(&home)
+}
+
+fn discover_origin_with_home(home: &std::path::Path) -> Result<String, AuthError> {
+    let path = home.join("userdata").join("server-runtime.json");
+    let text = std::fs::read_to_string(&path).map_err(|e| AuthError::Http(e.to_string()))?;
+    #[derive(Deserialize)]
+    struct Runtime {
+        origin: Option<String>,
+    }
+    let runtime: Runtime =
+        serde_json::from_str(&text).map_err(|e| AuthError::Json(e.to_string()))?;
+    runtime.origin.ok_or(AuthError::NoOrigin)
+}
+
+#[derive(Deserialize)]
+struct WebSocketTicketResult {
+    ticket: String,
+}
+
+/// 用 bootstrap `credential` 换取短时 `wsTicket`。
+///
+/// 1. `POST /api/auth/browser-session` `{"credential": ...}`，保留 `Set-Cookie`。
+/// 2. `POST /api/auth/websocket-ticket/rpc`（404 时回退无 `/:use` 的旧路径）。
+pub fn mint_ws_ticket(origin: &str, credential: &str) -> Result<String, AuthError> {
+    let agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(10)))
+        .build()
+        .new_agent();
+
+    let url = format!("{}/api/auth/browser-session", origin.trim_end_matches('/'));
+    let body = serde_json::to_vec(&serde_json::json!({ "credential": credential }))
+        .map_err(|e| AuthError::Json(e.to_string()))?;
+    let resp = agent
+        .post(&url)
+        .header("content-type", "application/json")
+        .send(&body[..])
+        .map_err(|e| AuthError::Http(e.to_string()))?;
+    let cookie = resp
+        .headers()
+        .get("set-cookie")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.split(';').next().unwrap_or("").to_owned())
+        .unwrap_or_default();
+
+    let mut last_err = None;
+    for path in [
+        "/api/auth/websocket-ticket/rpc",
+        "/api/auth/websocket-ticket",
+    ] {
+        let url = format!("{}{}", origin.trim_end_matches('/'), path);
+        let mut req = agent.post(&url);
+        if !cookie.is_empty() {
+            req = req.header("cookie", &cookie);
+        }
+        match req.send_empty() {
+            Ok(resp) => {
+                let raw = resp
+                    .into_body()
+                    .read_to_string()
+                    .map_err(|e| AuthError::Http(e.to_string()))?;
+                let result: WebSocketTicketResult =
+                    serde_json::from_str(&raw).map_err(|e| AuthError::Json(e.to_string()))?;
+                return Ok(result.ticket);
+            }
+            Err(e) => last_err = Some(e.to_string()),
+        }
+    }
+    Err(AuthError::Http(
+        last_err.unwrap_or_else(|| "ticket issuance failed".into()),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn discover_origin_reads_runtime_file() {
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tmp/t3-client-discover-test");
+        std::fs::create_dir_all(dir.join("userdata")).unwrap();
+        std::fs::write(
+            dir.join("userdata").join("server-runtime.json"),
+            r#"{"version":1,"origin":"http://127.0.0.1:3773"}"#,
+        )
+        .unwrap();
+        let origin = discover_origin_with_home(&dir).unwrap();
+        assert_eq!(origin, "http://127.0.0.1:3773");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

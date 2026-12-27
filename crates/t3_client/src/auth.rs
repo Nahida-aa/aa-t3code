@@ -169,4 +169,18 @@ mod tests {
         assert_eq!(origin, "http://127.0.0.1:3773");
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    /// 端到端验证：先 `just dev-server`，再 `cargo test -p t3_client --offline -- --ignored`。
+    #[test]
+    #[ignore]
+    fn dev_server_mint_ws_ticket() {
+        let token = std::fs::read_to_string(
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tmp/dev-auth-token"),
+        )
+        .unwrap();
+        let creds = mint_ws_ticket("http://127.0.0.1:13773", token.trim()).unwrap();
+        assert!(creds.ws_ticket.len() > 40);
+        assert!(creds.cookie.contains("t3_dev_session_"));
+    }
 }

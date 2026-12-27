@@ -44,6 +44,30 @@ HTTP 授权刷新不得拆掉健康 socket。客户端应支持直接传入已�
 
 ## 6.4 最小验证路径
 
-1. 起一个开发 server：`T3CODE_DEV_AUTH_TOKEN=<32+ 字符> vp run dev`（[00_development.md](/home/aa/repos/ade_ls/learn_ls/t3code/docs/operations/00_development.md)）。
-2. 读 `[dev-runner]` 输出的 HTTP 地址与 token，客户端用 `--server <origin> --token <dev-token>` 启动。
-3. 期望看到 `server.subscribeConfig` 的 `snapshot` 与 `orchestration.subscribeShell` 的项目/线程列表。
+本仓库 `justfile` 已封装好：
+
+```sh
+just t3-install   # 首次：安装 t3code 仓库依赖
+just dev-server   # 终端 A：起带 T3CODE_DEV_AUTH_TOKEN 的 dev server（13773，~/.t3/dev）
+just dev-client   # 终端 B：用 tmp/dev-auth-token 自动换票并启动 Rune 客户端
+```
+
+`just dev-server` 的关键点（对照 [config.ts:273](/home/aa/repos/ade_ls/learn_ls/t3code/apps/server/src/cli/config.ts:273) 与
+[ReusableDevAuth.ts:17](/home/aa/repos/ade_ls/learn_ls/t3code/apps/server/src/auth/ReusableDevAuth.ts:17)）：
+
+- `devAuthToken` 只在 `mode === "web" && devUrl !== undefined` 时才会被读取，因此必须同时设置
+  `T3CODE_MODE=web` 与 `VITE_DEV_SERVER_URL`（dev auth 在 desktop / 非 dev server 上被忽略）。
+- `T3CODE_DEV_AUTH_TOKEN` 至少 32 字符；`just dev-token` 用 `openssl rand -hex 32` 生成并写入
+  gitignored 的 `tmp/dev-auth-token`，不会与正在运行的 `3773` 正式服务冲突。
+- `T3CODE_PORT=13773` 与 `VITE_DEV_SERVER_URL=http://127.0.0.1:5733` 对应 `dev-runner` 的基础端口
+  （[dev-runner.ts:31](/home/aa/repos/ade_ls/learn_ls/t3code/scripts/dev-runner.ts:31)），状态目录落到 `~/.t3/dev`。
+- 本机默认 Node 23.11.1 下 `import.meta.main` 为 `undefined`，`dev-runner.ts` 会静默退出；
+  `vp` 拉起的子进程也在 `src/bin.ts` 上报 `SyntaxError: Unexpected identifier 'input'`。
+  因此 `just dev-server` 直接用 Node 24.14.1 运行 `apps/server/src/bin.ts`，绕开这两处版本问题。
+- 已实测通过：`POST /api/auth/browser-session` → `Set-Cookie: t3_dev_session_<sha256>` →
+  `POST /api/auth/websocket-ticket/rpc` → `GET /ws?orchestrationProtocol=2&wsTicket=<ticket>` 返回 `101`；
+  `just e2e` 对应 [auth.rs](/home/aa/repos/ade_ls/aa-t3code/crates/t3_client/src/auth.rs) 的 `#[ignore]` 集成测试。
+
+手动方式：`T3CODE_DEV_AUTH_TOKEN=<32+ 字符> vp run dev`（[00_development.md](/home/aa/repos/ade_ls/learn_ls/t3code/docs/operations/00_development.md)），
+再读 `[dev-runner]` 输出的 HTTP 地址，客户端用 `--server <origin> --token <dev-token>` 启动。
+期望看到 `server.subscribeConfig` 的 `snapshot` 与 `orchestration.subscribeShell` 的项目/线程列表。

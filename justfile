@@ -1,0 +1,52 @@
+# 本地开发任务。所有服务端凭据只保存在本地 tmp/，不入库。
+
+t3code_repo := "/home/aa/repos/ade_ls/learn_ls/t3code"
+token_file := justfile_directory() / "tmp/dev-auth-token"
+# server/dev-runner 用到 import.meta.main，Node 23 下为 undefined 会静默退出，需要 Node 24+
+node_bin := "/home/aa/.local/share/pnpm/nodejs/24.14.1/bin/node"
+server_port := "13773"
+
+# 生成（或复用）本地 dev token，并打印可直接传给客户端 --token= 的值
+dev-token:
+    mkdir -p "{{justfile_directory()}}/tmp"
+    if [ ! -s "{{token_file}}" ]; then openssl rand -hex 32 > "{{token_file}}"; fi
+    @echo "token=$(cat {{token_file}})"
+
+# 首次运行前安装 t3code 仓库依赖
+t3-install:
+    cd "{{t3code_repo}}" && pnpm install --frozen-lockfile --ignore-scripts
+
+# 启动带 T3CODE_DEV_AUTH_TOKEN 的 t3code dev server（仅 backend，不含 Vite）。
+# dev auth 只在 mode=web 且设置 VITE_DEV_SERVER_URL 时生效，所以这里显式给出。
+# 直接跑 apps/server/src/bin.ts 绕开 dev-runner -> vp（本机 vp 会用 Node 23 拉起子进程）。
+# 端口 13773，状态目录 ~/.t3/dev（不会碰正在运行的 3773 正式服务）。
+dev-server: dev-token
+    cd "{{t3code_repo}}/apps/server" && \
+    PATH="{{t3code_repo}}/node_modules/.bin:$PATH" \
+    T3CODE_DEV_AUTH_TOKEN="$(cat '{{token_file}}')" \
+    T3CODE_MODE=web \
+    VITE_DEV_SERVER_URL=http://127.0.0.1:5733 \
+    T3CODE_PORT={{server_port}} \
+    "{{node_bin}}" src/bin.ts
+
+# 单独启动 Rune 客户端（需先在另一个终端执行 just dev-server）
+dev-client: dev-token
+    cargo run -p aa-t3code -- --server=http://127.0.0.1:{{server_port}} --token="$(cat {{token_file}})"
+
+# 用已有凭据连接指定 server（token 或 wsTicket 二选一）
+connect-token token:
+    cargo run -p aa-t3code -- --server=http://127.0.0.1:{{server_port}} --token="{{token}}"
+
+connect-ticket ticket:
+    cargo run -p aa-t3code -- --server=http://127.0.0.1:{{server_port}} --ws-ticket="{{ticket}}"
+
+# 编译与测试
+check:
+    cargo check --workspace --offline
+
+test:
+    cargo test -p t3_protocol -p t3_contracts -p t3_client --offline
+
+# 端到端换票验证（需先在另一个终端执行 just dev-server）
+e2e:
+    cargo test -p t3_client --offline -- --ignored

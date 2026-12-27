@@ -2,18 +2,22 @@
 //!
 //! 网络跑在 `t3_client::supervisor` 后台线程，Rune `poll` 只消费 channel 里的
 //! [`ClientEvent`] 更新状态与视图，不把网络/状态机写进 view 代码。
+//!
+//! 视图与状态按功能拆到 `icons.rs`、`settings.rs`、`prefs.rs`。
 
 #![forbid(unsafe_code)]
 
+mod icons;
 mod prefs;
+mod settings;
 
 use std::sync::mpsc::Receiver;
 
-use aa_ui_rune::{icon_button, icons};
+use aa_ui_rune::icon_button;
 use rune::tok::{self, type_};
 use rune::{
-    App, AppSpec, Color, Cx, Drag, El, Icon, Phase, TextEdit, TextStyle, Titlebar, Tx, col, el,
-    icon, oklch, row, text, text_input,
+    App, AppSpec, Color, Cx, Drag, El, Phase, TextEdit, TextStyle, Titlebar, Tx, col, el, icon,
+    oklch, row, text, text_input,
 };
 use rune_kit::{Kit, Markdown};
 use t3_client::{
@@ -23,22 +27,24 @@ use t3_client::{
 use t3_contracts::{ShellSnapshot, ShellStreamItem};
 use t3_protocol::ws_url;
 
+use crate::settings::{ConnectLaunch, ServerInfo, SettingsSection};
+
 const WINDOW_W: f32 = 1200.0;
 const WINDOW_H: f32 = 760.0;
 /// 对齐 aacode/zed 的 `TITLE_BAR_MIN_HEIGHT`（1.75×16px），比原来 44px 更紧凑。
 const TITLEBAR_H: f32 = 34.0;
-/// t3code `threadSidebarWidth.ts`：默认 16rem、最小 13rem、主内容至少 40rem。
+/// t3code v0.1.18 `threadSidebarWidth.ts`：默认 16rem、最小 13rem、主内容至少 40rem。
 const SIDEBAR_DEFAULT_W: f32 = prefs::DEFAULT_SIDEBAR_WIDTH;
-const SIDEBAR_MIN_W: f32 = 208.0;
-const MAIN_CONTENT_MIN_W: f32 = 640.0;
+const SIDEBAR_MIN_WIDTH_REM: f32 = 13.0;
+const SIDEBAR_MIN_W: f32 = SIDEBAR_MIN_WIDTH_REM * 16.0;
+const MAIN_CONTENT_MIN_W: f32 = 40.0 * 16.0;
+/// `SidebarBrandWidthProbe`：桌面左侧 titlebar 内容起点 + 品牌字标 + 右侧 12pt 留白。
+const SIDEBAR_BRAND_W: f32 = 112.0;
+/// t3code `DEFAULT_INTERFACE_FONT_SIZE` = 16。
+const INTERFACE_FONT_SIZE: f32 = 16.0;
+/// t3code `SIDEBAR_COLLAPSE_DRAG_RATIO` = 0.75：拖到低于最小宽度的 25% 时折叠。
+const SIDEBAR_COLLAPSE_DRAG_RATIO: f32 = 0.75;
 const POLL_MS: u64 = 100;
-
-/// 侧边栏底部的 Settings 图标（lucide settings 路径）。
-static SETTINGS_ICON: Icon = Icon {
-    name: "aa-settings",
-    view: 24.0,
-    body: r#"<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.7"/>"#,
-};
 
 fn color(hex_value: &str) -> Color {
     rune::hex(hex_value).expect("hard-coded hex color")
@@ -112,6 +118,11 @@ struct AppState {
     sidebar_width: f32,
     /// 当前按项目筛选的 project id。
     project_scope: Option<String>,
+    settings_open: bool,
+    settings_section: SettingsSection,
+    settings_search: TextEdit,
+    server_info: ServerInfo,
+    launch: Option<ConnectLaunch>,
     rx: Option<Receiver<ClientEvent>>,
     handle: Option<SupervisorHandle>,
 }
@@ -132,37 +143,102 @@ fn initial() -> AppState {
     let ticket = arg_value(args, "--ws-ticket=").map(str::to_owned);
 
     let ws = ws_url(&http_origin, false, 1);
-    let started = match (&ticket, &token) {
-        (Some(ticket), _) => Some(start_supervisor(
-            ws.clone(),
-            http_origin.clone(),
-            ticket.clone(),
-            String::new(),
-        )),
-        (None, Some(token)) => match mint_ws_ticket(&http_origin, token) {
-            Ok(creds) => Some(start_supervisor(
-                ws.clone(),
-                http_origin.clone(),
-                creds.ws_ticket,
-                creds.cookie,
-            )),
-            Err(e) => {
-                return base_state(ws, format!("换票失败: {e}"), None, None);
-            }
-        },
-        (None, None) => None,
-    };
-    let (rx, handle) = match started {
-        Some((rx, handle)) => (Some(rx), Some(handle)),
-        None => (None, None),
+    let launch = if let Some(ticket) = ticket {
+        Some(ConnectLaunch::Ticket {
+            http_origin: http_origin.clone(),
+            ticket,
+        })
+    } else {
+        token.map(|token| ConnectLaunch::Token {
+            http_origin: http_origin.clone(),
+            token,
+        })
     };
 
-    let status = if rx.is_some() {
-        "已发起连接，等待 snapshot…".to_owned()
-    } else {
-        format!("未提供凭据 · {ws}（用 --token=<credential> 或 --ws-ticket=<ticket>）")
+    let mut server_url = ws;
+    let (status, rx, handle) = match launch.as_ref().map(spawn_from_launch) {
+        Some(Ok((actual_ws, rx, handle))) => {
+            server_url = actual_ws;
+            (
+                "已发起连接，等待 snapshot…".to_owned(),
+                Some(rx),
+                Some(handle),
+            )
+        }
+        Some(Err(message)) => (message, None, None),
+        None => (
+            format!("未提供凭据 · {server_url}（用 --token=<credential> 或 --ws-ticket=<ticket>）"),
+            None,
+            None,
+        ),
     };
-    base_state(ws, status, rx, handle)
+    base_state(server_url, status, rx, handle, launch)
+}
+
+/// 启动成功时返回实际使用的 `ws_url` 与后台通道；供首次启动和设置页 Connect 重试复用。
+fn spawn_from_launch(
+    launch: &ConnectLaunch,
+) -> Result<(String, Receiver<ClientEvent>, SupervisorHandle), String> {
+    let (http_origin, ws) = match launch {
+        ConnectLaunch::Ticket { http_origin, .. } | ConnectLaunch::Token { http_origin, .. } => {
+            (http_origin.clone(), ws_url(http_origin, false, 1))
+        }
+    };
+    match launch {
+        ConnectLaunch::Ticket { ticket, .. } => {
+            let (rx, handle) =
+                start_supervisor(ws.clone(), http_origin, ticket.clone(), String::new());
+            Ok((ws, rx, handle))
+        }
+        ConnectLaunch::Token { token, .. } => {
+            let creds =
+                mint_ws_ticket(&http_origin, token).map_err(|e| format!("换票失败: {e}"))?;
+            let (rx, handle) =
+                start_supervisor(ws.clone(), http_origin, creds.ws_ticket, creds.cookie);
+            Ok((ws, rx, handle))
+        }
+    }
+}
+
+/// 设置页 Environments 的 Connect 按钮：仅在当前没有活动连接时重新发起。
+fn connect(s: &mut AppState) {
+    if s.rx.is_some() {
+        return;
+    }
+    let Some(launch) = s.launch.clone() else {
+        s.status = format!(
+            "未提供凭据 · {}（用 --token=<credential> 或 --ws-ticket=<ticket>）",
+            s.server_url
+        );
+        return;
+    };
+    match spawn_from_launch(&launch) {
+        Ok((ws, rx, handle)) => {
+            s.server_url = ws;
+            s.rx = Some(rx);
+            s.handle = Some(handle);
+            s.status = "已发起连接，等待 snapshot…".to_owned();
+        }
+        Err(message) => {
+            s.status = message;
+        }
+    }
+}
+
+fn device_defaults() -> prefs::UiPrefs {
+    prefs::UiPrefs::default()
+}
+
+fn restore_device_defaults(s: &mut AppState) {
+    let defaults = device_defaults();
+    s.sidebar_open = defaults.sidebar_open;
+    s.sidebar_width = clamp_sidebar_width(defaults.sidebar_width, WINDOW_W);
+    persist_ui(s);
+}
+
+fn nudge_sidebar_width(s: &mut AppState, delta: f32) {
+    s.sidebar_width = clamp_sidebar_width(s.sidebar_width + delta, WINDOW_W);
+    persist_ui(s);
 }
 
 fn base_state(
@@ -170,12 +246,14 @@ fn base_state(
     status: String,
     rx: Option<Receiver<ClientEvent>>,
     handle: Option<SupervisorHandle>,
+    launch: Option<ConnectLaunch>,
 ) -> AppState {
     let prefs = if rune::is_headless() {
         prefs::UiPrefs::default()
     } else {
         prefs::load()
     };
+    let (settings_open, settings_section, settings_search, server_info) = settings::default_state();
     AppState {
         server_url,
         status,
@@ -188,6 +266,11 @@ fn base_state(
         sidebar_open: prefs.sidebar_open,
         sidebar_width: clamp_sidebar_width(prefs.sidebar_width, WINDOW_W),
         project_scope: None,
+        settings_open,
+        settings_section,
+        settings_search,
+        server_info,
+        launch,
         rx,
         handle,
     }
@@ -321,6 +404,7 @@ fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
         changed = true;
         match event {
             ClientEvent::Config(t3_contracts::ConfigStreamEvent::Snapshot { config, .. }) => {
+                settings::apply_config(s, &config);
                 s.status = format!(
                     "已连接 · {} · server {}",
                     config.environment.label, config.environment.server_version
@@ -384,16 +468,30 @@ fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
     changed
 }
 
-/// t3code `threadSidebarWidth.ts` 的宽度约束：最小 13rem，主内容至少 40rem。
+/// t3code v0.1.18 `resolveThreadSidebarMinimumWidth`：
+/// `max(13rem, 13 * fontSizeInterface, ceil(brandWidth))`。
+fn resolve_sidebar_minimum_width() -> f32 {
+    SIDEBAR_MIN_W
+        .max(SIDEBAR_MIN_WIDTH_REM * INTERFACE_FONT_SIZE)
+        .max(SIDEBAR_BRAND_W.ceil())
+}
+
+/// t3code `clampThreadSidebarWidth` + `resolveThreadSidebarMaximumWidth`。
 fn clamp_sidebar_width(width: f32, viewport_w: f32) -> f32 {
-    let max = (viewport_w - MAIN_CONTENT_MIN_W).max(SIDEBAR_MIN_W);
-    width.clamp(SIDEBAR_MIN_W, max)
+    let min = resolve_sidebar_minimum_width();
+    let max = (viewport_w - MAIN_CONTENT_MIN_W).max(min);
+    width.clamp(min, max)
+}
+
+/// 拖过最小宽度的 25% 时折叠侧边栏（t3code `SIDEBAR_COLLAPSE_DRAG_RATIO`）。
+fn should_collapse_on_drag(raw_width: f32) -> bool {
+    raw_width < resolve_sidebar_minimum_width() * (1.0 - SIDEBAR_COLLAPSE_DRAG_RATIO)
 }
 
 /// 侧边栏底部的图标按钮（与 t3code SidebarUtilityItem 同构）。
 fn sidebar_icon_button(
     key: &'static str,
-    glyph: &'static Icon,
+    glyph: &'static rune::Icon,
     label: &'static str,
     help: &'static str,
     st: SidebarStyle,
@@ -414,7 +512,7 @@ fn sidebar_icon_button(
 
 /// 左侧栏：对齐 t3code 桌面侧边栏——
 /// 纯黑背景、独立于主画布的 1px 全高分割线、固定顶部 chrome 与底部 footer，
-/// 仅项目/线程列表滚动；右缘 rail 可拖拽宽度（双击复位）。
+/// 仅项目/线程列表滚动；右缘 rail 可拖拽宽度（双击复位、拖过阈值折叠）。
 fn sidebar(s: &AppState, cx: &mut Cx<AppState>, _t: &tok::Theme) -> El {
     let width = clamp_sidebar_width(s.sidebar_width, cx.window_size().0);
     let st = sidebar_style();
@@ -453,7 +551,7 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, _t: &tok::Theme) -> El {
                     s.sidebar_open = false;
                     persist_ui(s);
                 })
-                .child(text("☰").font(type_::LABEL).color(st.muted))
+                .child(icon(&crate::icons::SIDEBAR_LEFT_OPEN, 16.0).color(st.muted))
                 .child(text("Threads").font(type_::TITLE).color(st.fg)),
         )
         .child(el().grow(1.0))
@@ -621,13 +719,11 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, _t: &tok::Theme) -> El {
         .fill(st.bg)
         .child(sidebar_icon_button(
             "sidebar-settings",
-            &SETTINGS_ICON,
+            &crate::icons::SETTINGS,
             "设置",
             "打开设置",
             st,
-            |s: &mut AppState, _: &mut Tx| {
-                s.status = "设置面板待实现".to_owned();
-            },
+            |s: &mut AppState, _: &mut Tx| settings::open(s),
         ));
     panel = panel.child(footer);
 
@@ -646,12 +742,15 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, _t: &tok::Theme) -> El {
             match d.phase {
                 Phase::Down => d.data = s.sidebar_width,
                 Phase::Move => {
+                    // 渲染宽度限幅；原始宽度保存在 d.data + d.dx，供拖过阈值折叠判断。
                     s.sidebar_width = clamp_sidebar_width(d.data + d.dx, viewport_w);
                 }
                 Phase::Up => {
                     // 双击复位宽度（aacode SidebarResetWidth）；拖动过 4pt 不会计为双击。
                     if d.clicks == 2 {
                         s.sidebar_width = SIDEBAR_DEFAULT_W;
+                    } else if should_collapse_on_drag(d.data + d.dx) {
+                        s.sidebar_open = false;
                     }
                     persist_ui(s);
                 }
@@ -706,6 +805,58 @@ fn timeline(s: &AppState, t: &tok::Theme) -> El {
     })
 }
 
+fn session_view(s: &AppState, t: &tok::Theme) -> El {
+    col()
+        .key("session-view")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .px(12.0)
+        .py(10.0)
+        .gap(10.0)
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .items_center()
+                .child(icon_button(
+                    "connect",
+                    &icons::PLAY,
+                    "连接",
+                    "连接 t3code server",
+                    s.rx.is_none(),
+                    |_: &mut AppState, _: &mut Tx| {},
+                    t,
+                ))
+                .child(text(&s.status).font(type_::LABEL).color(t.text_secondary))
+                .child(
+                    text(&s.server_url)
+                        .font(type_::LABEL)
+                        .color(t.text_secondary),
+                ),
+        )
+        .child(
+            text(format!(
+                "项目 {} · 线程 {} · 时间线 {} 项",
+                s.projects.len(),
+                s.threads.len(),
+                s.timeline.items.len()
+            ))
+            .font(type_::LABEL)
+            .color(t.text_secondary),
+        )
+        .child(
+            row()
+                .key("content")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .gap(10.0)
+                .child(timeline(s, t)),
+        )
+        .child(composer(s, t))
+}
+
 fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let t = app_theme();
     cx.titlebar_height(TITLEBAR_H);
@@ -716,6 +867,7 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     });
 
     // 全高侧边栏（纯黑）+ 右侧主区域（#0a0a0a）：两者背景不同，中间 1px 分割线全高。
+    // 设置打开时替换主区域内容，不占用额外浮层。
     row()
         .key("root")
         .w_full()
@@ -734,56 +886,11 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 .min_w(0.0)
                 .fill(t.bg)
                 .child(titlebar(s, cx, &t))
-                .child(
-                    col()
-                        .w_full()
-                        .grow(1.0)
-                        .min_h(0.0)
-                        .px(12.0)
-                        .py(10.0)
-                        .gap(10.0)
-                        .child(
-                            row()
-                                .w_full()
-                                .gap(8.0)
-                                .items_center()
-                                .child(icon_button(
-                                    "connect",
-                                    &icons::PLAY,
-                                    "连接",
-                                    "连接 t3code server",
-                                    s.rx.is_none(),
-                                    |_: &mut AppState, _: &mut Tx| {},
-                                    &t,
-                                ))
-                                .child(text(&s.status).font(type_::LABEL).color(t.text_secondary))
-                                .child(
-                                    text(&s.server_url)
-                                        .font(type_::LABEL)
-                                        .color(t.text_secondary),
-                                ),
-                        )
-                        .child(
-                            text(format!(
-                                "项目 {} · 线程 {} · 时间线 {} 项",
-                                s.projects.len(),
-                                s.threads.len(),
-                                s.timeline.items.len()
-                            ))
-                            .font(type_::LABEL)
-                            .color(t.text_secondary),
-                        )
-                        .child(
-                            row()
-                                .key("content")
-                                .w_full()
-                                .grow(1.0)
-                                .min_h(0.0)
-                                .gap(10.0)
-                                .child(timeline(s, &t)),
-                        )
-                        .child(composer(s, &t)),
-                ),
+                .child(if s.settings_open {
+                    settings::view(s)
+                } else {
+                    session_view(s, &t)
+                }),
         )
 }
 
@@ -829,10 +936,33 @@ fn titlebar(s: &AppState, cx: &Cx<AppState>, t: &tok::Theme) -> El {
                     s.sidebar_open = true;
                     persist_ui(s);
                 })
-                .child(text("☰").font(type_::LABEL).color(t.text)),
+                .child(icon(&crate::icons::SIDEBAR_LEFT_CLOSED, 16.0).color(t.text)),
         );
     }
     bar = bar.child(text("aa-t3code").font(type_::LABEL).color(t.text_secondary));
+    if s.settings_open {
+        return bar
+            .child(
+                text("/")
+                    .font(type_::LABEL)
+                    .color(t.text_secondary.alpha(0.6)),
+            )
+            .child(text("Settings").font(type_::LABEL).color(t.text))
+            .child(el().grow(1.0))
+            .child(
+                text(if connected {
+                    "● 已连接"
+                } else {
+                    "○ 未连接"
+                })
+                .font(type_::LABEL)
+                .color(if connected {
+                    oklch(0.74, 0.16, 145.0)
+                } else {
+                    t.text_secondary
+                }),
+            );
+    }
     if !s.projects.is_empty() {
         bar = bar
             .child(
@@ -946,6 +1076,11 @@ mod tests {
             sidebar_open: true,
             sidebar_width: SIDEBAR_DEFAULT_W,
             project_scope: None,
+            settings_open: false,
+            settings_section: SettingsSection::General,
+            settings_search: TextEdit::default(),
+            server_info: ServerInfo::default(),
+            launch: None,
             rx: None,
             handle: None,
         }
@@ -1048,9 +1183,28 @@ mod tests {
 
     #[test]
     fn sidebar_width_respects_t3code_bounds() {
+        assert_eq!(resolve_sidebar_minimum_width(), 208.0);
         assert_eq!(clamp_sidebar_width(100.0, WINDOW_W), SIDEBAR_MIN_W);
         assert_eq!(clamp_sidebar_width(320.0, WINDOW_W), 320.0);
         // 1200 - 640 = 560 是最大宽度，保证主内容区至少 40rem。
         assert_eq!(clamp_sidebar_width(900.0, WINDOW_W), 560.0);
+        // t3code SIDEBAR_COLLAPSE_DRAG_RATIO = 0.75 → 原始宽度 < 208 * 0.25 时折叠。
+        assert!(should_collapse_on_drag(50.0));
+        assert!(!should_collapse_on_drag(52.0));
+    }
+
+    #[test]
+    fn settings_open_and_close_resets_search() {
+        let mut s = empty_state();
+        settings::open(&mut s);
+        assert!(s.settings_open);
+        assert_eq!(s.settings_section, SettingsSection::General);
+        s.settings_section = SettingsSection::About;
+        s.settings_search.text = "theme".into();
+        settings::close(&mut s);
+        assert!(!s.settings_open);
+        assert!(s.settings_search.text.is_empty());
+        settings::open(&mut s);
+        assert_eq!(s.settings_section, SettingsSection::General);
     }
 }

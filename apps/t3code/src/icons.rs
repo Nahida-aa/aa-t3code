@@ -1,0 +1,81 @@
+//! 客户端自绘 SVG 图标（lucide 风格 + aacode 侧边栏切换双态图标）。
+
+use rune::Icon;
+
+/// aacode `ThreadsSidebarLeftOpen`：左侧栏已展开（左侧 5/16 色块高不透明）。
+pub static SIDEBAR_LEFT_OPEN: Icon = Icon {
+    name: "aa-sidebar-left-open",
+    view: 16.0,
+    body: r#"<rect x="2" y="2" width="5" height="12" rx="2" fill="currentColor" fill-opacity="0.8"/><path d="M7 2V14" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="2" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.2"/>"#,
+};
+
+/// aacode `ThreadsSidebarLeftClosed`：左侧栏已折叠（左侧 5/16 色块淡色）。
+pub static SIDEBAR_LEFT_CLOSED: Icon = Icon {
+    name: "aa-sidebar-left-closed",
+    view: 16.0,
+    body: r#"<rect x="2" y="2" width="5" height="12" rx="2" fill="currentColor" fill-opacity="0.1"/><path d="M7 2V14" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="2" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.2"/>"#,
+};
+
+pub static SETTINGS: Icon = Icon {
+    name: "aa-settings",
+    view: 24.0,
+    body: r#"<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.7"/>"#,
+};
+
+pub static PALETTE: Icon = Icon {
+    name: "aa-palette",
+    view: 24.0,
+    body: r#"<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="13.5" cy="6.5" r=".6" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".6" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".6" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".6" fill="currentColor"/>"#,
+};
+
+pub static SERVER: Icon = Icon {
+    name: "aa-server",
+    view: 24.0,
+    body: r#"<rect width="20" height="8" x="2" y="2" rx="2" ry="2" stroke="currentColor" stroke-width="1.7"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2" stroke="currentColor" stroke-width="1.7"/><line x1="6" x2="6.01" y1="6" y2="6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><line x1="6" x2="6.01" y1="18" y2="18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>"#,
+};
+
+pub static WRENCH: Icon = Icon {
+    name: "aa-wrench",
+    view: 24.0,
+    body: r#"<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+pub static INFO: Icon = Icon {
+    name: "aa-info",
+    view: 24.0,
+    body: r#"<circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.7"/><path d="M12 16v-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M12 8h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>"#,
+};
+
+pub static SEARCH: Icon = Icon {
+    name: "aa-search",
+    view: 24.0,
+    body: r#"<circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="1.7"/><path d="m21 21-4.3-4.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>"#,
+};
+
+pub static X: Icon = Icon {
+    name: "aa-x",
+    view: 24.0,
+    body: r#"<path d="M18 6 6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="m6 6 12 12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>"#,
+};
+
+pub static PLAY: Icon = Icon {
+    name: "aa-play",
+    view: 24.0,
+    body: r#"<polygon points="6 3 20 12 6 21 6 3" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>"#,
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sidebar_toggle_icons_reflect_open_and_closed_state() {
+        assert_eq!(SIDEBAR_LEFT_OPEN.name, "aa-sidebar-left-open");
+        assert_eq!(SIDEBAR_LEFT_CLOSED.name, "aa-sidebar-left-closed");
+        assert_eq!(SIDEBAR_LEFT_OPEN.view, 16.0);
+        assert_eq!(SIDEBAR_LEFT_CLOSED.view, 16.0);
+        assert_ne!(SIDEBAR_LEFT_OPEN.body, SIDEBAR_LEFT_CLOSED.body);
+        assert!(SIDEBAR_LEFT_OPEN.body.contains("fill-opacity=\"0.8\""));
+        assert!(SIDEBAR_LEFT_CLOSED.body.contains("fill-opacity=\"0.1\""));
+    }
+}

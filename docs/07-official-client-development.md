@@ -151,6 +151,18 @@
       [SidebarChrome.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/sidebar/SidebarChrome.tsx)）：
       全高根布局 = 左侧纯黑侧边栏（`#000000`）+ 独立 1px 全高分割线（`#141414`）+ 右侧主画布（`#0a0a0a`），
       两者背景不同；侧边栏顶部 34px chrome（可拖窗、含折叠按钮）、底部固定 footer 放 Settings 图标按钮
-      （占位，点击更新状态待实现），仅项目/线程列表滚动；4px 拖拽 rail 绝对定位贴合分割线，hover 高亮，
-      双击复位。`scripts/check_tree.py` 断言背景色差异、分割线全高、footer/Settings 位置、折叠后主区域全宽、
+      仅项目/线程列表滚动；4px 拖拽 rail 绝对定位贴合分割线，hover 高亮，双击复位。
+      `scripts/check_tree.py` 断言背景色差异、分割线全高、footer/Settings 位置、折叠后主区域全宽、
       拖拽后分割线位置，并新增 `scripts/proof/sidebar_settings.json` 验证 Settings 点击反馈。
+- [x] 对齐 t3code v0.1.18 侧边栏宽度约束与 aacode 双态切换图标：
+      [threadSidebarWidth.ts](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/threadSidebarWidth.ts)
+      的 `resolveThreadSidebarMinimumWidth` = `max(13rem, 13×fontSizeInterface, ceil(brandWidth))`，
+      最大宽度 = `viewport - 40rem`；拖拽原始宽度低于 `min × 0.25`（`SIDEBAR_COLLAPSE_DRAG_RATIO=0.75`）
+      时折叠侧边栏。侧边栏 toggle 参考 aacode `ThreadsSidebarLeftOpen/Closed`（左侧色块 80% / 10% 不透明），
+      展开与折叠状态图标不同（[icons.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/icons.rs)）。
+- [x] 设置页（[settings.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/settings.rs)）：
+      按 t3code v0.1.18 `settingsNavGroups` 的 Preferences → Connections → More 分组与 15rem 宽导航，
+      顶部搜索栏可按标题/关键词过滤；打开设置时**替换主区域内容**而非浮层覆盖时间线，
+      含 General / Appearance / Environments / Diagnostics / About 与真实 config snapshot 信息、
+      宽度微调与恢复默认、Connect 重试、返回会话。`just prove` 新增 `--settings` / `--settings-nav` /
+      `--settings-back` 三段断言。

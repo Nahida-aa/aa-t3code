@@ -16,6 +16,8 @@ def main() -> int:
     filtered = "--filtered" in sys.argv[1:]
     resized = "--resized" in sys.argv[1:]
     settings = "--settings" in sys.argv[1:]
+    settings_nav = "--settings-nav" in sys.argv[1:]
+    settings_back = "--settings-back" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -144,8 +146,12 @@ def main() -> int:
             )
 
     composer = by_key.get("composer")
-    check(composer is not None and composer["role"] == "textbox", "缺少 composer 输入框")
-    check("send" in by_key and by_key["send"]["role"] == "button", "缺少 Send 按钮")
+    settings_view = by_key.get("settings-view")
+    if settings or settings_nav:
+        check(composer is None, "设置页面不应仍显示会话 composer")
+    else:
+        check(composer is not None and composer["role"] == "textbox", "缺少 composer 输入框")
+        check("send" in by_key and by_key["send"]["role"] == "button", "缺少 Send 按钮")
 
     a11y = data["accessibility"]
 
@@ -158,7 +164,8 @@ def main() -> int:
     labels: list[str] = []
     walk(a11y, labels)
     stats = next((s for s in labels if "项目" in s and "线程" in s), None)
-    check(stats is not None, "缺少状态统计行")
+    if not (settings or settings_nav):
+        check(stats is not None, "缺少状态统计行")
     if stats:
         m = re.search(r"线程 (\d+) · 时间线 (\d+) 项", stats)
         check(m is not None, f"状态统计格式异常: {stats}")
@@ -198,10 +205,40 @@ def main() -> int:
                 f"拖拽后分割线异常: {divider['rect']}",
             )
     if settings:
-        check(
-            any("设置面板待实现" in s for s in labels),
-            "点击 Settings 按钮后状态未更新",
-        )
+        check(settings_view is not None, "点击 Settings 按钮后未打开设置页面")
+        check("settings-nav" in by_key, "设置页缺少左侧导航")
+        check("settings-search" in by_key, "设置页缺少搜索框")
+        check("settings-content" in by_key, "设置页缺少右侧内容区")
+        check("settings-back" in by_key, "设置页缺少返回会话按钮")
+        check("sidebar-settings" in by_key, "设置页打开时侧边栏被隐藏")
+        nav = by_key.get("settings-nav")
+        divider = by_key.get("settings-divider")
+        content = by_key.get("settings-content")
+        if nav:
+            check(
+                abs(nav["rect"][2] - 240.0) < 0.01
+                and nav["rect"][1] == 34.0
+                and abs(nav["rect"][3] - 726.0) < 0.01,
+                f"设置导航宽度/高度不是 240×726: {nav['rect']}",
+            )
+        if settings_view and divider and nav and content:
+            check(
+                abs(divider["rect"][2] - 1.0) < 0.01
+                and abs(divider["rect"][3] - 726.0) < 0.01
+                and abs(divider["rect"][0] - (nav["rect"][0] + nav["rect"][2])) < 0.01
+                and abs(content["rect"][0] - (divider["rect"][0] + 1.0)) < 0.01,
+                f"设置页分割线/内容区布局异常: nav={nav['rect']} divider={divider['rect']} content={content['rect']}",
+            )
+        check("General" in texts, "设置页未显示 General 标题")
+        check("Sidebar width" in texts, "General 设置页缺少侧边栏宽度项")
+    if settings_nav:
+        check(settings_view is not None, "设置页导航点击后设置页消失")
+        check("settings-nav-connections" in by_key, "设置页导航缺少 Environments 入口")
+        check("Environments" in texts, "设置页未切换到 Environments 内容")
+        check("Server" in texts, "Environments 内容缺少 Server 设置项")
+    if settings_back:
+        check(settings_view is None, "点击返回会话后仍停留在设置页")
+        check(composer is not None, "返回会话后缺少 composer")
 
     if failures:
         for f in failures:
@@ -213,10 +250,12 @@ def main() -> int:
             " + 侧边栏折叠" if collapsed
             else (" + 项目筛选" if filtered
                   else (" + 拖拽宽度" if resized
-                        else (" + 设置按钮" if settings else "")))
+                        else (" + 设置页" if settings
+                              else (" + 设置导航" if settings_nav
+                                    else (" + 返回会话" if settings_back else "")))))
         )
     )
-    print(f"OK: {len(elements)} elements, warnings=0, {stats}{suffix}")
+    print(f"OK: {len(elements)} elements, warnings=0, {stats or '设置视图'}{suffix}")
     return 0
 
 

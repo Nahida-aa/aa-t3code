@@ -31,6 +31,9 @@ def main() -> int:
     sharing_access = "--sharing-access" in sys.argv[1:]
     selection = "--selection" in sys.argv[1:]
     selection_drag = "--selection-drag" in sys.argv[1:]
+    local_env_confirm = "--local-env-confirm" in sys.argv[1:]
+    local_env_toggle = "--local-env-toggle" in sys.argv[1:]
+    local_env_cancel = "--local-env-cancel" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -213,6 +216,16 @@ def main() -> int:
         check("send" in by_key and by_key["send"]["role"] == "button", "缺少 Send 按钮")
 
     a11y = data["accessibility"]
+    a11y_nodes = {}
+
+    def index_a11y(node):
+        key = node.get("key")
+        if key:
+            a11y_nodes[key] = node
+        for child in node.get("children", []):
+            index_a11y(child)
+
+    index_a11y(a11y)
 
     def walk(node, out):
         if node.get("role") == "label":
@@ -235,6 +248,9 @@ def main() -> int:
         or sharing_access
         or selection
         or selection_drag
+        or local_env_confirm
+        or local_env_toggle
+        or local_env_cancel
     )
     if not settings_modes:
         check(stats is not None, "缺少状态统计行")
@@ -330,40 +346,66 @@ def main() -> int:
         check("settings-header" in by_key, "设置模态缺少关闭按钮所在头部")
         check("settings-close" in by_key, "设置模态缺少关闭按钮")
         check("sidebar-settings" in by_key, "设置模态打开时侧边栏被隐藏")
+        panel = by_key.get("settings-panel")
         nav = by_key.get("settings-nav")
         divider = by_key.get("settings-divider")
         content = by_key.get("settings-content-area")
         header = by_key.get("settings-header")
-        if header:
+        if panel:
             check(
-                abs(header["rect"][1] - 40.0) < 0.01
+                panel.get("borderColor") == "#1b1b1bff",
+                f"设置模态边框未对齐 sm:border (rgb(255 255 255 / 8%)): {panel.get('borderColor')}",
+            )
+            check(
+                abs(panel.get("radius", 0.0) - 16.0) < 0.01,
+                f"设置模态圆角不是 rounded-2xl(16pt): {panel.get('radius')}",
+            )
+            check(
+                panel.get("clips") is True,
+                "设置模态未裁剪子元素（圆角边框可能被覆盖）",
+            )
+            shadows = panel.get("shadows") or []
+            shadow = next((sh for sh in shadows if not sh.get("inset")), None)
+            check(
+                shadow is not None
+                and abs(shadow.get("y", 0.0) - 25.0) < 0.01
+                and abs(shadow.get("blur", 0.0) - 50.0) < 0.01
+                and shadow.get("color") == "#00000066",
+                f"设置模态阴影未对齐 shadow-2xl/40: {shadows}",
+            )
+        if settings_view and panel:
+            check(
+                abs(settings_view["rect"][0] - (panel["rect"][0] + 1.0)) < 0.01
+                and abs(settings_view["rect"][1] - (panel["rect"][1] + 1.0)) < 0.01
+                and abs(settings_view["rect"][2] - (panel["rect"][2] - 2.0)) < 0.01
+                and abs(settings_view["rect"][3] - (panel["rect"][3] - 2.0)) < 0.01,
+                f"设置模态内容区未内缩 1pt 边框: panel={panel['rect']} view={settings_view['rect']}",
+            )
+        if header and panel:
+            check(
+                abs(header["rect"][1] - (panel["rect"][1] + 1.0)) < 0.01
                 and abs(header["rect"][3] - 48.0) < 0.01,
                 f"设置页头部不是 48pt 高: {header['rect']}",
             )
-        if nav:
+        if nav and panel:
             check(
                 abs(nav["rect"][2] - 240.0) < 0.01
-                and abs(nav["rect"][1] - 40.0) < 0.01
-                and abs(nav["rect"][3] - 680.0) < 0.01,
-                f"设置导航宽度/高度不是 240×680: {nav['rect']}",
+                and abs(nav["rect"][1] - (panel["rect"][1] + 1.0)) < 0.01
+                and abs(nav["rect"][3] - (panel["rect"][3] - 2.0)) < 0.01,
+                f"设置导航宽度/高度不是 240×678（面板内缩 1pt 边框）: {nav['rect']}",
             )
-        if settings_view and divider and nav and content:
+        if settings_view and panel and divider and nav and content:
             check(
                 abs(divider["rect"][2] - 1.0) < 0.01
-                and abs(divider["rect"][3] - 680.0) < 0.01
+                and abs(divider["rect"][3] - (panel["rect"][3] - 2.0)) < 0.01
                 and abs(divider["rect"][0] - (nav["rect"][0] + nav["rect"][2])) < 0.01
-                and abs(content["rect"][0] - (divider["rect"][0] + 1.0)) < 0.01,
-                f"设置页分割线/内容区布局异常: nav={nav['rect']} divider={divider['rect']} content={content['rect']}",
+                and abs(content["rect"][0] - (divider["rect"][0] + 1.0)) < 0.01
+                and abs(content["rect"][3] - (panel["rect"][3] - 2.0)) < 0.01,
+                f"设置页分割线/内容区布局异常: panel={panel['rect']} nav={nav['rect']} divider={divider['rect']} content={content['rect']}",
             )
         if settings:
             check("General" in texts, "设置页未显示 General 标题")
             check("Sidebar width" in texts, "General 设置页缺少侧边栏宽度项")
-            panel = by_key.get("settings-panel")
-            if panel:
-                check(
-                    panel.get("borderColor") == "#1b1b1bff",
-                    f"设置模态边框未对齐 sm:border (rgb(255 255 255 / 8%)): {panel.get('borderColor')}",
-                )
     if min_width:
         check("20 px" in texts, "接口字号未调到 20px")
         check("260 pt" in texts, "最小侧边栏宽度未按 13×20=260pt 对齐 t3code")
@@ -380,6 +422,55 @@ def main() -> int:
     if settings_nav:
         check("settings-nav-connections" in by_key, "设置页导航缺少 Environments 入口")
         check("Environments" in texts, "设置页未切换到 Environments 内容")
+        # t3code v0.1.18 ConnectionsSettings.tsx:1623 的 This app 区块
+        # （LocalEnvironmentSetting），始终显示在 Environments section 上方。
+        check("this-app" in by_key, "Environments 上方缺少 This app 区块")
+        check("this-app-group" in by_key, "This app 缺少 SettingsGroup")
+        check("local-environment" in by_key, "This app 缺少 Local environment 设置行")
+        check("Local environment" in texts, "This app 缺少 Local environment 行标题")
+        check(
+            "Run agents on this computer. Turn off to use T3 Code only with remote environments."
+            in texts,
+            "This app 缺少开启状态说明文案",
+        )
+        local_sw = by_key.get("local-environment-switch")
+        check(
+            local_sw is not None and local_sw.get("role") == "switch",
+            "Local environment 缺少 switch 开关",
+        )
+        if local_sw:
+            check(
+                abs(local_sw["rect"][2] - 38.0) < 0.01
+                and abs(local_sw["rect"][3] - 22.0) < 0.01,
+                f"Local environment 开关不是默认尺寸 38×22: {local_sw['rect']}",
+            )
+            check(
+                local_sw.get("fill") == "#346bf1ff",
+                f"Local environment 默认开启时轨道应为 accent: {local_sw.get('fill')}",
+            )
+        local_sw_a11y = a11y_nodes.get("local-environment-switch")
+        check(
+            local_sw_a11y is not None
+            and local_sw_a11y.get("role") == "switch"
+            and "checked" in (local_sw_a11y.get("states") or []),
+            f"Local environment 默认应为 checked 状态: {local_sw_a11y}",
+        )
+        this_app = by_key.get("this-app")
+        env_section_el = by_key.get("env-section")
+        if this_app and env_section_el:
+            check(
+                this_app["rect"][1] + this_app["rect"][3] <= env_section_el["rect"][1],
+                f"This app 区块应位于 Environments section 上方: {this_app['rect']} vs {env_section_el['rect']}",
+            )
+            check(
+                abs(
+                    env_section_el["rect"][1]
+                    - (this_app["rect"][1] + this_app["rect"][3])
+                    - 32.0
+                )
+                < 0.01,
+                f"This app 与 Environments section 间距不是 gap-8(32pt): this-app={this_app['rect']} env-section={env_section_el['rect']}",
+            )
         # t3code v0.1.18 ConnectionsSettings 的 Environments 结构：
         # titleAction = Map/List ToggleGroup、headerAction = Add environment；
         # 默认 Map 视图（EnvironmentsMap），切到 List 才显示 Pinned / EnvironmentRow。
@@ -484,6 +575,133 @@ def main() -> int:
                 <= content["rect"][0] + content["rect"][2] + 0.01,
                 f"Sharing & access 页面宽度/位置异常: {access_page['rect']} vs {content['rect']}",
             )
+    off_description = "Turned off. Agents only run in remote environments."
+    on_description = "Run agents on this computer. Turn off to use T3 Code only with remote environments."
+    confirm_title_off = "Turn off local environment?"
+    confirm_desc_off = "T3 Code will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your projects, history, and remote environments are unaffected."
+    if local_env_confirm:
+        check("local-environment-switch" in by_key, "确认弹窗打开时背景 This app 仍在")
+        confirm_dialog = by_key.get("local-env-confirm-dialog")
+        check(
+            confirm_dialog is not None and confirm_dialog.get("role") == "alertdialog",
+            "点击 Local environment 开关后未显示 AlertDialog 确认弹窗",
+        )
+        confirm_scrim = by_key.get("local-env-confirm-scrim")
+        check(confirm_scrim is not None, "本地环境确认弹窗缺少遮罩")
+        if confirm_scrim:
+            check(
+                confirm_scrim["rect"] == [0.0, 0.0, 1200.0, 760.0]
+                and confirm_scrim.get("fill") == "#0a0a0aa3"
+                and abs(confirm_scrim.get("backdropBlur", 0.0) - 4.0) < 0.01,
+                f"本地环境确认弹窗遮罩未覆盖全窗口/缺少 blur(4px): {confirm_scrim.get('rect')} fill={confirm_scrim.get('fill')} blur={confirm_scrim.get('backdropBlur')}",
+            )
+        if confirm_dialog:
+            check(
+                abs(confirm_dialog["rect"][2] - 512.0) < 0.01,
+                f"本地环境确认弹窗宽度不是 512pt: {confirm_dialog['rect']}",
+            )
+            check(
+                confirm_dialog.get("fill") == "#0a0a0aff"
+                and confirm_dialog.get("borderColor") == "#1b1b1bff"
+                and abs(confirm_dialog.get("radius", 0.0) - 16.0) < 0.01,
+                f"本地环境确认弹窗表面未对齐 AlertDialog: fill={confirm_dialog.get('fill')} border={confirm_dialog.get('borderColor')} radius={confirm_dialog.get('radius')}",
+            )
+        for key in (
+            "local-env-confirm-title",
+            "local-env-confirm-description",
+            "local-env-confirm-footer",
+            "local-env-confirm-cancel",
+            "local-env-confirm-submit",
+        ):
+            check(key in by_key, f"本地环境确认弹窗缺少 {key}")
+        check(confirm_title_off in texts, "关闭本地环境确认弹窗缺少标题")
+        check(confirm_desc_off in texts, "关闭本地环境确认弹窗缺少描述文案")
+        check(
+            "Restart and turn off" in texts,
+            "关闭本地环境确认按钮文案不是 Restart and turn off",
+        )
+        check("Cancel" in texts, "本地环境确认弹窗缺少 Cancel")
+        confirm_submit = by_key.get("local-env-confirm-submit")
+        confirm_cancel = by_key.get("local-env-confirm-cancel")
+        if confirm_submit:
+            check(
+                confirm_submit.get("fill") == "#ef4444ff"
+                and confirm_submit.get("borderColor") == "#ef4444ff",
+                f"关闭本地环境为 destructive 操作，确认按钮应为红色: fill={confirm_submit.get('fill')} border={confirm_submit.get('borderColor')}",
+            )
+        if confirm_cancel:
+            check(
+                confirm_cancel.get("fill") == "#111111ff"
+                and confirm_cancel.get("borderColor") == "#2a2a2aff",
+                f"AlertDialog Cancel 按钮应为 outline 样式: fill={confirm_cancel.get('fill')} border={confirm_cancel.get('borderColor')}",
+            )
+        confirm_footer = by_key.get("local-env-confirm-footer")
+        if confirm_footer and confirm_cancel and confirm_submit:
+            check(
+                confirm_cancel["rect"][0] < confirm_submit["rect"][0]
+                and confirm_cancel["rect"][0] >= confirm_footer["rect"][0]
+                and confirm_submit["rect"][0] + confirm_submit["rect"][2]
+                <= confirm_footer["rect"][0] + confirm_footer["rect"][2] + 0.01
+                and confirm_cancel["rect"][1] >= confirm_footer["rect"][1]
+                and confirm_cancel["rect"][1] + confirm_cancel["rect"][3]
+                <= confirm_footer["rect"][1] + confirm_footer["rect"][3] + 0.01,
+                f"确认弹窗底部按钮顺序/位置异常: cancel={confirm_cancel['rect']} submit={confirm_submit['rect']} footer={confirm_footer['rect']}",
+            )
+            check(
+                confirm_footer.get("fill") == "#111111ff"
+                and confirm_footer.get("borderColor") == "#1b1b1bff",
+                f"确认弹窗 footer 样式异常: fill={confirm_footer.get('fill')} border={confirm_footer.get('borderColor')}",
+            )
+        confirm_a11y = a11y_nodes.get("local-env-confirm-dialog")
+        check(
+            confirm_a11y is not None
+            and confirm_a11y.get("role") == "alert-dialog"
+            and confirm_a11y.get("name") == confirm_title_off
+            and confirm_a11y.get("description") == confirm_desc_off
+            and "modal" in (confirm_a11y.get("states") or []),
+            f"本地环境确认弹窗 a11y 语义异常: {confirm_a11y}",
+        )
+        confirm_submit_a11y = a11y_nodes.get("local-env-confirm-submit")
+        confirm_cancel_a11y = a11y_nodes.get("local-env-confirm-cancel")
+        check(
+            confirm_submit_a11y is not None
+            and confirm_submit_a11y.get("role") == "button"
+            and confirm_submit_a11y.get("name") == "Restart and turn off"
+            and confirm_cancel_a11y is not None
+            and confirm_cancel_a11y.get("name") == "Cancel",
+            "本地环境确认弹窗按钮 a11y 名称异常",
+        )
+    if local_env_toggle:
+        check(off_description in texts, "关闭本地环境后说明文案未切换")
+        check(on_description not in texts, "关闭本地环境后仍显示开启状态说明")
+        check("local-env-confirm-dialog" not in by_key, "确认后本地环境弹窗未关闭")
+        toggled_sw = by_key.get("local-environment-switch")
+        if toggled_sw:
+            check(
+                toggled_sw.get("fill") == "#2b2b2bff",
+                f"关闭本地环境后开关轨道应为 off 颜色: {toggled_sw.get('fill')}",
+            )
+        toggled_sw_a11y = a11y_nodes.get("local-environment-switch")
+        check(
+            toggled_sw_a11y is not None
+            and "unchecked" in (toggled_sw_a11y.get("states") or []),
+            f"关闭本地环境后开关应为 unchecked: {toggled_sw_a11y}",
+        )
+    if local_env_cancel:
+        check("local-env-confirm-dialog" not in by_key, "点击 Cancel 后本地环境确认弹窗未关闭")
+        check(on_description in texts, "取消关闭本地环境后说明文案不应变化")
+        cancelled_sw = by_key.get("local-environment-switch")
+        if cancelled_sw:
+            check(
+                cancelled_sw.get("fill") == "#346bf1ff",
+                f"取消关闭本地环境后开关不应变化: {cancelled_sw.get('fill')}",
+            )
+        cancelled_sw_a11y = a11y_nodes.get("local-environment-switch")
+        check(
+            cancelled_sw_a11y is not None
+            and "checked" in (cancelled_sw_a11y.get("states") or []),
+            f"取消关闭本地环境后开关应为 checked: {cancelled_sw_a11y}",
+        )
     if settings_close:
         check(settings_view is None, "点击关闭后仍停留在设置模态")
         check("settings-panel" not in by_key, "点击关闭后模态面板未消失")
@@ -574,6 +792,9 @@ def main() -> int:
             (sharing_access, " + Sharing & access"),
             (selection, " + 双击选词"),
             (selection_drag, " + 划词拖选"),
+            (local_env_confirm, " + 本地环境确认弹窗"),
+            (local_env_toggle, " + 关闭本地环境"),
+            (local_env_cancel, " + 取消关闭本地环境"),
         ] if flag),
         "",
     )

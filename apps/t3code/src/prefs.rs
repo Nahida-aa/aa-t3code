@@ -1,4 +1,4 @@
-//! 本地 UI 偏好持久化（侧边栏宽度 / 折叠状态）。
+//! 本地 UI 偏好持久化（侧边栏宽度 / 折叠状态 / 设置页偏好）。
 //!
 //! 路径：`$AA_T3CODE_STATE` → 该文件；否则 `$XDG_CONFIG_HOME/aa-t3code/ui.json`
 //! （缺省 `~/.config/aa-t3code/ui.json`）。文件损坏或缺失时回退默认值。
@@ -22,6 +22,15 @@ pub struct UiPrefs {
     pub interface_font_size: u8,
     /// t3code `pickedEnvironmentsView`：默认 `"map"`（宽屏），可切 `"list"`。
     pub environments_view: String,
+    /// t3code `LocalEnvironmentSetting`：本机环境开关，默认开启。
+    /// 对应 Electron `desktopBridge.getLocalEnvironmentEnabled()` 的启动状态；
+    /// 旧配置缺少该字段时按开启处理。
+    #[serde(default = "default_true")]
+    pub local_environment_enabled: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for UiPrefs {
@@ -31,6 +40,7 @@ impl Default for UiPrefs {
             sidebar_width: DEFAULT_SIDEBAR_WIDTH,
             interface_font_size: DEFAULT_INTERFACE_FONT_SIZE,
             environments_view: "map".to_owned(),
+            local_environment_enabled: true,
         }
     }
 }
@@ -116,6 +126,7 @@ mod tests {
             sidebar_width: 333.0,
             interface_font_size: 18,
             environments_view: "list".to_owned(),
+            local_environment_enabled: false,
         };
         save_to(&path, &prefs).unwrap();
         assert_eq!(load_from(&path), Some(prefs));
@@ -133,6 +144,16 @@ mod tests {
         assert!(!loaded.sidebar_open);
         assert_eq!(loaded.sidebar_width, DEFAULT_SIDEBAR_WIDTH);
         assert_eq!(loaded.interface_font_size, DEFAULT_INTERFACE_FONT_SIZE);
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn missing_local_environment_field_defaults_to_enabled() {
+        let path = temp_path("local-env-default");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, r#"{"sidebar_open":false}"#).unwrap();
+        let loaded = load_from(&path).unwrap();
+        assert!(loaded.local_environment_enabled);
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 

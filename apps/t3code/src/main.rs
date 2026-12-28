@@ -128,6 +128,10 @@ struct AppState {
     settings_open: bool,
     settings_section: SettingsSection,
     settings_search: TextEdit,
+    /// t3code `LocalEnvironmentSetting` 的开关状态（`This app` 设置区块）。
+    local_environment_enabled: bool,
+    /// 本地环境开关的确认弹窗（`Turn off/on local environment?`）。
+    local_env_confirm_open: bool,
     server_info: ServerInfo,
     /// t3code `ConnectionCatalogDocument` 与 `ClientSettings` 的本地持久化状态。
     env_catalog: environments::ConnectionCatalogDocument,
@@ -311,6 +315,8 @@ fn base_state(
         settings_open,
         settings_section,
         settings_search,
+        local_environment_enabled: prefs.local_environment_enabled,
+        local_env_confirm_open: false,
         server_info,
         env_catalog: if rune::is_headless() {
             environments::ConnectionCatalogDocument::default()
@@ -365,6 +371,7 @@ fn persist_ui(s: &AppState) {
         sidebar_width: s.sidebar_width,
         interface_font_size: s.interface_font_size,
         environments_view: s.env_view.as_pref().to_owned(),
+        local_environment_enabled: s.local_environment_enabled,
     });
 }
 
@@ -1436,6 +1443,8 @@ mod tests {
             settings_open: false,
             settings_section: SettingsSection::General,
             settings_search: TextEdit::default(),
+            local_environment_enabled: true,
+            local_env_confirm_open: false,
             server_info: ServerInfo::default(),
             env_catalog: environments::ConnectionCatalogDocument::default(),
             env_client_settings: environments::ClientSettings::default(),

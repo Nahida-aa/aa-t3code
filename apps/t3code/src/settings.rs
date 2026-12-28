@@ -13,7 +13,7 @@ use rune_kit::{Kit, PopupItem, PopupList, headless};
 use crate::environments::{self, LOAD_PREFERENCE_VALUES};
 use crate::icons;
 use crate::{
-    AppState, color, connect, persist_client_settings, persist_env_catalog,
+    AppState, color, connect, persist_client_settings, persist_env_catalog, persist_ui,
     restore_device_defaults, set_interface_font_size,
 };
 use t3_contracts::ServerConfig;
@@ -116,7 +116,9 @@ impl SettingsSection {
         match self {
             Self::General => "general sidebar language width show columns layout",
             Self::Appearance => "appearance theme dark accent color interface",
-            Self::Environments => "connections environments server url label environment id",
+            Self::Environments => {
+                "connections environments server url label environment id local environment local-environment restart agents remote"
+            }
             Self::SharingAccess => {
                 "sharing access clients pairing link approval preview tunnel permissions"
             }
@@ -208,11 +210,13 @@ pub fn open(s: &mut AppState) {
     s.settings_open = true;
     s.settings_section = SettingsSection::General;
     s.settings_search.text.clear();
+    s.local_env_confirm_open = false;
 }
 
 pub fn close(s: &mut AppState) {
     s.settings_open = false;
     s.settings_search.text.clear();
+    s.local_env_confirm_open = false;
 }
 
 fn section_matches(section: SettingsSection, query: &str) -> bool {
@@ -631,6 +635,38 @@ fn switch_el(
         } else {
             color("#a3a3a3")
         }))
+}
+
+/// t3code `Switch` 默认尺寸（桌面 sm 断点）：38×22 轨道 + 18×18 滑块，
+/// `role="switch"` + `aria-checked`。用于 `SettingsRow` 与折叠标题行（环境行用 `size="sm"`）。
+fn switch_el_default(
+    key: String,
+    label: &'static str,
+    enabled: bool,
+    p: Palette,
+    on_toggle: impl Fn(&mut AppState, &mut Tx) + 'static,
+) -> El {
+    let mut sw = row()
+        .key(key)
+        .w(38.0)
+        .h(22.0)
+        .px(2.0)
+        .radius(11.0)
+        .items_center()
+        .fill(if enabled { p.accent } else { color("#2b2b2b") })
+        .role("switch")
+        .checked(enabled)
+        .focusable(true)
+        .label(label)
+        .on_press(on_toggle);
+    if enabled {
+        sw = sw.justify_end();
+    }
+    sw.child(el().w(18.0).h(18.0).radius(9.0).fill(if enabled {
+        color("#f5f5f5")
+    } else {
+        color("#a3a3a3")
+    }))
 }
 
 /// t3code `EnvironmentRow`：`grid-cols-[auto_minmax(0,1fr)_auto] px-3 sm:px-4 py-2.5 gap-x-3`，
@@ -1760,8 +1796,64 @@ fn environments_map(s: &AppState, p: Palette) -> El {
         .children(help_popover)
 }
 
+/// t3code `LocalEnvironmentSetting` 行说明文案（按开关状态切换）。
+fn local_env_description(enabled: bool) -> &'static str {
+    if enabled {
+        "Run agents on this computer. Turn off to use T3 Code only with remote environments."
+    } else {
+        "Turned off. Agents only run in remote environments."
+    }
+}
+
+/// t3code `LocalEnvironmentSetting` 确认弹窗文案：(标题, 描述, 确认按钮)。
+fn local_env_confirm_copy(enabled: bool) -> (&'static str, &'static str, &'static str) {
+    if enabled {
+        (
+            "Turn off local environment?",
+            "T3 Code will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your projects, history, and remote environments are unaffected.",
+            "Restart and turn off",
+        )
+    } else {
+        (
+            "Turn on local environment?",
+            "T3 Code will restart and start running a server on this computer again.",
+            "Restart and turn on",
+        )
+    }
+}
+
+/// t3code `LocalEnvironmentSetting`（`ConnectionsSettings.tsx:1623` 的 `This app` 区块）：
+/// `Local environment` 行 + Switch，切换先弹出 `AlertDialog` 确认。
+fn local_environment_section(s: &AppState, p: Palette) -> El {
+    let enabled = s.local_environment_enabled;
+    let description = local_env_description(enabled);
+    let control = switch_el_default(
+        "local-environment-switch".to_owned(),
+        "Local environment",
+        enabled,
+        p,
+        |s: &mut AppState, _: &mut Tx| {
+            s.local_env_confirm_open = true;
+        },
+    );
+    settings_section(
+        "this-app",
+        "This app",
+        None,
+        vec![settings_row(
+            "local-environment",
+            "Local environment",
+            description,
+            None,
+            Some(control),
+            p,
+        )],
+        p,
+    )
+}
+
 /// t3code `ConnectionsSettings` 的 Environments 视图：`max-w-4xl` 居中页面 +
-/// `SettingsSection("Environments")` + 折叠的 Load balancing / Pull request sharing。
+/// `This app` 区块 + `SettingsSection("Environments")` + 折叠的 Load balancing / Pull request sharing。
 fn environments_page(s: &AppState, p: Palette) -> El {
     let connected = s.rx.is_some();
     let current_id = s.server_info.environment_id.clone();
@@ -1883,7 +1975,8 @@ fn environments_page(s: &AppState, p: Palette) -> El {
     let mut page = col()
         .key("env-page")
         .w(SETTINGS_PAGE_W)
-        .gap(16.0)
+        .gap(32.0)
+        .child(local_environment_section(s, p))
         .child(env_section);
 
     if s.env_add_open {
@@ -2009,8 +2102,9 @@ fn environments_page(s: &AppState, p: Palette) -> El {
     // 展开后是 12px 说明段 + 每个环境的 `EnvironmentRow`（偏好 Select）。
     let lb_enabled = s.env_client_settings.load_balancing_enabled;
     let lb_summary = if lb_enabled { "On" } else { "Off" };
-    let lb_control = switch_el(
+    let lb_control = switch_el_default(
         "env-load-balancing-switch".to_owned(),
+        "Automatically balance load",
         lb_enabled,
         p,
         |s: &mut AppState, _: &mut Tx| {
@@ -2359,6 +2453,131 @@ fn env_add_dialog_inputs(s: &AppState, p: Palette) -> El {
         )
 }
 
+/// t3code `LocalEnvironmentSetting` 的确认弹窗（`AlertDialog`）：
+/// 标题/描述按当前开关状态切换，底部 Cancel + `Restart and turn off/on`。
+/// 确认后更新本机偏好并持久化（headless 不落盘）；当前原生客户端没有 Electron 的
+/// 本地 server 重启流程，因此只切换并保存本地环境开关状态。
+fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
+    if !s.settings_open || !s.local_env_confirm_open {
+        return;
+    }
+    let p = palette();
+    let enabled = s.local_environment_enabled;
+    let (title, description, confirm_label) = local_env_confirm_copy(enabled);
+
+    let header = col()
+        .key("local-env-confirm-header")
+        .w_full()
+        .px(24.0)
+        .py(24.0)
+        .gap(8.0)
+        .child(
+            text(title.to_owned())
+                .key("local-env-confirm-title")
+                .font(TextStyle::new(20.0, 600.0))
+                .color(p.fg)
+                .wrap()
+                .selectable(true)
+                .selection_color(selection_color()),
+        )
+        .child(
+            text(description.to_owned())
+                .key("local-env-confirm-description")
+                .font(TextStyle::new(14.0, 400.0))
+                .color(p.muted)
+                .wrap()
+                .selectable(true)
+                .selection_color(selection_color()),
+        );
+
+    let cancel = row()
+        .key("local-env-confirm-cancel")
+        .h(32.0)
+        .px(12.0)
+        .radius(8.0)
+        .center()
+        .border(1.0, color("#2a2a2a"))
+        .fill(color("#111111"))
+        .hover(p.hover)
+        .role("button")
+        .label("Cancel")
+        .on_press(|s: &mut AppState, _: &mut Tx| {
+            s.local_env_confirm_open = false;
+        })
+        .child(
+            text("Cancel")
+                .font(TextStyle::new(14.0, 500.0))
+                .color(p.fg)
+                .selectable(true)
+                .selection_color(selection_color()),
+        );
+
+    let confirm = row()
+        .key("local-env-confirm-submit")
+        .h(32.0)
+        .px(12.0)
+        .radius(8.0)
+        .center()
+        .border(1.0, if enabled { color("#ef4444") } else { p.accent })
+        .fill(if enabled { color("#ef4444") } else { p.accent })
+        .hover(if enabled {
+            color("#dc2626")
+        } else {
+            color("#2f61dd")
+        })
+        .role("button")
+        .label(confirm_label)
+        .on_press(|s: &mut AppState, _: &mut Tx| {
+            s.local_environment_enabled = !s.local_environment_enabled;
+            s.local_env_confirm_open = false;
+            persist_ui(s);
+        })
+        .child(
+            text(confirm_label.to_owned())
+                .font(TextStyle::new(14.0, 500.0))
+                .color(color("#ffffff"))
+                .selectable(true)
+                .selection_color(selection_color()),
+        );
+
+    let footer = row()
+        .key("local-env-confirm-footer")
+        .w_full()
+        .justify_end()
+        .gap(8.0)
+        .px(24.0)
+        .py(16.0)
+        .border_sides([1.0, 0.0, 0.0, 0.0], color("#1b1b1b"))
+        .fill(color("#111111"))
+        .child(cancel)
+        .child(confirm);
+
+    let panel = col()
+        .key("local-env-confirm-panel")
+        .w(512.0)
+        .radius(16.0)
+        .border_layout()
+        .border(1.0, color("#1b1b1b"))
+        .clip_rounded(16.0)
+        .shadow(24.0, 72.0, color("#000000").alpha(0.9))
+        .fill(p.bg)
+        .child(header)
+        .child(footer);
+
+    let scrim = el().fill(color("#0a0a0a").alpha(0.64)).backdrop_blur(4.0);
+    headless::AlertDialog::new("local-env-confirm")
+        .open(true)
+        .label(title)
+        .description(description)
+        .scrim(scrim)
+        .layer_box(col().padding(16.0).center())
+        .content(panel)
+        .on_close(|s: &mut AppState| {
+            s.local_env_confirm_open = false;
+        })
+        .build(layer);
+}
+
 /// 设置模态对话框（对齐 t3code v0.1.18 `AppRouteModal`）：
 /// 遮罩 + 居中大面板（1200×760 窗口下 1120×680、40pt 外边距），
 /// 面板内为 240pt 导航 + 1px 分割线 + 右侧内容；会话主区域仍在背景中。
@@ -2391,7 +2610,11 @@ pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
         // `AppRouteModal`：`sm:rounded-2xl sm:border sm:shadow-2xl/40`。
         // 暗色 `--border: rgb(255 255 255 / 8%)` 叠在 `#0a0a0a` 上约 `#1b1b1b`；
         // `shadow-2xl/40` ≈ `0 25px 50px -12px rgb(0 0 0 / 0.4)`。
+        // `border_layout()` 让边框像 CSS border-box 一样占据内容区 1px，避免铺满的
+        // 子元素把边框盖住（此前 `surface` 的 `w_full/h_full` 正好遮住了整圈边框）。
+        .border_layout()
         .border(1.0, color("#1b1b1b"))
+        .clip_rounded(16.0)
         .shadow(25.0, 50.0, color("#000000").alpha(0.4))
         .fill(p.bg)
         .child(surface);
@@ -2414,6 +2637,7 @@ pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
         .on_close(|s: &mut AppState| close(s))
         .build(layer);
     env_more_menu(s, layer);
+    local_env_confirm_dialog(s, layer);
 }
 
 /// 初始设置状态（供 `base_state` 构造）。
@@ -2516,6 +2740,34 @@ mod tests {
         );
         assert_eq!(EnvironmentKind::Client.icon().name, "lucide-app-window");
         assert_eq!(EnvironmentKind::Desktop.icon().name, "lucide-monitor");
+    }
+
+    #[test]
+    fn local_env_copy_matches_t3code_v0_1_18() {
+        assert_eq!(
+            local_env_description(true),
+            "Run agents on this computer. Turn off to use T3 Code only with remote environments."
+        );
+        assert_eq!(
+            local_env_description(false),
+            "Turned off. Agents only run in remote environments."
+        );
+        assert_eq!(
+            local_env_confirm_copy(true),
+            (
+                "Turn off local environment?",
+                "T3 Code will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your projects, history, and remote environments are unaffected.",
+                "Restart and turn off"
+            )
+        );
+        assert_eq!(
+            local_env_confirm_copy(false),
+            (
+                "Turn on local environment?",
+                "T3 Code will restart and start running a server on this computer again.",
+                "Restart and turn on"
+            )
+        );
     }
 
     #[test]

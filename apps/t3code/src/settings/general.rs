@@ -75,7 +75,7 @@ pub(crate) fn display_select_menu(s: &AppState, layer: &mut Vec<El>) {
 
 /// t3code `GeneralSettingsPanel` 的 Sidebar 与 Display 两段
 /// （[SettingsPanels.tsx:1209](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/SettingsPanels.tsx:1209)）。
-pub(crate) fn general_page(s: &AppState, p: Palette) -> El {
+pub(crate) fn view(s: &AppState, p: Palette) -> El {
     let sidebar_section = settings_section(
         "general-section",
         "Sidebar",

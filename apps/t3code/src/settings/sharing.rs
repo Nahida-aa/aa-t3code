@@ -1,6 +1,6 @@
 //! Settings → Sharing & access：配对与远程访问设置。
 
-use super::environments_page::env_action_button;
+use super::environments::env_action_button;
 use super::info_label;
 use super::{SETTINGS_PAGE_W, SettingsSection};
 use rune::tok::type_;
@@ -16,7 +16,7 @@ use crate::app::AppState;
 
 /// t3code `/settings/access`（`Sharing & access`）：`Clients` + `Settings` 两个
 /// `SettingsSection`；访问授权与设备配对相关控制都在此页，而不是 Environments。
-pub(crate) fn sharing_access_page(s: &AppState, p: Palette) -> El {
+pub(crate) fn view(s: &AppState, p: Palette) -> El {
     let current_label = info_label(s);
     let clients_action = row()
         .key("access-create-link")

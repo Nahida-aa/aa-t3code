@@ -1,20 +1,17 @@
 //! Settings 模态：分组导航、页面分发、弹层与对话框。
 //!
-//! 子模块按功能拆分：`general` / `appearance` / `environments`（列表与添加表单）/
-//! `environments_map`（FleetCanvas 地图）/ `sharing`；共享类型与模态壳留在本模块。
+//! 子模块按功能拆分：`general` / `appearance` / `environments`（列表与添加表单，含
+//! `map` 子模块的 FleetCanvas 地图）/ `sharing`；共享类型与模态壳留在本模块。
 
 mod appearance;
-mod environments_map;
-mod environments_page;
+mod environments;
 mod general;
 mod sharing;
 
-pub(crate) use self::environments_page::EnvironmentKind;
+pub(crate) use self::environments::EnvironmentKind;
 
-use self::appearance::appearance_page;
-use self::environments_page::{env_more_menu, environments_page, local_env_confirm_copy};
-use self::general::{display_select_menu, general_page};
-use self::sharing::sharing_access_page;
+use self::environments::{env_more_menu, local_env_confirm_copy};
+use self::general::display_select_menu;
 
 use rune::tok::type_;
 use rune::{Color, El, TextEdit, TextStyle, Tx, col, el, icon, row, text, text_input};
@@ -528,16 +525,16 @@ pub(crate) fn settings_content(s: &AppState, p: Palette) -> El {
         .py(24.0);
     match s.settings_section {
         SettingsSection::General => {
-            body = body.child(general_page(s, p));
+            body = body.child(general::view(s, p));
         }
         SettingsSection::Appearance => {
-            body = body.child(appearance_page(s, p));
+            body = body.child(appearance::view(s, p));
         }
         SettingsSection::Environments => {
-            body = body.child(environments_page(s, p));
+            body = body.child(environments::view(s, p));
         }
         SettingsSection::SharingAccess => {
-            body = body.child(sharing_access_page(s, p));
+            body = body.child(sharing::view(s, p));
         }
         SettingsSection::Maintenance => {
             body = body.child(settings_page_container(
@@ -894,8 +891,8 @@ pub(crate) fn info_label(s: &AppState) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::environments_map::map_route_wire;
-    use super::environments_page::local_env_description;
+    use super::environments::local_env_description;
+    use super::environments::map::map_route_wire;
     use super::*;
 
     #[test]

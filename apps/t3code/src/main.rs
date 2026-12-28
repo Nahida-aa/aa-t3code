@@ -4,16 +4,16 @@
 //! [`t3_client::ClientEvent`] 更新状态与视图，不把网络/状态机写进 view 代码。
 //!
 //! 入口保持极薄：`app.rs` 负责状态/生命周期/根视图派生，各功能模块（`sidebar.rs`、
-//! `session.rs`、`settings.rs` 等）平铺在 `src/` 下，与 opencode/aacode desktop 的布局一致。
+//! `chat/mod.rs`、`settings.rs` 等）平铺在 `src/` 下，与 opencode/aacode desktop 的布局一致。
 //! 跨项目 UI 原语在 `aa_ui_rune`，t3code 专属复用组件（主题/Settings 原语/项目图标）在 `t3_ui`。
 
 #![forbid(unsafe_code)]
 
 mod app;
+mod chat;
 mod chrome;
 mod environments;
 mod prefs;
-mod session;
 mod settings;
 mod sidebar;
 

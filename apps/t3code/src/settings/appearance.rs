@@ -114,7 +114,7 @@ pub(crate) fn font_family_row(s: &AppState, slot: FontFamilySlot, p: Palette) ->
 }
 
 /// t3code `AppearanceSettingsPanel` 的三段设置：Colors & themes、Interface、Typography。
-pub(crate) fn appearance_page(s: &AppState, p: Palette) -> El {
+pub(crate) fn view(s: &AppState, p: Palette) -> El {
     let appearance_mode = s.appearance_mode;
     let theme_id = s.theme_id;
     let resolved_appearance = appearance_mode.resolve();

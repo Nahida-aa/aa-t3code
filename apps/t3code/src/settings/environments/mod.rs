@@ -1,6 +1,9 @@
 //! Settings → Environments：环境列表、添加表单与本机环境开关。
+//!
+//! `map` 子模块承载 t3code `FleetCanvas` 地图视图。
 
-use super::environments_map::environments_map;
+pub(super) mod map;
+
 use super::info_label;
 use super::{EnvironmentsView, SETTINGS_PAGE_W};
 use rune::tok::type_;
@@ -366,7 +369,7 @@ pub(crate) fn local_environment_section(s: &AppState, p: Palette) -> El {
 
 /// t3code `ConnectionsSettings` 的 Environments 视图：`max-w-4xl` 居中页面 +
 /// `This app` 区块 + `SettingsSection("Environments")` + 折叠的 Load balancing / Pull request sharing。
-pub(crate) fn environments_page(s: &AppState, p: Palette) -> El {
+pub(crate) fn view(s: &AppState, p: Palette) -> El {
     let connected = s.rx.is_some();
     let current_id = s.server_info.environment_id.clone();
     let add_action = row()
@@ -479,7 +482,7 @@ pub(crate) fn environments_page(s: &AppState, p: Palette) -> El {
         Some(environments_view_toggle(s, p)),
         Some(add_action),
         match s.env_view {
-            EnvironmentsView::Map => vec![environments_map(s, p)],
+            EnvironmentsView::Map => vec![map::view(s, p)],
             EnvironmentsView::List => rows,
         },
         p,

@@ -406,3 +406,7 @@
       `right_panel.rs`）、`settings/`（`mod.rs` 壳/导航/弹层 + `general.rs` + `appearance.rs` +
       `environments_page.rs` + `environments_map.rs` + `sharing.rs`）；根视图仍在 `app.rs`，
       `main.rs` 保持入口；不留通用 `view/` 目录。
+- [x] 目录/命名整理（2026-12-28）：`session/` 更名为 `chat/`（函数 `chat_view`，元素 key `chat-view`），
+      避免与 t3code provider session / RPC session 概念歧义；`settings/environments_page.rs` 与
+      `settings/environments_map.rs` 合并为嵌套目录 `settings/environments/{mod.rs,map.rs}`，
+      `map` 作为 `environments` 子模块；settings 页面入口统一为模块内 `view()`，去掉 `_page` 后缀。

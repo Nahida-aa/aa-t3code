@@ -710,7 +710,7 @@ pub(crate) fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 .min_w(0.0)
                 .fill(t.bg)
                 .child(crate::chrome::titlebar::titlebar(s, cx, &t))
-                .child(crate::session::session_view(s, &t)),
+                .child(crate::chat::chat_view(s, &t)),
         )
         .child(if s.right_panel_open {
             crate::chrome::right_panel::right_panel(s, &t)

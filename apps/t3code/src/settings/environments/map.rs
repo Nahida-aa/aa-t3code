@@ -1,8 +1,7 @@
 //! Settings → Environments 的地图视图（t3code `FleetCanvas` 对齐）。
 
-use super::SETTINGS_PAGE_W;
-use super::environments_page::{EnvironmentKind, EnvironmentRowData, environment_row};
-use super::info_label;
+use super::{EnvironmentKind, EnvironmentRowData, environment_row};
+use crate::settings::{SETTINGS_PAGE_W, info_label};
 use rune::tok::type_;
 use rune::{
     Color, El, LineCap, Shape, StrokeStyle, TextStyle, Tx, canvas, col, el, icon, row, text,
@@ -43,7 +42,7 @@ pub(crate) fn map_route_wire(in_use: bool, p: Palette) -> (Color, f32) {
 
 /// t3code `EnvironmentsMap` 的精简节点图：`FleetCanvas` + `FleetDetails` 外观，
 /// 展示 This app 客户端节点、Environments 环境卡片与它们之间的路线连线。
-pub(crate) fn environments_map(s: &AppState, p: Palette) -> El {
+pub(crate) fn view(s: &AppState, p: Palette) -> El {
     let query = s.env_map_query.text.trim().to_lowercase();
     let current_id = s.server_info.environment_id.clone();
     let connected = s.rx.is_some();

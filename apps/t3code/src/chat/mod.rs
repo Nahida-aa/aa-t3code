@@ -1,4 +1,4 @@
-//! 会话主区域：统计行、timeline 与 composer 的组合。
+//! 聊天主区域：统计行、timeline 与 composer 的组合。
 
 use rune::tok::{self, type_};
 use rune::{El, col, row, text};
@@ -12,9 +12,9 @@ mod timeline;
 use self::composer::composer;
 use self::timeline::timeline;
 
-pub(crate) fn session_view(s: &AppState, t: &tok::Theme) -> El {
+pub(crate) fn chat_view(s: &AppState, t: &tok::Theme) -> El {
     col()
-        .key("session-view")
+        .key("chat-view")
         .w_full()
         .grow(1.0)
         .min_h(0.0)

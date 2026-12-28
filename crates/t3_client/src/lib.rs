@@ -1,6 +1,10 @@
-//! t3code server 客户端：发现、换票、WebSocket `effect/rpc` 会话与最小订阅状态机。
+//! t3code server 客户端运行时 —— 对应 t3code `packages/client-runtime` 的 Rust 实现。
 //!
-//! 纯客户端代码，不依赖 Rune；Rune GUI 只消费 [`Connection`] 暴露出的连接状态与事件。
+//! 与上游 `client-runtime` 一样，这里只放**无 GUI / 无 Rune 依赖**的客户端逻辑：
+//! 认证发现与换票（`auth`）、WebSocket `effect/rpc` 连接与后台监管（`connection` /
+//! `supervisor`）、订阅状态机与领域投影（`state` / `shell` / `timeline`）、命令构造
+//! （`commands`）。Rune GUI 只消费 [`Connection`] 的事件与状态；上游尚未覆盖的
+//! `environment` / `relay` / `operations` 等领域按需继续补到这一层。
 
 #![forbid(unsafe_code)]
 

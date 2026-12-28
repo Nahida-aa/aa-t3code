@@ -8,7 +8,7 @@ mod environments;
 mod general;
 mod sharing_access;
 
-pub(crate) use self::environments::EnvironmentKind;
+pub(crate) use self::environments::{EnvironmentKind, EnvironmentsView};
 
 use self::environments::{env_more_menu, local_env_confirm_copy};
 use self::general::display_select_menu;
@@ -38,30 +38,6 @@ pub(crate) const NAV_GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
 
 /// t3code `SettingsSidebarNav`: `w-60` = 15rem = 240pt。
 pub const SETTINGS_NAV_W: f32 = 240.0;
-
-/// t3code `ConnectionsSettings` 的 `pickedEnvironmentsView`（`"map"` / `"list"`）。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum EnvironmentsView {
-    #[default]
-    Map,
-    List,
-}
-
-impl EnvironmentsView {
-    pub fn from_pref(value: &str) -> Self {
-        match value {
-            "list" => Self::List,
-            _ => Self::Map,
-        }
-    }
-
-    pub fn as_pref(self) -> &'static str {
-        match self {
-            Self::Map => "map",
-            Self::List => "list",
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsSection {

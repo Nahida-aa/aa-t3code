@@ -4,8 +4,32 @@
 
 pub(super) mod map;
 
+/// t3code `ConnectionsSettings` 的 `pickedEnvironmentsView`（`"map"` / `"list"`）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EnvironmentsView {
+    #[default]
+    Map,
+    List,
+}
+
+impl EnvironmentsView {
+    pub fn from_pref(value: &str) -> Self {
+        match value {
+            "list" => Self::List,
+            _ => Self::Map,
+        }
+    }
+
+    pub fn as_pref(self) -> &'static str {
+        match self {
+            Self::Map => "map",
+            Self::List => "list",
+        }
+    }
+}
+
+use super::SETTINGS_PAGE_W;
 use super::info_label;
-use super::{EnvironmentsView, SETTINGS_PAGE_W};
 use rune::tok::type_;
 use rune::{Color, El, TextEdit, TextStyle, Tx, col, el, icon, row, text, text_input};
 use rune_kit::{PopupItem, PopupList};

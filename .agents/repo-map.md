@@ -4,7 +4,7 @@
 
 ```
 apps/t3code/        Rune AppSpec + 视图/交互/本地偏好（只消费 t3_client 事件）
-crates/t3_client/   纯 Rust：auth、连接监管、订阅状态机、shell/timeline 投影、命令
+crates/t3_client/   Rust 客户端运行时（对应 t3code client-runtime）：auth、连接监管、状态机、投影、命令
 crates/t3_contracts/ serde 类型：ServerConfig / ShellStreamItem / ThreadStreamItem / projection
 crates/t3_protocol/ WS 帧、effect/rpc JSON 消息、分块与心跳
 crates/t3_ui/       t3code 专属可复用 UI：theme、settings 原语、project_tile
@@ -14,6 +14,8 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 ```
 
 约束：**非渲染逻辑一律在 `crates/t3_client`**；`apps/t3code` 的 `view` 只读 `AppState`，网络/状态机在后台线程通过 `Receiver<ClientEvent>` 回传，`poll` 更新状态与视图。
+
+**client-runtime 对应关系**：`crates/t3_client` 就是 t3code `packages/client-runtime` 的 Rust 对应层（纯客户端逻辑、不依赖 Rune）：`auth` ↔ 认证/发现，`connection`/`supervisor` ↔ 连接监管，`state`/`shell`/`timeline` ↔ 领域状态与投影，`commands` ↔ operations；`apps/t3code` 只做渲染与平台交互，对应上游 `apps/web` / `apps/desktop`。
 **UI 组件归属**：跨项目通用原语 → `aa_ui_rune`；t3code 视觉/语义绑定但跨视图复用 → `crates/t3_ui`；单页面/绑定 `AppState` 的业务视图 → `apps/t3code`。
 
 ## apps/t3code 文件职责
@@ -29,7 +31,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `settings/mod.rs` | 设置模态壳：导航、页面分发（含 Maintenance/Labs/About）、select/弹层装配、`build_dialog`、共享类型与常量 | 通用行/按钮/开关走 `t3_ui::settings`；不要按 key 字符串在回调里分发字段 |
 | `settings/general.rs` | General 页与显示下拉菜单（`rune_kit::Select` + `SelectState`，overlay 挂到窗口根 layer） | 不要手写触发器/PopupList 代替 `Select` |
 | `settings/appearance.rs` | Appearance 页（主题/对比度/Typography） | 字体族行走 `font_family_row` |
-| `settings/environments/mod.rs` | Environments 列表、环境行、添加表单、本机环境开关与确认弹窗（`environments::view`） | |
+| `settings/environments/mod.rs` | Environments 列表、环境行、添加表单、本机环境开关与确认弹窗（`environments::view`）；`EnvironmentsView` 枚举（`map`/`list` 偏好解析）也归属此模块 | |
 | `settings/environments/map.rs` | Environments 的 `FleetCanvas` 地图视图与连线（`map::view`，作为 `environments` 子模块） | |
 | `settings/sharing_access.rs` | Sharing & access 页 | |
 | `prefs.rs` | `UiPrefs` 持久化（`$AA_T3CODE_STATE/ui.json` 或 XDG） | `AA_T3CODE_STATE` 按目录解释；有 UI 暂无消费者的字段必须写显式占位注释 |

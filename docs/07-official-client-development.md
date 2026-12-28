@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | Server | `apps/server` | 唯一权威：provider、终端、git、checkpoint、持久化 | 不动，直连 |
 | Contracts | `packages/contracts` | 独立版本化的线协议边界，订阅只发客户端需要的字段 | `crates/t3_contracts` + `crates/t3_protocol` |
-| Client runtime | `packages/client-runtime` | **无 React** 的共享连接与领域状态：auth、supervisor、游标、缓存、投影派生、排序过滤、草稿、命令 | `crates/t3_client`（目前偏薄，应继续加领域状态） |
+| Client runtime | `packages/client-runtime` | **无 React** 的共享连接与领域状态：auth、supervisor、游标、缓存、投影派生、排序过滤、草稿、命令 | `crates/t3_client`（本仓库的客户端运行时层，与 `client-runtime` 一一对应；目前偏薄，应继续加领域状态） |
 | App / UI | `apps/web`、`apps/desktop`、`apps/mobile`、`apps/mobile-nitro` | 渲染、布局、平台适配、hooks | `apps/t3code`（Rune） |
 
 依据 [01_architecture.md](/home/aa/repos/ade_ls/learn_ls/t3code/docs/internals/01_architecture.md)、
@@ -421,3 +421,9 @@
       `general_select`（打开菜单断言 listbox/option 与 `aria-expanded`），共 27 条。
       新增 `.agents/rune-kit-components.md` 并在 AGENTS / workflow / conventions / docs/08 固化
       「先查 rune-kit 再写控件、Kit 必须走主题桥接」的规则。
+
+- [x] 明确客户端运行时对应关系与设置模块归属（2026-12-28）：在 `crates/t3_client` 文档、
+      AGENTS / `.agents/repo-map.md` 明确 `crates/t3_client` 即 t3code `packages/client-runtime`
+      的 Rust 对应层（无 Rune 依赖；`auth`/`connection`/`supervisor`/`state`/`shell`/`timeline`/`commands`）；
+      `EnvironmentsView`（`pickedEnvironmentsView` 偏好解析）从 `settings/mod.rs` 移到
+      `settings/environments/mod.rs`，由 `settings` 统一 re-export。

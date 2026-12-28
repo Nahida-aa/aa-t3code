@@ -48,7 +48,7 @@ just dev-hot    # rune dev 热更新开发
 | 改动类型 | 主要位置 |
 | --- | --- |
 | 协议帧 / RPC 编解码 | `crates/t3_protocol`, `crates/t3_contracts` |
-| 连接、订阅状态机、游标、命令 | `crates/t3_client`（纯 Rust，不依赖 Rune） |
+| 连接、订阅状态机、游标、命令 | `crates/t3_client`（纯 Rust，不依赖 Rune；对应 t3code `packages/client-runtime`） |
 | Rune 状态/生命周期/根视图 | `apps/t3code/src/app.rs`（`main.rs` 仅入口） |
 | Rune 功能模块（按功能建目录） | `apps/t3code/src/settings/`（导航、General、Appearance、Environments 列表/`map` 地图、Sharing & access）、`sidebar/`、`chat/`、`chrome/`；`prefs.rs`、`environments.rs` |
 | t3code 专属可复用 UI（主题/Settings 原语/项目图标） | `crates/t3_ui` |

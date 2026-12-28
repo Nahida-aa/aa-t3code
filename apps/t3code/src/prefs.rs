@@ -27,6 +27,25 @@ pub struct UiPrefs {
     /// 旧配置缺少该字段时按开启处理。
     #[serde(default = "default_true")]
     pub local_environment_enabled: bool,
+    /// t3code `AppearanceSettingsPanel` 的主题与外观模式。
+    pub theme_id: String,
+    pub appearance_mode: String,
+    /// `appearanceContrast` 50..=200，默认 100。
+    pub appearance_contrast: u8,
+    /// `glassOpacity` 50..=100，默认 80。
+    pub glass_opacity: u8,
+    /// Typography：`interface` / `prompt` / `code` / `terminal` 字号与字体族。
+    pub font_size_interface: u8,
+    pub font_size_prompt: u8,
+    pub font_size_code: u8,
+    pub font_size_terminal: u8,
+    pub font_family_sans: String,
+    pub font_family_code: String,
+    pub word_wrap: bool,
+    pub separate_fonts: bool,
+    pub shared_panel_width: bool,
+    /// `chatWidth`：`comfortable` / `wide` / `full`。
+    pub chat_width: String,
 }
 
 fn default_true() -> bool {
@@ -41,6 +60,20 @@ impl Default for UiPrefs {
             interface_font_size: DEFAULT_INTERFACE_FONT_SIZE,
             environments_view: "map".to_owned(),
             local_environment_enabled: true,
+            theme_id: crate::theme::ThemeId::T3Code.as_pref().to_owned(),
+            appearance_mode: crate::theme::AppearanceMode::Dark.as_pref().to_owned(),
+            appearance_contrast: crate::theme::DEFAULT_APPEARANCE_CONTRAST,
+            glass_opacity: crate::theme::DEFAULT_GLASS_OPACITY,
+            font_size_interface: DEFAULT_INTERFACE_FONT_SIZE,
+            font_size_prompt: 14,
+            font_size_code: 13,
+            font_size_terminal: 12,
+            font_family_sans: String::new(),
+            font_family_code: String::new(),
+            word_wrap: true,
+            separate_fonts: false,
+            shared_panel_width: false,
+            chat_width: "comfortable".to_owned(),
         }
     }
 }
@@ -89,10 +122,45 @@ pub fn load_from(path: &Path) -> Option<UiPrefs> {
         "map" | "list" => prefs.environments_view,
         _ => "map".to_owned(),
     };
+    let clamp = |value: u8, min: u8, max: u8, default: u8| {
+        if (min..=max).contains(&value) {
+            value
+        } else {
+            default
+        }
+    };
+    let theme_id = crate::theme::ThemeId::from_pref(&prefs.theme_id)
+        .as_pref()
+        .to_owned();
+    let appearance_mode = crate::theme::AppearanceMode::from_pref(&prefs.appearance_mode)
+        .as_pref()
+        .to_owned();
+    let chat_width = match prefs.chat_width.as_str() {
+        "comfortable" | "wide" | "full" => prefs.chat_width,
+        _ => "comfortable".to_owned(),
+    };
     Some(UiPrefs {
         sidebar_width,
         interface_font_size,
         environments_view,
+        theme_id,
+        appearance_mode,
+        appearance_contrast: clamp(
+            prefs.appearance_contrast,
+            crate::theme::MIN_APPEARANCE_CONTRAST,
+            crate::theme::MAX_APPEARANCE_CONTRAST,
+            crate::theme::DEFAULT_APPEARANCE_CONTRAST,
+        ),
+        glass_opacity: clamp(
+            prefs.glass_opacity,
+            crate::theme::MIN_GLASS_OPACITY,
+            crate::theme::MAX_GLASS_OPACITY,
+            crate::theme::DEFAULT_GLASS_OPACITY,
+        ),
+        font_size_prompt: clamp(prefs.font_size_prompt, 12, 20, 14),
+        font_size_code: clamp(prefs.font_size_code, 10, 18, 13),
+        font_size_terminal: clamp(prefs.font_size_terminal, 8, 20, 12),
+        chat_width,
         ..prefs
     })
 }
@@ -127,6 +195,7 @@ mod tests {
             interface_font_size: 18,
             environments_view: "list".to_owned(),
             local_environment_enabled: false,
+            ..UiPrefs::default()
         };
         save_to(&path, &prefs).unwrap();
         assert_eq!(load_from(&path), Some(prefs));

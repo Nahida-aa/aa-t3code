@@ -34,6 +34,8 @@ def main() -> int:
     local_env_confirm = "--local-env-confirm" in sys.argv[1:]
     local_env_toggle = "--local-env-toggle" in sys.argv[1:]
     local_env_cancel = "--local-env-cancel" in sys.argv[1:]
+    appearance = "--appearance" in sys.argv[1:]
+    appearance_theme = "--appearance-theme" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -101,8 +103,9 @@ def main() -> int:
 
     root = by_key.get("root")
     main = by_key.get("main")
-    check(root is not None and root.get("fill") == "#0a0a0aff", "根背景不是主画布 #0a0a0a")
-    check(main is not None and main.get("fill") == "#0a0a0aff", "主区域背景不是 #0a0a0a")
+    if not appearance_theme:
+        check(root is not None and root.get("fill") == "#0a0a0aff", "根背景不是主画布 #0a0a0a")
+        check(main is not None and main.get("fill") == "#0a0a0aff", "主区域背景不是 #0a0a0a")
 
     if collapsed:
         check("sidebar-toggle" not in by_key, "折叠后仍显示侧边栏折叠按钮")
@@ -137,7 +140,8 @@ def main() -> int:
         handle = by_key.get("sidebar-resize")
         check(sidebar is not None, "缺少 sidebar 面板")
         if sidebar:
-            check(sidebar.get("fill") == "#000000ff", f"侧边栏背景不是纯黑: {sidebar.get('fill')}")
+            if not appearance_theme:
+                check(sidebar.get("fill") == "#000000ff", f"侧边栏背景不是纯黑: {sidebar.get('fill')}")
             check(
                 sidebar["rect"][0] == 0.0
                 and sidebar["rect"][1] == 0.0
@@ -156,10 +160,11 @@ def main() -> int:
                 and abs(divider["rect"][3] - 760.0) < 0.01,
                 f"分割线不是 1px 全高: {divider['rect']}",
             )
-            check(
-                divider.get("fill") == "#141414ff",
-                f"分割线颜色不是 #141414: {divider.get('fill')}",
-            )
+            if not appearance_theme:
+                check(
+                    divider.get("fill") == "#141414ff",
+                    f"分割线颜色不是 #141414: {divider.get('fill')}",
+                )
         if sidebar and divider:
             sb_right = sidebar["rect"][0] + sidebar["rect"][2]
             check(
@@ -251,6 +256,8 @@ def main() -> int:
         or local_env_confirm
         or local_env_toggle
         or local_env_cancel
+        or appearance
+        or appearance_theme
     )
     if not settings_modes:
         check(stats is not None, "缺少状态统计行")
@@ -406,8 +413,42 @@ def main() -> int:
         if settings:
             check("General" in texts, "设置页未显示 General 标题")
             check("Sidebar width" in texts, "General 设置页缺少侧边栏宽度项")
+    # t3code `EnvironmentsMap.tsx:1075-1109`：画布下方图例与缩放按钮组。
+    if settings_nav or env_view_toggle or env_map_help:
+        for key in [
+            "env-map-footer",
+            "env-map-legend",
+            "env-map-legend-in-use",
+            "env-map-legend-standby",
+            "env-map-legend-offline",
+            "env-map-legend-link",
+            "env-map-zoom-controls",
+            "env-map-zoom-out",
+            "env-map-zoom-in",
+            "env-map-zoom-fit",
+        ]:
+            check(key in by_key, f"Map 缺少图例/缩放控件 {key}")
+        for label in ["In use", "Standby", "Offline", "Link"]:
+            check(label in texts, f"Map 图例缺少 {label}")
+        footer = by_key.get("env-map-footer")
+        canvas = by_key.get("env-map-canvas")
+        if footer and canvas:
+            check(
+                abs(footer["rect"][1] - (canvas["rect"][1] + canvas["rect"][3])) < 0.01,
+                "Map 图例栏应位于画布下方而非覆盖画布",
+            )
+        for key, label in [
+            ("env-map-zoom-out", "Zoom out"),
+            ("env-map-zoom-in", "Zoom in"),
+            ("env-map-zoom-fit", "Fit the map to view"),
+        ]:
+            node = a11y_nodes.get(key)
+            check(
+                node is not None and label in json.dumps(node, ensure_ascii=False),
+                f"Map 缩放按钮 {key} 缺少 aria-label {label}",
+            )
     if min_width:
-        check("20 px" in texts, "接口字号未调到 20px")
+        check("20px" in texts, "接口字号未调到 20px")
         check("260 pt" in texts, "最小侧边栏宽度未按 13×20=260pt 对齐 t3code")
     if sidebar_search:
         check("sidebar-search-clear" not in by_key, "清除搜索后仍显示清除按钮")
@@ -766,6 +807,56 @@ def main() -> int:
             "划词拖选未选中 Environments 的片段 Environ",
         )
 
+    if appearance or appearance_theme:
+        for key in [
+            "appearance-colors-section",
+            "appearance-mode-picker",
+            "appearance-theme-picker",
+            "appearance-interface-section",
+            "appearance-typography-section",
+            "appearance-contrast-row",
+            "appearance-glass-row",
+            "appearance-shared-panel-row",
+            "typography-interface-font",
+            "typography-prompt-font",
+            "typography-code-font",
+            "typography-terminal-font",
+        ]:
+            check(key in by_key, f"Appearance 缺少 {key}")
+        for label in [
+            "Colors & themes",
+            "Appearance mode",
+            "Interface",
+            "Typography",
+            "Contrast",
+            "Glass opacity",
+            "Shared panel width",
+            "Word wrap",
+            "Separate fonts",
+        ]:
+            check(label in texts, f"Appearance 缺少文案 {label}")
+        for idx, name in enumerate(["T3 Code", "T3 Chat", "Grove", "Ocean", "Ember", "Iris"]):
+            check(
+                f"appearance-theme-card-{idx}" in by_key and name in texts,
+                f"Appearance 缺少主题卡片 {name}",
+            )
+        for idx, name in enumerate(["System", "Light", "Dark"]):
+            check(
+                f"appearance-mode-{idx}" in by_key and name in texts,
+                f"Appearance 缺少外观模式 {name}",
+            )
+    if appearance_theme:
+        check("T3 Chat" in texts, "切换主题后未选中 T3 Chat")
+        root = by_key.get("root")
+        check(
+            root is not None and root.get("fill") == "#1f1a24ff",
+            f"切换到 T3 Chat 后主画布未变为 #1f1a24: {root.get('fill') if root else None}",
+        )
+        sidebar = by_key.get("sidebar")
+        check(
+            sidebar is not None and sidebar.get("fill") == "#171018ff",
+            f"切换到 T3 Chat 后侧边栏未变为 #171018: {sidebar.get('fill') if sidebar else None}",
+        )
     if failures:
         for f in failures:
             print(f"FAIL: {f}", file=sys.stderr)

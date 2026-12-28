@@ -3,7 +3,7 @@
 //! 网络跑在 `t3_client::supervisor` 后台线程，Rune `poll` 只消费 channel 里的
 //! [`ClientEvent`] 更新状态与视图，不把网络/状态机写进 view 代码。
 //!
-//! 视图与状态按功能拆到 `icons.rs`、`settings.rs`、`prefs.rs`。
+//! 视图与状态按功能拆到 `icons.rs`、`settings.rs`、`prefs.rs`、`theme.rs`。
 
 #![forbid(unsafe_code)]
 
@@ -11,6 +11,7 @@ mod environments;
 mod icons;
 mod prefs;
 mod settings;
+mod theme;
 mod window_buttons;
 
 use std::sync::mpsc::Receiver;
@@ -51,44 +52,6 @@ fn color(hex_value: &str) -> Color {
     rune::hex(hex_value).expect("hard-coded hex color")
 }
 
-/// t3code 默认深色主题（`T3_CODE_DARK_THEME_COLORS`）：主画布 #0a0a0a，卡片/输入区 #111111。
-fn app_theme() -> tok::Theme {
-    let mut t = tok::theme(true);
-    t.bg = color("#0a0a0a");
-    t.card = color("#111111");
-    t.card_border = color("#191919");
-    t.text = color("#f5f5f5");
-    t.text_secondary = color("#818181");
-    t.separator = color("#191919");
-    t.hover = color("#141414");
-    t.press = color("#1a1b1b");
-    t
-}
-
-/// 侧边栏 tokens 对齐 t3code `[data-app-sidebar]` 的深色覆盖：纯黑背景 + 8% 白边框。
-#[derive(Clone, Copy)]
-struct SidebarStyle {
-    bg: Color,
-    fg: Color,
-    muted: Color,
-    border: Color,
-    hover: Color,
-    active: Color,
-    selected: Color,
-}
-
-fn sidebar_style() -> SidebarStyle {
-    SidebarStyle {
-        bg: color("#000000"),
-        fg: color("#f1f3f7"),
-        muted: color("#a3a3a3"),
-        border: color("#141414"),
-        hover: color("#131313"),
-        active: color("#1a1b1b"),
-        selected: color("#111111"),
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ProjectRow {
     id: String,
@@ -121,6 +84,20 @@ struct AppState {
     window_control_layout: window_buttons::WindowButtonLayout,
     sidebar_width: f32,
     interface_font_size: u8,
+    /// Appearance：Color scheme / Interface / Typography。
+    theme_id: theme::ThemeId,
+    appearance_mode: theme::AppearanceMode,
+    appearance_contrast: u8,
+    glass_opacity: u8,
+    font_size_prompt: u8,
+    font_size_code: u8,
+    font_size_terminal: u8,
+    font_family_sans: String,
+    font_family_code: String,
+    word_wrap: bool,
+    separate_fonts: bool,
+    shared_panel_width: bool,
+    chat_width: String,
     /// 当前按项目筛选的 project id。
     project_scope: Option<String>,
     /// Projects 按钮的弹出菜单是否打开。
@@ -140,6 +117,8 @@ struct AppState {
     env_map_query: TextEdit,
     env_map_selected: Option<String>,
     env_map_help_open: bool,
+    /// t3code `FleetCanvas` 的缩放倍率，0.5..=2.0，Fit 复位 1.0。
+    env_map_zoom: f32,
     env_add_open: bool,
     env_host: TextEdit,
     env_pairing_code: TextEdit,
@@ -152,6 +131,16 @@ struct AppState {
     launch: Option<ConnectLaunch>,
     rx: Option<Receiver<ClientEvent>>,
     handle: Option<SupervisorHandle>,
+}
+
+impl AppState {
+    fn theme(&self) -> theme::Theme {
+        theme::Theme::from_prefs(
+            self.theme_id,
+            self.appearance_mode,
+            self.appearance_contrast,
+        )
+    }
 }
 
 fn arg_value<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
@@ -310,6 +299,19 @@ fn base_state(
             prefs.interface_font_size,
         ),
         interface_font_size: prefs.interface_font_size,
+        theme_id: theme::ThemeId::from_pref(&prefs.theme_id),
+        appearance_mode: theme::AppearanceMode::from_pref(&prefs.appearance_mode),
+        appearance_contrast: prefs.appearance_contrast,
+        glass_opacity: prefs.glass_opacity,
+        font_size_prompt: prefs.font_size_prompt,
+        font_size_code: prefs.font_size_code,
+        font_size_terminal: prefs.font_size_terminal,
+        font_family_sans: prefs.font_family_sans.clone(),
+        font_family_code: prefs.font_family_code.clone(),
+        word_wrap: prefs.word_wrap,
+        separate_fonts: prefs.separate_fonts,
+        shared_panel_width: prefs.shared_panel_width,
+        chat_width: prefs.chat_width.clone(),
         project_scope: None,
         projects_menu_open: false,
         settings_open,
@@ -332,6 +334,7 @@ fn base_state(
         env_map_query: TextEdit::default(),
         env_map_selected: None,
         env_map_help_open: false,
+        env_map_zoom: 1.0,
         env_add_open: false,
         env_host: TextEdit::default(),
         env_pairing_code: TextEdit::default(),
@@ -370,8 +373,22 @@ fn persist_ui(s: &AppState) {
         sidebar_open: s.sidebar_open,
         sidebar_width: s.sidebar_width,
         interface_font_size: s.interface_font_size,
+        font_size_interface: s.interface_font_size,
         environments_view: s.env_view.as_pref().to_owned(),
         local_environment_enabled: s.local_environment_enabled,
+        theme_id: s.theme_id.as_pref().to_owned(),
+        appearance_mode: s.appearance_mode.as_pref().to_owned(),
+        appearance_contrast: s.appearance_contrast,
+        glass_opacity: s.glass_opacity,
+        font_size_prompt: s.font_size_prompt,
+        font_size_code: s.font_size_code,
+        font_size_terminal: s.font_size_terminal,
+        font_family_sans: s.font_family_sans.clone(),
+        font_family_code: s.font_family_code.clone(),
+        word_wrap: s.word_wrap,
+        separate_fonts: s.separate_fonts,
+        shared_panel_width: s.shared_panel_width,
+        chat_width: s.chat_width.clone(),
     });
 }
 
@@ -593,7 +610,7 @@ fn sidebar_icon_button(
     glyph: &'static rune::Icon,
     label: &'static str,
     help: &'static str,
-    st: SidebarStyle,
+    st: theme::SidebarStyle,
     handler: impl Fn(&mut AppState, &mut Tx) + 'static,
 ) -> El {
     el().key(key)
@@ -611,7 +628,7 @@ fn sidebar_icon_button(
 
 /// 窗口按钮统一入口：sidebar header、titlebar、右面板 header 共用同一套配色与布局。
 fn caption_buttons(s: &AppState, t: &tok::Theme, side: bool) -> Vec<El> {
-    let st = sidebar_style();
+    let st = s.theme().sidebar;
     window_buttons::caption_buttons(
         s.window_control_layout,
         side,
@@ -724,7 +741,7 @@ fn start_new_thread(s: &mut AppState) {
 
 /// 侧边栏顶部搜索 + Projects 范围按钮 + New Thread 按钮
 /// （对齐 t3code `SidebarThreadHeader` / `SidebarProjectScopeMenu`）。
-fn sidebar_search_row(s: &AppState, st: SidebarStyle) -> El {
+fn sidebar_search_row(s: &AppState, st: theme::SidebarStyle) -> El {
     let query = s.sidebar_search.text.to_lowercase();
     let mut search = row()
         .key("sidebar-search")
@@ -836,7 +853,7 @@ fn sidebar_search_row(s: &AppState, st: SidebarStyle) -> El {
 /// 仅项目/线程列表滚动；右缘 rail 可拖拽宽度（双击复位、拖过阈值折叠）。
 fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
     let width = clamp_sidebar_width(s.sidebar_width, cx.window_size().0, s.interface_font_size);
-    let st = sidebar_style();
+    let st = s.theme().sidebar;
     let panel_w = (width - 1.0).max(0.0);
     let mut panel = col()
         .key("sidebar")
@@ -1133,7 +1150,7 @@ fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
                             .size(8.0, 8.0)
                             .radius(4.0)
                             .fill(if s.project_scope.is_none() {
-                                color("#346bf1")
+                                s.theme().palette.action
                             } else {
                                 Color::TRANSPARENT
                             }),
@@ -1173,7 +1190,8 @@ fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
 }
 
 fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
-    let t = app_theme();
+    let theme = s.theme();
+    let t = theme.tok();
     cx.titlebar_height(TITLEBAR_H);
 
     // 全高侧边栏（纯黑）+ 右侧主区域（#0a0a0a）：两者背景不同，中间 1px 分割线全高。
@@ -1223,7 +1241,7 @@ fn right_panel_toggle(s: &AppState, _t: &tok::Theme) -> El {
         glyph,
         "切换右面板",
         "切换右面板",
-        sidebar_style(),
+        s.theme().sidebar,
         |s, _| s.right_panel_open = !s.right_panel_open,
     )
 }
@@ -1238,7 +1256,7 @@ fn right_panel(s: &AppState, t: &tok::Theme) -> El {
         .px(4.0)
         .gap(4.0)
         .items_center()
-        .fill(color("#000000"))
+        .fill(s.theme().sidebar.bg)
         .window_drag()
         .child(el().grow(1.0))
         .child(right_panel_toggle(s, t));
@@ -1253,14 +1271,14 @@ fn right_panel(s: &AppState, t: &tok::Theme) -> El {
             el().key("right-panel-divider")
                 .w(1.0)
                 .h_full()
-                .fill(color("#141414")),
+                .fill(s.theme().sidebar.border),
         )
         .child(
             col()
                 .key("right-panel-body")
                 .w(240.0)
                 .h_full()
-                .fill(color("#000000"))
+                .fill(s.theme().sidebar.bg)
                 .child(header)
                 .child(
                     text("Right panel")
@@ -1282,7 +1300,7 @@ fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
         .map(|row| row.title.as_str())
         .unwrap_or("New Thread")
         .to_owned();
-    let st = sidebar_style();
+    let st = s.theme().sidebar;
     // aacode：右面板关闭时标题栏右侧为 [右面板切换][右侧窗口按钮]；展开时移入右面板 header。
     let mut trailing = Vec::new();
     if !s.right_panel_open {
@@ -1360,17 +1378,20 @@ fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
 }
 
 fn composer(s: &AppState, t: &tok::Theme) -> El {
-    let input = text_input(&s.composer, TextStyle::new(14.0, 400.0))
-        .key("composer")
-        .single_line()
-        .grow(1.0)
-        .padding(8.0)
-        .radius(6.0)
-        .fill(t.card)
-        .color(t.text)
-        .placeholder("输入消息并发送…", t.text_secondary)
-        .label("Message")
-        .on_edit(|s: &mut AppState| &mut s.composer);
+    let input = text_input(
+        &s.composer,
+        TextStyle::new(s.font_size_prompt as f32, 400.0),
+    )
+    .key("composer")
+    .single_line()
+    .grow(1.0)
+    .padding(8.0)
+    .radius(6.0)
+    .fill(t.card)
+    .color(t.text)
+    .placeholder("输入消息并发送…", t.text_secondary)
+    .label("Message")
+    .on_edit(|s: &mut AppState| &mut s.composer);
     let send = row()
         .key("send")
         .px(14.0)
@@ -1439,6 +1460,19 @@ mod tests {
             window_control_layout: window_buttons::WindowButtonLayout::linux_default(),
             sidebar_width: SIDEBAR_DEFAULT_W,
             interface_font_size: prefs::DEFAULT_INTERFACE_FONT_SIZE,
+            theme_id: theme::ThemeId::T3Code,
+            appearance_mode: theme::AppearanceMode::Dark,
+            appearance_contrast: theme::DEFAULT_APPEARANCE_CONTRAST,
+            glass_opacity: theme::DEFAULT_GLASS_OPACITY,
+            font_size_prompt: 14,
+            font_size_code: 13,
+            font_size_terminal: 12,
+            font_family_sans: String::new(),
+            font_family_code: String::new(),
+            word_wrap: true,
+            separate_fonts: false,
+            shared_panel_width: false,
+            chat_width: "comfortable".to_owned(),
             project_scope: None,
             settings_open: false,
             settings_section: SettingsSection::General,
@@ -1452,6 +1486,7 @@ mod tests {
             env_map_query: TextEdit::default(),
             env_map_selected: None,
             env_map_help_open: false,
+            env_map_zoom: 1.0,
             env_add_open: false,
             env_host: TextEdit::default(),
             env_pairing_code: TextEdit::default(),

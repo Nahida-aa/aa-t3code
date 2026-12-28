@@ -318,3 +318,18 @@
       `T3CODE_PORT is required in desktop development`，需先单独运行 `dev:server`。
       只有打包后的桌面应用才由 `DesktopBackendManager` 自启内嵌 `/server/bin.mjs`。
       本项目的 `just dev-server` + `just dev-client` 分工与上游开发拓扑一致。
+- [x] Map 图例 / 缩放按钮组与主题系统（对齐 t3code v0.1.18
+      [EnvironmentsMap.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/EnvironmentsMap.tsx:1075)、
+      [AppearanceSettingsPanel.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/AppearanceSettingsPanel.tsx)、
+      [TypographySettings.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/TypographySettings.tsx)、
+      [themePalettes.ts](/home/aa/repos/ade_ls/learn_ls/t3code/packages/shared/src/themePalettes.ts:310)、
+      [index.css](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/index.css:1470)）：
+      Map 画布下方新增 `FleetLegend`（`In use` / `Standby` / `Offline` / `Link`，
+      虚线图例使用 `StrokeStyle::with_dash_array`）与 `Zoom out` / `Zoom in` /
+      `Fit the map to view` 按钮组，缩放按 0.8 / 1.25 作用于场景几何（0.5–2.0，Fit 复位 1.0）。
+      新增 `theme.rs` 统一主题系统：默认 `T3 Code` 对应 `index.css` 深色变量
+      （canvas `#0a0a0a`、sidebar `#000000`、border `rgb(255 255 255 / 8%)`），
+      内置 `T3 Chat` / `Grove` / `Ocean` / `Ember` / `Iris` 的 OKLCH 调色板预转 sRGB，
+      `AppearanceMode`（System/Light/Dark）、`appearanceContrast`、`glassOpacity`
+      及 Typography 设置均持久化到 `ui.json` 并驱动 `tok::Theme`、侧边栏与设置页配色。
+      `just prove` 新增 `--appearance` / `--appearance-theme` 两段，并在 Map 段断言图例与缩放按钮。

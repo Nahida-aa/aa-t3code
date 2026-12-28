@@ -61,6 +61,8 @@ lucide_icon!(CHECK, "check");
 lucide_icon!(FOLDER, "folder");
 lucide_icon!(FOLDER_PLUS, "folder-plus");
 lucide_icon!(PLUS, "plus");
+lucide_icon!(MINUS, "minus");
+lucide_icon!(MAXIMIZE, "maximize");
 lucide_icon!(PIN, "pin");
 lucide_icon!(PIN_OFF, "pin-off");
 lucide_icon!(APP_WINDOW, "app-window");

@@ -5,13 +5,14 @@
 
 use rune::tok::type_;
 use rune::{
-    Color, El, LineCap, Shape, TextEdit, TextStyle, Tx, canvas, col, el, icon, row, text,
-    text_input,
+    Color, El, LineCap, Shape, StrokeStyle, TextEdit, TextStyle, Tx, canvas, col, el, icon, row,
+    text, text_input,
 };
 use rune_kit::{Kit, PopupItem, PopupList, headless};
 
 use crate::environments::{self, LOAD_PREFERENCE_VALUES};
 use crate::icons;
+use crate::theme::{self, Palette};
 use crate::{
     AppState, color, connect, persist_client_settings, persist_env_catalog, persist_ui,
     restore_device_defaults, set_interface_font_size,
@@ -33,8 +34,8 @@ const ROW_DESC: TextStyle = TextStyle::new(12.0, 400.0);
 const GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
 const NAV_LABEL: TextStyle = TextStyle::new(13.0, 500.0);
 const NAV_GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
-fn selection_color() -> Color {
-    color("#3b82f6").alpha(0.45)
+fn selection_color(p: Palette) -> Color {
+    p.action.alpha(0.45)
 }
 
 /// t3code `ConnectionsSettings` 的 `pickedEnvironmentsView`（`"map"` / `"list"`）。
@@ -155,36 +156,6 @@ const NAV_GROUPS: &[(Option<&str>, &[SettingsSection])] = &[
     ),
 ];
 
-/// 设置页配色（对齐 t3code v0.1.18 深色主题与侧边栏 token）。
-#[derive(Clone, Copy)]
-struct Palette {
-    bg: Color,
-    nav: Color,
-    divider: Color,
-    fg: Color,
-    muted: Color,
-    icon_muted: Color,
-    hover: Color,
-    selected: Color,
-    card: Color,
-    accent: Color,
-}
-
-fn palette() -> Palette {
-    Palette {
-        bg: color("#0a0a0a"),
-        nav: color("#000000"),
-        divider: color("#141414"),
-        fg: color("#f1f3f7"),
-        muted: color("#a3a3a3"),
-        icon_muted: color("#8a8a8a"),
-        hover: color("#141414"),
-        selected: color("#111111"),
-        card: color("#0d0d0d"),
-        accent: color("#346bf1"),
-    }
-}
-
 /// 从 config snapshot 汇总出的 server 信息，供 Environments / Diagnostics / About 展示。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ServerInfo {
@@ -266,7 +237,7 @@ fn nav_button(
                 .font(NAV_LABEL)
                 .color(if selected { p.fg } else { p.muted })
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         )
 }
 
@@ -290,7 +261,7 @@ fn settings_nav_footer(p: Palette) -> El {
                 .font(type_::BODY)
                 .color(p.muted)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         )
 }
 
@@ -317,7 +288,7 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
         .gap(8.0)
         .radius(6.0)
         .items_center()
-        .fill(color("#111111"))
+        .fill(p.selected)
         .child(icon(&icons::SEARCH, 16.0).color(p.icon_muted))
         .child(
             text_input(&s.settings_search, TextStyle::new(13.0, 500.0))
@@ -354,7 +325,7 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
                 .w(16.0)
                 .h(18.0)
                 .radius(4.0)
-                .border(1.0, color("#2a2a2a"))
+                .border(1.0, p.control_border)
                 .center()
                 .child(text("/".to_owned()).font(type_::LABEL).color(p.icon_muted)),
         );
@@ -384,7 +355,7 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
                     .color(p.muted.alpha(0.8))
                     .px(8.0)
                     .selectable(true)
-                    .selection_color(selection_color()),
+                    .selection_color(selection_color(p)),
             );
         }
         for section in visible {
@@ -408,7 +379,7 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
                 .px(8.0)
                 .py(24.0)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         );
     }
     col()
@@ -429,8 +400,8 @@ fn settings_group(key: &str, rows: Vec<El>, p: Palette) -> El {
         .key(key)
         .w_full()
         .radius(12.0)
-        .border(1.0, color("#262626"))
-        .fill(color("#0d0d0d"));
+        .border(1.0, p.input)
+        .fill(p.card);
     for (idx, item) in rows.into_iter().enumerate() {
         if idx > 0 {
             group = group.child(el().w_full().h(1.0).fill(p.divider));
@@ -473,7 +444,7 @@ fn settings_section_with_title_action(
                 .font(SECTION_TITLE)
                 .color(p.fg)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         );
     if let Some(action) = title_action {
         header = header.child(action);
@@ -509,14 +480,14 @@ fn settings_row(
                 .font(type_::BODY)
                 .color(p.fg)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         )
         .child(
             text(description.to_owned())
                 .font(type_::LABEL)
                 .color(p.muted)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         );
     if let Some(status) = status {
         left = left.child(
@@ -524,7 +495,7 @@ fn settings_row(
                 .font(type_::LABEL)
                 .color(p.muted)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         );
     }
     let mut r = row()
@@ -548,13 +519,13 @@ fn setting_row(title: &str, description: &str, value: &str, p: Palette) -> El {
 }
 
 fn action_button(
-    key: &'static str,
+    key: impl Into<String>,
     label: &'static str,
     p: Palette,
     handler: impl Fn(&mut AppState, &mut Tx) + 'static,
 ) -> El {
     row()
-        .key(key)
+        .key(key.into())
         .h(28.0)
         .px(12.0)
         .radius(6.0)
@@ -569,8 +540,13 @@ fn action_button(
                 .font(type_::LABEL)
                 .color(p.fg)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         )
+}
+
+/// t3code `glassOpacity` 50..=100（默认 80 → 0.64）映射为模态遮罩不透明度。
+fn glass_scrim_alpha(opacity: u8) -> f32 {
+    (opacity.clamp(theme::MIN_GLASS_OPACITY, theme::MAX_GLASS_OPACITY) as f32 / 80.0) * 0.64
 }
 
 /// t3code `EnvironmentRow`：`grid-cols-[auto_minmax(0,1fr)_auto]`、
@@ -625,16 +601,17 @@ fn switch_el(
         .w(30.0)
         .h(18.0)
         .radius(9.0)
-        .fill(if enabled { p.accent } else { color("#2b2b2b") })
+        .fill(if enabled { p.accent } else { p.switch_off })
         .center()
         .role("button")
         .label(if enabled { "Switch off" } else { "Switch on" })
         .on_press(on_toggle)
-        .child(el().w(14.0).h(14.0).radius(7.0).fill(if enabled {
-            color("#f5f5f5")
-        } else {
-            color("#a3a3a3")
-        }))
+        .child(
+            el().w(14.0)
+                .h(14.0)
+                .radius(7.0)
+                .fill(if enabled { p.fg } else { p.muted }),
+        )
 }
 
 /// t3code `Switch` 默认尺寸（桌面 sm 断点）：38×22 轨道 + 18×18 滑块，
@@ -653,7 +630,7 @@ fn switch_el_default(
         .px(2.0)
         .radius(11.0)
         .items_center()
-        .fill(if enabled { p.accent } else { color("#2b2b2b") })
+        .fill(if enabled { p.accent } else { p.switch_off })
         .role("switch")
         .checked(enabled)
         .focusable(true)
@@ -662,11 +639,12 @@ fn switch_el_default(
     if enabled {
         sw = sw.justify_end();
     }
-    sw.child(el().w(18.0).h(18.0).radius(9.0).fill(if enabled {
-        color("#f5f5f5")
-    } else {
-        color("#a3a3a3")
-    }))
+    sw.child(
+        el().w(18.0)
+            .h(18.0)
+            .radius(9.0)
+            .fill(if enabled { p.accent_fg } else { p.muted }),
+    )
 }
 
 /// t3code `EnvironmentRow`：`grid-cols-[auto_minmax(0,1fr)_auto] px-3 sm:px-4 py-2.5 gap-x-3`，
@@ -708,14 +686,14 @@ fn environment_row(data: EnvironmentRowData<'_>, p: Palette) -> El {
                         .font(type_::BODY)
                         .color(p.fg)
                         .selectable(true)
-                        .selection_color(selection_color()),
+                        .selection_color(selection_color(p)),
                 )
                 .child(
                     text(subtitle.to_owned())
                         .font(type_::LABEL)
                         .color(if enabled { p.muted } else { p.muted.alpha(0.6) })
                         .selectable(true)
-                        .selection_color(selection_color()),
+                        .selection_color(selection_color(p)),
                 ),
         );
     if saved_actions {
@@ -861,7 +839,7 @@ fn folded_settings_section(
                 .font(ROW_TITLE)
                 .color(p.fg)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         )
         .child(
             text(summary.to_owned())
@@ -870,7 +848,7 @@ fn folded_settings_section(
                 .grow(1.0)
                 .min_w(40.0)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         );
     if let Some(control) = control {
         header = header.child(control);
@@ -879,8 +857,8 @@ fn folded_settings_section(
         .key(key)
         .w_full()
         .radius(12.0)
-        .border(1.0, color("#262626"))
-        .fill(color("#0d0d0d"))
+        .border(1.0, p.input)
+        .fill(p.card)
         .child(header);
     if let Some(body) = body {
         group = group
@@ -906,21 +884,21 @@ fn settings_header(s: &AppState, p: Palette) -> El {
                 .font(type_::BODY)
                 .color(p.muted)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         )
         .child(
             text("/")
                 .font(type_::BODY)
                 .color(p.icon_muted)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         )
         .child(
             text(s.settings_section.label().to_owned())
                 .font(type_::BODY)
                 .color(p.fg)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         )
         .child(el().grow(1.0))
         .child(
@@ -946,6 +924,441 @@ fn settings_page_container(key: &'static str, page: El) -> El {
         .child(el().grow(1.0))
         .child(page)
         .child(el().grow(1.0))
+}
+
+/// t3code `AppearanceSettingsPanel` 的三段设置：Colors & themes、Interface、Typography。
+fn appearance_page(s: &AppState, p: Palette) -> El {
+    let appearance_mode = s.appearance_mode;
+    let theme_id = s.theme_id;
+    let resolved_appearance = appearance_mode.resolve();
+
+    // `ThemeLibrary` 的 Appearance mode 三格（System / Light / Dark）与主题预览圆点。
+    let mode_tiles = row()
+        .key("appearance-mode-tiles")
+        .w_full()
+        .gap(12.0)
+        .children(
+            theme::AppearanceMode::ALL
+                .iter()
+                .enumerate()
+                .map(|(idx, mode)| {
+                    let active = appearance_mode == *mode;
+                    let preview = if *mode == theme::AppearanceMode::System {
+                        let a = theme_id.preview_colors(theme::Appearance::Light);
+                        let b = theme_id.preview_colors(theme::Appearance::Dark);
+                        [a[0], a[1], b[0], b[1], a[2], b[2]]
+                    } else {
+                        let c = theme_id.preview_colors(mode.resolve());
+                        [c[0], c[1], c[2], c[0], c[1], c[2]]
+                    };
+                    let mut swatches = row().gap(4.0).items_center();
+                    for (i, swatch) in preview.iter().enumerate() {
+                        swatches = swatches.child(
+                            el().key(format!("appearance-mode-{idx}-swatch-{i}"))
+                                .w(14.0)
+                                .h(14.0)
+                                .radius(7.0)
+                                .fill(*swatch),
+                        );
+                    }
+                    col()
+                        .key(format!("appearance-mode-{idx}"))
+                        .grow(1.0)
+                        .gap(8.0)
+                        .px(10.0)
+                        .py(10.0)
+                        .radius(10.0)
+                        .border(1.0, if active { p.action } else { p.control_border })
+                        .fill(if active { p.accent_surface } else { p.card })
+                        .center()
+                        .role("button")
+                        .label(mode.label())
+                        .on_press(move |s: &mut AppState, _: &mut Tx| {
+                            s.appearance_mode = *mode;
+                            persist_ui(s);
+                        })
+                        .child(swatches)
+                        .child(
+                            text(mode.label().to_owned())
+                                .font(TextStyle::new(12.0, 500.0))
+                                .color(if active { p.fg } else { p.muted })
+                                .selectable(true)
+                                .selection_color(selection_color(p)),
+                        )
+                }),
+        );
+
+    let theme_cards = row()
+        .key("appearance-theme-cards")
+        .w_full()
+        .gap(10.0)
+        .children(theme::ThemeId::ALL.iter().enumerate().map(|(idx, id)| {
+            let active = theme_id == *id;
+            let colors = id.preview_colors(resolved_appearance);
+            let circles = row()
+                .gap(4.0)
+                .items_center()
+                .children(colors.iter().enumerate().map(|(i, c)| {
+                    el().key(format!("theme-card-{idx}-dot-{i}"))
+                        .w(16.0)
+                        .h(16.0)
+                        .radius(8.0)
+                        .fill(*c)
+                        .border(1.0, p.border)
+                }));
+            let mut card = col()
+                .key(format!("appearance-theme-card-{idx}"))
+                .grow(1.0)
+                .gap(8.0)
+                .px(10.0)
+                .py(10.0)
+                .radius(10.0)
+                .border(1.0, if active { p.action } else { p.control_border })
+                .fill(if active { p.accent_surface } else { p.card })
+                .role("button")
+                .label(id.label())
+                .on_press(move |s: &mut AppState, _: &mut Tx| {
+                    s.theme_id = *id;
+                    persist_ui(s);
+                })
+                .child(circles)
+                .child(
+                    text(id.label().to_owned())
+                        .font(TextStyle::new(12.0, 500.0))
+                        .color(if active { p.fg } else { p.muted })
+                        .selectable(true)
+                        .selection_color(selection_color(p)),
+                );
+            if active {
+                card = card.child(icon(&icons::CHECK, 12.0).color(p.action));
+            }
+            card
+        }));
+
+    let colors_section = settings_section(
+        "appearance-colors-section",
+        "Colors & themes",
+        None,
+        vec![
+            settings_row(
+                "appearance-mode-row",
+                "Appearance mode",
+                "Choose System, Light, or Dark appearance.",
+                Some(appearance_mode.label()),
+                None,
+                p,
+            ),
+            custom_row("appearance-mode-picker", mode_tiles),
+            settings_row(
+                "appearance-theme-row",
+                "Theme",
+                "Built-in themes from t3code ThemeLibrary.",
+                Some(theme_id.label()),
+                None,
+                p,
+            ),
+            custom_row("appearance-theme-picker", theme_cards),
+        ],
+        p,
+    );
+
+    let contrast = settings_row(
+        "appearance-contrast-row",
+        "Contrast",
+        "Adjust the contrast of colors and borders across the interface.",
+        None,
+        Some(number_stepper(
+            "appearance-contrast",
+            s.appearance_contrast,
+            theme::MIN_APPEARANCE_CONTRAST,
+            theme::MAX_APPEARANCE_CONTRAST,
+            5,
+            "%",
+            p,
+            |s: &mut AppState, value| {
+                s.appearance_contrast = value;
+                persist_ui(s);
+            },
+        )),
+        p,
+    );
+    let glass = settings_row(
+        "appearance-glass-row",
+        "Glass opacity",
+        "Higher values make menus, dialogs, and the composer more solid.",
+        None,
+        Some(number_stepper(
+            "appearance-glass",
+            s.glass_opacity,
+            theme::MIN_GLASS_OPACITY,
+            theme::MAX_GLASS_OPACITY,
+            5,
+            "%",
+            p,
+            |s: &mut AppState, value| {
+                s.glass_opacity = value;
+                persist_ui(s);
+            },
+        )),
+        p,
+    );
+    let shared_panel = settings_row(
+        "appearance-shared-panel-row",
+        "Shared panel width",
+        "Use one right panel width in every thread. When off, each thread keeps its own width.",
+        None,
+        Some(switch_el_default(
+            "appearance-shared-panel-switch".to_owned(),
+            "Use the same right panel width in every thread",
+            s.shared_panel_width,
+            p,
+            |s: &mut AppState, _: &mut Tx| {
+                s.shared_panel_width = !s.shared_panel_width;
+                persist_ui(s);
+            },
+        )),
+        p,
+    );
+    let chat_width = settings_row(
+        "appearance-chat-width-row",
+        "Chat width",
+        "Set how wide messages and the composer can grow on large screens.",
+        None,
+        Some(action_button(
+            "appearance-chat-width-cycle",
+            match s.chat_width.as_str() {
+                "wide" => "Wide",
+                "full" => "Full",
+                _ => "Comfortable",
+            },
+            p,
+            |s: &mut AppState, _: &mut Tx| {
+                s.chat_width = match s.chat_width.as_str() {
+                    "comfortable" => "wide".to_owned(),
+                    "wide" => "full".to_owned(),
+                    _ => "comfortable".to_owned(),
+                };
+                persist_ui(s);
+            },
+        )),
+        p,
+    );
+    let interface_section = settings_section(
+        "appearance-interface-section",
+        "Interface",
+        None,
+        vec![
+            contrast,
+            glass,
+            shared_panel,
+            chat_width,
+            setting_row(
+                "Minimum sidebar width",
+                "t3code resolveThreadSidebarMinimumWidth = max(13rem, 13×fontSizeInterface, ceil(brandWidth))。",
+                &format!(
+                    "{:.0} pt",
+                    crate::resolve_sidebar_minimum_width(s.interface_font_size)
+                ),
+                p,
+            ),
+            setting_row(
+                "Sidebar divider",
+                "1px 全高分割线，与侧边栏和主画布区隔。",
+                &p.divider.hex(),
+                p,
+            ),
+        ],
+        p,
+    );
+
+    let typography_section = settings_section(
+        "appearance-typography-section",
+        "Typography",
+        None,
+        vec![
+            settings_row(
+                "typography-interface-font",
+                "Interface font",
+                "Everything outside code blocks and the terminal.",
+                None,
+                Some(number_stepper(
+                    "typography-interface-size",
+                    s.interface_font_size,
+                    crate::prefs::MIN_INTERFACE_FONT_SIZE,
+                    crate::prefs::MAX_INTERFACE_FONT_SIZE,
+                    1,
+                    "px",
+                    p,
+                    |s: &mut AppState, value| set_interface_font_size(s, value),
+                )),
+                p,
+            ),
+            settings_row(
+                "typography-prompt-font",
+                "Prompt font",
+                "Only the box you write prompts in. Mono works well here.",
+                None,
+                Some(number_stepper(
+                    "typography-prompt-size",
+                    s.font_size_prompt,
+                    12,
+                    20,
+                    1,
+                    "px",
+                    p,
+                    |s: &mut AppState, value| {
+                        s.font_size_prompt = value;
+                        persist_ui(s);
+                    },
+                )),
+                p,
+            ),
+            settings_row(
+                "typography-code-font",
+                "Code font",
+                "Code blocks, diffs, and file previews.",
+                None,
+                Some(number_stepper(
+                    "typography-code-size",
+                    s.font_size_code,
+                    10,
+                    18,
+                    1,
+                    "px",
+                    p,
+                    |s: &mut AppState, value| {
+                        s.font_size_code = value;
+                        persist_ui(s);
+                    },
+                )),
+                p,
+            ),
+            settings_row(
+                "typography-terminal-font",
+                "Terminal font",
+                "Terminal output, independent from code blocks and diffs.",
+                None,
+                Some(number_stepper(
+                    "typography-terminal-size",
+                    s.font_size_terminal,
+                    8,
+                    20,
+                    1,
+                    "px",
+                    p,
+                    |s: &mut AppState, value| {
+                        s.font_size_terminal = value;
+                        persist_ui(s);
+                    },
+                )),
+                p,
+            ),
+            settings_row(
+                "typography-word-wrap",
+                "Word wrap",
+                "Wrap long lines in code blocks, diffs, and file previews by default.",
+                None,
+                Some(switch_el_default(
+                    "typography-word-wrap-switch".to_owned(),
+                    "Wrap code, diffs, and file previews by default",
+                    s.word_wrap,
+                    p,
+                    |s: &mut AppState, _: &mut Tx| {
+                        s.word_wrap = !s.word_wrap;
+                        persist_ui(s);
+                    },
+                )),
+                p,
+            ),
+            settings_row(
+                "typography-separate-fonts",
+                "Separate fonts",
+                "Set the prompt, code, and terminal fonts separately instead of one monospace font.",
+                None,
+                Some(switch_el_default(
+                    "typography-separate-fonts-switch".to_owned(),
+                    "Separate fonts",
+                    s.separate_fonts,
+                    p,
+                    |s: &mut AppState, _: &mut Tx| {
+                        s.separate_fonts = !s.separate_fonts;
+                        persist_ui(s);
+                    },
+                )),
+                p,
+            ),
+        ],
+        p,
+    );
+
+    settings_page_container(
+        "appearance-page",
+        col()
+            .key("appearance-page")
+            .w(SETTINGS_PAGE_W)
+            .gap(32.0)
+            .child(colors_section)
+            .child(interface_section)
+            .child(typography_section),
+    )
+}
+
+/// 自定义整行控件（用于主题卡片与外观模式选择器，占整行宽度）。
+fn custom_row(key: &'static str, control: El) -> El {
+    row().key(key).w_full().px(16.0).py(4.0).child(control)
+}
+
+/// t3code 数值步进器（`-` / 数值 readout / `+`），用于对比度、字号等连续设置。
+#[allow(clippy::too_many_arguments)]
+fn number_stepper(
+    key: &'static str,
+    value: u8,
+    min: u8,
+    max: u8,
+    step: u8,
+    suffix: &str,
+    p: Palette,
+    apply: fn(&mut AppState, u8),
+) -> El {
+    let apply_step = move |s: &mut AppState, delta: i32| {
+        let next = (value as i32 + delta).clamp(min as i32, max as i32) as u8;
+        apply(s, next);
+    };
+    let dec = apply_step;
+    let inc = apply_step;
+    row()
+        .key(key)
+        .gap(6.0)
+        .items_center()
+        .child(action_button(
+            format!("{key}-dec"),
+            "−",
+            p,
+            move |s: &mut AppState, _: &mut Tx| dec(s, -(step as i32)),
+        ))
+        .child(
+            row()
+                .key(format!("{key}-value"))
+                .min_w(56.0)
+                .h(28.0)
+                .px(8.0)
+                .radius(6.0)
+                .center()
+                .fill(p.input)
+                .child(
+                    text(format!("{value}{suffix}"))
+                        .font(TextStyle::new(12.0, 500.0))
+                        .color(p.fg)
+                        .selectable(true)
+                        .selection_color(selection_color(p)),
+                ),
+        )
+        .child(action_button(
+            format!("{key}-inc"),
+            "+",
+            p,
+            move |s: &mut AppState, _: &mut Tx| inc(s, step as i32),
+        ))
 }
 
 fn settings_content(s: &AppState, p: Palette) -> El {
@@ -1023,81 +1436,7 @@ fn settings_content(s: &AppState, p: Palette) -> El {
             ));
         }
         SettingsSection::Appearance => {
-            body = body.child(settings_page_container(
-                "appearance-page",
-                col()
-                    .key("appearance-page")
-                    .w(SETTINGS_PAGE_W)
-                    .gap(32.0)
-                    .child(settings_section(
-                        "appearance-section",
-                        "Appearance",
-                        None,
-                        vec![
-                            setting_row(
-                                "Theme",
-                                "对齐 t3code 深色主题：主画布 #0a0a0a，侧边栏 #000000。",
-                                "Dark",
-                                p,
-                            ),
-                            setting_row(
-                                "Interface font size",
-                                "对齐 t3code fontSizeInterface（12–20）；按 13rem×字号放大侧边栏最小宽度。",
-                                &format!("{} px", s.interface_font_size),
-                                p,
-                            ),
-                            settings_row(
-                                "settings-font-actions",
-                                "Interface font size controls",
-                                "逐步调整接口字号并重算侧边栏最小宽度。",
-                                None,
-                                Some(
-                                    row()
-                                        .gap(8.0)
-                                        .child(action_button(
-                                            "settings-font-dec",
-                                            "− 1px",
-                                            p,
-                                            |s: &mut AppState, _: &mut Tx| {
-                                                set_interface_font_size(
-                                                    s,
-                                                    s.interface_font_size.saturating_sub(1),
-                                                );
-                                            },
-                                        ))
-                                        .child(action_button(
-                                            "settings-font-inc",
-                                            "+ 1px",
-                                            p,
-                                            |s: &mut AppState, _: &mut Tx| {
-                                                set_interface_font_size(
-                                                    s,
-                                                    s.interface_font_size + 1,
-                                                );
-                                            },
-                                        )),
-                                ),
-                                p,
-                            ),
-                            setting_row(
-                                "Minimum sidebar width",
-                                "t3code resolveThreadSidebarMinimumWidth = max(13rem, 13×fontSizeInterface, ceil(brandWidth))。",
-                                &format!(
-                                    "{:.0} pt",
-                                    crate::resolve_sidebar_minimum_width(s.interface_font_size)
-                                ),
-                                p,
-                            ),
-                            setting_row(
-                                "Sidebar divider",
-                                "1px 全高分割线，与侧边栏和主画布区隔。",
-                                "#141414",
-                                p,
-                            ),
-                        ],
-                        p,
-                    )),
-            ));
+            body = body.child(appearance_page(s, p));
         }
         SettingsSection::Environments => {
             body = body.child(environments_page(s, p));
@@ -1231,7 +1570,7 @@ fn env_action_button(
         .px(10.0)
         .radius(6.0)
         .center()
-        .fill(color("#1b1b1b"))
+        .fill(p.border)
         .hover(p.hover)
         .role("button")
         .label(label)
@@ -1241,7 +1580,7 @@ fn env_action_button(
                 .font(type_::LABEL)
                 .color(p.fg)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         )
 }
 
@@ -1261,7 +1600,7 @@ fn env_text_field(
                 .font(type_::LABEL)
                 .color(p.muted)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         )
         .child(
             row()
@@ -1269,7 +1608,7 @@ fn env_text_field(
                 .h(32.0)
                 .px(10.0)
                 .radius(6.0)
-                .border(1.0, color("#2a2a2a"))
+                .border(1.0, p.control_border)
                 .items_center()
                 .child(
                     text_input(field, TextStyle::new(13.0, 400.0))
@@ -1305,15 +1644,11 @@ fn environments_view_toggle(s: &AppState, p: Palette) -> El {
             .radius(6.0)
             .center()
             .fill(if active {
-                color("#242424")
+                p.surface_raised
             } else {
-                color("#00000000")
+                Color::TRANSPARENT
             })
-            .hover(if active {
-                color("#242424")
-            } else {
-                color("#181818")
-            })
+            .hover(if active { p.surface_raised } else { p.hover })
             .role("button")
             .label(label)
             .on_press(move |s: &mut AppState, _: &mut Tx| {
@@ -1325,7 +1660,7 @@ fn environments_view_toggle(s: &AppState, p: Palette) -> El {
                     .font(ROW_TITLE)
                     .color(if active { p.fg } else { p.muted })
                     .selectable(true)
-                    .selection_color(selection_color()),
+                    .selection_color(selection_color(p)),
             )
     };
     row()
@@ -1333,7 +1668,7 @@ fn environments_view_toggle(s: &AppState, p: Palette) -> El {
         .gap(2.0)
         .padding(2.0)
         .radius(8.0)
-        .fill(color("#1b1b1b"))
+        .fill(p.border)
         .role("group")
         .label("Show environments as")
         .child(seg("env-view-map", "Map", EnvironmentsView::Map))
@@ -1352,11 +1687,11 @@ const MAP_ENV_GAP: f32 = 28.0;
 /// 路线配色对齐 `EnvironmentsMap.tsx` 的 `ROUTE_STYLES`：`in-use` 用 `text-success`
 /// （深色主题 `--success: var(--color-emerald-500)` = `#10b981`，宽 1.75）；
 /// 其余状态为低对比灰线。
-fn map_route_wire(in_use: bool) -> (Color, f32) {
+fn map_route_wire(in_use: bool, p: Palette) -> (Color, f32) {
     if in_use {
-        (color("#10b981"), 1.75)
+        (p.success, 1.75)
     } else {
-        (color("#a3a3a3").alpha(0.6), 1.0)
+        (p.muted.alpha(0.6), 1.0)
     }
 }
 
@@ -1454,22 +1789,31 @@ fn environments_map(s: &AppState, p: Palette) -> El {
         if count == 1 { "machine" } else { "machines" }
     );
 
+    // t3code `FleetCanvas` 的缩放：按钮以 0.8 / 1.25 步进改变 z，Fit 复位 1.0。
+    let z = s.env_map_zoom.clamp(0.5, 2.0);
+    let client_w = MAP_CLIENT_W * z;
+    let client_h = MAP_CLIENT_H * z;
+    let env_w = MAP_ENV_W * z;
+    let env_h = MAP_ENV_H * z;
+    let column_gap = MAP_COLUMN_GAP * z;
+    let env_gap = MAP_ENV_GAP * z;
+    let header_h = MAP_HEADER_H * z;
     let canvas_w = SETTINGS_PAGE_W;
-    let env_stack_h = count as f32 * MAP_ENV_H + count.saturating_sub(1) as f32 * MAP_ENV_GAP;
-    let content_h = MAP_HEADER_H + env_stack_h;
+    let env_stack_h = count as f32 * env_h + count.saturating_sub(1) as f32 * env_gap;
+    let content_h = header_h + env_stack_h;
     let canvas_h = (content_h + 56.0).max(180.0);
     let top = (canvas_h - content_h) / 2.0;
-    let env_top = top + MAP_HEADER_H;
+    let env_top = top + header_h;
     let mid_y = env_top + env_stack_h / 2.0;
-    let scene_w = MAP_CLIENT_W + MAP_COLUMN_GAP + MAP_ENV_W;
+    let scene_w = client_w + column_gap + env_w;
     let client_x = ((canvas_w - scene_w) / 2.0).max(16.0);
-    let env_x = client_x + MAP_CLIENT_W + MAP_COLUMN_GAP;
+    let env_x = client_x + client_w + column_gap;
 
     // 路线从客户端节点右缘出发，以 S 曲线接到每张环境卡片左缘。
     let mut wires = Shape::new();
     for (idx, node) in env_nodes.iter().enumerate() {
-        let env_cy = env_top + idx as f32 * (MAP_ENV_H + MAP_ENV_GAP) + MAP_ENV_H / 2.0;
-        let x0 = client_x + MAP_CLIENT_W;
+        let env_cy = env_top + idx as f32 * (env_h + env_gap) + env_h / 2.0;
+        let x0 = client_x + client_w;
         let x1 = env_x;
         let reach = (x1 - x0) / 2.0;
         let d = format!(
@@ -1478,29 +1822,29 @@ fn environments_map(s: &AppState, p: Palette) -> El {
             x1 - reach
         );
         let in_use = node.id == current_id && connected && local_enabled;
-        let (wire_color, width) = map_route_wire(in_use);
+        let (wire_color, width) = map_route_wire(in_use, p);
         wires = wires.stroke_svg(&d, width, LineCap::Round, wire_color);
     }
 
     let client_selected = selected_id == Some(client_node.id.as_str());
     let client_card = row()
         .key("env-map-node-0")
-        .absolute(client_x, mid_y - MAP_CLIENT_H / 2.0)
-        .w(MAP_CLIENT_W)
-        .h(MAP_CLIENT_H)
+        .absolute(client_x, mid_y - client_h / 2.0)
+        .w(client_w)
+        .h(client_h)
         .px(14.0)
         .gap(8.0)
         .items_center()
-        .radius(MAP_CLIENT_H / 2.0)
+        .radius(client_h / 2.0)
         .border(
             1.0,
             if client_selected {
                 p.accent
             } else {
-                color("#49494a")
+                p.control_border
             },
         )
-        .fill(color("#111111"))
+        .fill(p.selected)
         .role("button")
         .label(client_node.label.clone())
         .on_press(|s: &mut AppState, _: &mut Tx| {
@@ -1512,20 +1856,20 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                 .font(TextStyle::new(12.0, 600.0))
                 .color(p.fg)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         );
 
     let mut cards = Vec::new();
     for (idx, node) in env_nodes.iter().enumerate() {
-        let y = env_top + idx as f32 * (MAP_ENV_H + MAP_ENV_GAP);
+        let y = env_top + idx as f32 * (env_h + env_gap);
         let id = node.id.clone();
         let is_selected = selected_id == Some(node.id.as_str());
         cards.push(
             row()
                 .key(format!("env-map-node-{}", idx + 1))
                 .absolute(env_x, y)
-                .w(MAP_ENV_W)
-                .h(MAP_ENV_H)
+                .w(env_w)
+                .h(env_h)
                 .px(10.0)
                 .gap(8.0)
                 .items_center()
@@ -1535,10 +1879,10 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                     if is_selected {
                         p.accent
                     } else {
-                        color("#3e3e3e")
+                        p.control_border
                     },
                 )
-                .fill(color("#111111"))
+                .fill(p.selected)
                 .opacity(if matches[idx] { 1.0 } else { 0.35 })
                 .role("button")
                 .label(node.label.clone())
@@ -1549,7 +1893,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                     el().w(24.0)
                         .h(24.0)
                         .radius(6.0)
-                        .fill(color("#1a1a1a"))
+                        .fill(p.surface_raised)
                         .center()
                         .child(icon(node.kind.icon(), 14.0).color(p.icon_muted)),
                 )
@@ -1563,14 +1907,14 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                                 .font(TextStyle::new(12.0, 600.0))
                                 .color(p.fg)
                                 .selectable(true)
-                                .selection_color(selection_color()),
+                                .selection_color(selection_color(p)),
                         )
                         .child(
                             text(node.subtitle.clone())
                                 .font(TextStyle::new(11.0, 400.0))
                                 .color(p.muted)
                                 .selectable(true)
-                                .selection_color(selection_color()),
+                                .selection_color(selection_color(p)),
                         ),
                 ),
         );
@@ -1585,7 +1929,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
         .gap(12.0)
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
-        .fill(color("#0d0d0d"))
+        .fill(p.card)
         .child(
             row()
                 .key("env-map-search-row")
@@ -1595,7 +1939,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                 .gap(6.0)
                 .radius(6.0)
                 .center()
-                .border(1.0, color("#2a2a2a"))
+                .border(1.0, p.control_border)
                 .child(icon(&icons::SEARCH, 14.0).color(p.icon_muted))
                 .child(
                     text_input(&s.env_map_query, TextStyle::new(12.0, 400.0))
@@ -1615,7 +1959,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                 .font(ROW_DESC)
                 .color(p.muted)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         );
     }
     // `EnvironmentsMap.tsx:960-1015`：问号按钮左侧是 `Link several…` 按钮，
@@ -1630,7 +1974,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                 .radius(6.0)
                 .center()
                 .hover(p.hover)
-                .border(1.0, color("#2a2a2a"))
+                .border(1.0, p.control_border)
                 .role("button")
                 .label("Link several…")
                 .on_press(|s: &mut AppState, _: &mut Tx| {
@@ -1641,7 +1985,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                         .font(type_::LABEL)
                         .color(p.fg)
                         .selectable(true)
-                        .selection_color(selection_color()),
+                        .selection_color(selection_color(p)),
                 ),
         )
         .child(
@@ -1669,8 +2013,8 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                 .py(10.0)
                 .gap(6.0)
                 .radius(8.0)
-                .border(1.0, color("#2a2a2a"))
-                .fill(color("#141414"))
+                .border(1.0, p.control_border)
+                .fill(p.hover)
                 .child(
                     text("Select a machine to manage it.")
                         .font(ROW_DESC)
@@ -1678,7 +2022,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                         .wrap()
                         .color(p.muted)
                         .selectable(true)
-                        .selection_color(selection_color()),
+                        .selection_color(selection_color(p)),
                 )
                 .child(
                     text("Shift-click or Shift-drag to select several")
@@ -1687,7 +2031,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                         .wrap()
                         .color(p.muted)
                         .selectable(true)
-                        .selection_color(selection_color()),
+                        .selection_color(selection_color(p)),
                 )
                 .child(
                     text("A link reaches one machine and stops there.")
@@ -1696,7 +2040,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                         .wrap()
                         .color(p.muted)
                         .selectable(true)
-                        .selection_color(selection_color()),
+                        .selection_color(selection_color(p)),
                 ),
         )
     } else {
@@ -1717,7 +2061,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                 .color(p.muted)
                 .absolute(client_x, top)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         )
         .child(
             text("Environments")
@@ -1726,14 +2070,14 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                 .color(p.muted)
                 .absolute(env_x, top)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         );
 
     let map_canvas = el()
         .key("env-map-canvas")
         .w_full()
         .h(canvas_h)
-        .fill(color("#0a0a0a"))
+        .fill(p.bg)
         .child(column_titles)
         .child(
             canvas(wires)
@@ -1777,7 +2121,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                     .font(ROW_TITLE)
                     .color(p.fg)
                     .selectable(true)
-                    .selection_color(selection_color()),
+                    .selection_color(selection_color(p)),
             )
     };
     let details = col()
@@ -1792,8 +2136,128 @@ fn environments_map(s: &AppState, p: Palette) -> El {
         .w_full()
         .child(toolbar)
         .child(map_canvas)
+        .child(map_legend_bar(s, p))
         .child(details)
         .children(help_popover)
+}
+
+/// `EnvironmentsMap.tsx:1075-1109`：画布下方（不覆盖画布）的图例与缩放按钮组。
+/// 左侧 `FleetLegend` 说明路线颜色/线型，右侧 `Zoom out` / `Zoom in` / `Fit the map to view`。
+fn map_legend_bar(_s: &AppState, p: Palette) -> El {
+    let legend_item = |key: &str, label: &str, stroke: Color, width: f32, dash: &[f32]| {
+        let style = StrokeStyle::new()
+            .with_cap(LineCap::Round)
+            .with_dash_array(dash);
+        row()
+            .key(key)
+            .gap(6.0)
+            .items_center()
+            .child(
+                canvas(Shape::new().stroke_svg_styled("M0 2H18", width, &style, stroke))
+                    .w(18.0)
+                    .h(4.0),
+            )
+            .child(
+                text(label.to_owned())
+                    .font(TextStyle::new(10.0, 400.0))
+                    .color(p.muted)
+                    .selectable(true)
+                    .selection_color(selection_color(p)),
+            )
+    };
+    let legend = row()
+        .key("env-map-legend")
+        .gap(12.0)
+        .items_center()
+        .child(legend_item(
+            "env-map-legend-in-use",
+            "In use",
+            p.success,
+            2.0,
+            &[],
+        ))
+        .child(legend_item(
+            "env-map-legend-standby",
+            "Standby",
+            p.muted.alpha(0.6),
+            1.0,
+            &[],
+        ))
+        .child(legend_item(
+            "env-map-legend-offline",
+            "Offline",
+            p.muted.alpha(0.6),
+            1.0,
+            &[4.0, 4.0],
+        ))
+        .child(
+            row()
+                .key("env-map-legend-link")
+                .gap(6.0)
+                .items_center()
+                .child(
+                    canvas(Shape::new().fill_svg("M0 3L22 0.5V5.5Z", p.fg.alpha(0.7)))
+                        .w(22.0)
+                        .h(6.0),
+                )
+                .child(
+                    text("Link".to_owned())
+                        .font(TextStyle::new(10.0, 400.0))
+                        .color(p.muted)
+                        .selectable(true)
+                        .selection_color(selection_color(p)),
+                ),
+        );
+
+    let zoom_btn =
+        |key: &str, label: &str, glyph: &'static rune::Icon, action: fn(&mut AppState)| {
+            row()
+                .key(key)
+                .w(22.0)
+                .h(22.0)
+                .radius(5.0)
+                .center()
+                .hover(p.hover)
+                .role("button")
+                .label(label)
+                .on_press(move |s: &mut AppState, _: &mut Tx| action(s))
+                .child(icon(glyph, 13.0).color(p.icon_muted))
+        };
+    let controls = row()
+        .key("env-map-zoom-controls")
+        .gap(2.0)
+        .px(2.0)
+        .py(2.0)
+        .radius(8.0)
+        .border(1.0, p.control_border.alpha(0.6))
+        .fill(p.surface_overlay.alpha(0.9))
+        .child(zoom_btn(
+            "env-map-zoom-out",
+            "Zoom out",
+            &icons::MINUS,
+            |s| s.env_map_zoom = (s.env_map_zoom * 0.8).clamp(0.5, 2.0),
+        ))
+        .child(zoom_btn("env-map-zoom-in", "Zoom in", &icons::PLUS, |s| {
+            s.env_map_zoom = (s.env_map_zoom * 1.25).clamp(0.5, 2.0)
+        }))
+        .child(zoom_btn(
+            "env-map-zoom-fit",
+            "Fit the map to view",
+            &icons::MAXIMIZE,
+            |s| s.env_map_zoom = 1.0,
+        ));
+
+    row()
+        .key("env-map-footer")
+        .w_full()
+        .px(12.0)
+        .py(4.0)
+        .gap(12.0)
+        .items_center()
+        .fill(p.bg.alpha(0.5))
+        .child(legend)
+        .child(el().grow(1.0))
+        .child(controls)
 }
 
 /// t3code `LocalEnvironmentSetting` 行说明文案（按开关状态切换）。
@@ -1874,7 +2338,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                 .font(type_::LABEL)
                 .color(p.fg)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         );
 
     // 对齐 `orderPinnedEnvironmentsFirst`：Pinned 在前，Other environments 在后。
@@ -2035,9 +2499,9 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                 row().key("env-add-error").w_full().px(16.0).py(8.0).child(
                     text(s.env_error.clone())
                         .font(type_::LABEL)
-                        .color(color("#f87171"))
+                        .color(p.destructive)
                         .selectable(true)
-                        .selection_color(selection_color()),
+                        .selection_color(selection_color(p)),
                 ),
             );
         }
@@ -2130,7 +2594,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                     .max_w(SETTINGS_PAGE_W - 32.0)
                     .wrap()
                     .selectable(true)
-                    .selection_color(selection_color()),
+                    .selection_color(selection_color(p)),
                 ),
         ];
         for (idx, target) in targets.iter().enumerate() {
@@ -2229,7 +2693,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                     .max_w(SETTINGS_PAGE_W - 32.0)
                     .wrap()
                     .selectable(true)
-                    .selection_color(selection_color()),
+                    .selection_color(selection_color(p)),
                 ),
         ];
         for (idx, target) in targets.iter().enumerate() {
@@ -2330,7 +2794,7 @@ fn sharing_access_page(s: &AppState, p: Palette) -> El {
                 .font(type_::LABEL)
                 .color(p.fg)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         );
 
     let page = col()
@@ -2410,13 +2874,13 @@ fn env_group_heading(key: &'static str, title: &'static str, p: Palette) -> El {
         .w_full()
         .px(16.0)
         .py(6.0)
-        .fill(color("#141414"))
+        .fill(p.hover)
         .child(
             text(title.to_owned())
                 .font(GROUP_HEADING)
                 .color(p.muted)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         )
 }
 fn env_add_dialog_inputs(s: &AppState, p: Palette) -> El {
@@ -2449,7 +2913,7 @@ fn env_add_dialog_inputs(s: &AppState, p: Palette) -> El {
                 .font(TextStyle::new(10.0, 400.0))
                 .color(p.muted)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         )
 }
 
@@ -2461,7 +2925,7 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
     if !s.settings_open || !s.local_env_confirm_open {
         return;
     }
-    let p = palette();
+    let p = s.theme().palette;
     let enabled = s.local_environment_enabled;
     let (title, description, confirm_label) = local_env_confirm_copy(enabled);
 
@@ -2478,7 +2942,7 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
                 .color(p.fg)
                 .wrap()
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         )
         .child(
             text(description.to_owned())
@@ -2487,7 +2951,7 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
                 .color(p.muted)
                 .wrap()
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         );
 
     let cancel = row()
@@ -2496,8 +2960,8 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
         .px(12.0)
         .radius(8.0)
         .center()
-        .border(1.0, color("#2a2a2a"))
-        .fill(color("#111111"))
+        .border(1.0, p.control_border)
+        .fill(p.selected)
         .hover(p.hover)
         .role("button")
         .label("Cancel")
@@ -2509,7 +2973,7 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
                 .font(TextStyle::new(14.0, 500.0))
                 .color(p.fg)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         );
 
     let confirm = row()
@@ -2518,13 +2982,9 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
         .px(12.0)
         .radius(8.0)
         .center()
-        .border(1.0, if enabled { color("#ef4444") } else { p.accent })
-        .fill(if enabled { color("#ef4444") } else { p.accent })
-        .hover(if enabled {
-            color("#dc2626")
-        } else {
-            color("#2f61dd")
-        })
+        .border(1.0, if enabled { p.destructive } else { p.accent })
+        .fill(if enabled { p.destructive } else { p.accent })
+        .hover(if enabled { p.destructive } else { p.action })
         .role("button")
         .label(confirm_label)
         .on_press(|s: &mut AppState, _: &mut Tx| {
@@ -2535,9 +2995,9 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
         .child(
             text(confirm_label.to_owned())
                 .font(TextStyle::new(14.0, 500.0))
-                .color(color("#ffffff"))
+                .color(p.action_fg)
                 .selectable(true)
-                .selection_color(selection_color()),
+                .selection_color(selection_color(p)),
         );
 
     let footer = row()
@@ -2547,8 +3007,8 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
         .gap(8.0)
         .px(24.0)
         .py(16.0)
-        .border_sides([1.0, 0.0, 0.0, 0.0], color("#1b1b1b"))
-        .fill(color("#111111"))
+        .border_sides([1.0, 0.0, 0.0, 0.0], p.border)
+        .fill(p.selected)
         .child(cancel)
         .child(confirm);
 
@@ -2557,14 +3017,16 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
         .w(512.0)
         .radius(16.0)
         .border_layout()
-        .border(1.0, color("#1b1b1b"))
+        .border(1.0, p.border)
         .clip_rounded(16.0)
         .shadow(24.0, 72.0, color("#000000").alpha(0.9))
         .fill(p.bg)
         .child(header)
         .child(footer);
 
-    let scrim = el().fill(color("#0a0a0a").alpha(0.64)).backdrop_blur(4.0);
+    let scrim = el()
+        .fill(p.bg.alpha(glass_scrim_alpha(s.glass_opacity)))
+        .backdrop_blur(4.0);
     headless::AlertDialog::new("local-env-confirm")
         .open(true)
         .label(title)
@@ -2582,7 +3044,7 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
 /// 遮罩 + 居中大面板（1200×760 窗口下 1120×680、40pt 外边距），
 /// 面板内为 240pt 导航 + 1px 分割线 + 右侧内容；会话主区域仍在背景中。
 pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
-    let p = palette();
+    let p = s.theme().palette;
     let surface = row()
         .key("settings-view")
         .w_full()
@@ -2613,7 +3075,7 @@ pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
         // `border_layout()` 让边框像 CSS border-box 一样占据内容区 1px，避免铺满的
         // 子元素把边框盖住（此前 `surface` 的 `w_full/h_full` 正好遮住了整圈边框）。
         .border_layout()
-        .border(1.0, color("#1b1b1b"))
+        .border(1.0, p.border)
         .clip_rounded(16.0)
         .shadow(25.0, 50.0, color("#000000").alpha(0.4))
         .fill(p.bg)
@@ -2623,7 +3085,7 @@ pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
     // `color-mix(in srgb, var(--background) 64%, transparent)` + `backdrop-filter: blur(4px)`。
     let scrim = el()
         .key("settings-dialog-scrim")
-        .fill(color("#0a0a0a").alpha(0.64))
+        .fill(p.bg.alpha(glass_scrim_alpha(s.glass_opacity)))
         .backdrop_blur(4.0);
     headless::Dialog::new("settings-dialog")
         .open(s.settings_open)
@@ -2772,10 +3234,18 @@ mod tests {
 
     #[test]
     fn map_route_in_use_wire_matches_route_styles_success() {
-        let (wire, width) = map_route_wire(true);
+        let (wire, width) = map_route_wire(
+            true,
+            theme::Theme::from_prefs(theme::ThemeId::T3Code, theme::AppearanceMode::Dark, 100)
+                .palette,
+        );
         assert_eq!(wire.hex(), "#10b981ff");
         assert!((width - 1.75).abs() < f32::EPSILON);
-        let (idle, idle_width) = map_route_wire(false);
+        let (idle, idle_width) = map_route_wire(
+            false,
+            theme::Theme::from_prefs(theme::ThemeId::T3Code, theme::AppearanceMode::Dark, 100)
+                .palette,
+        );
         assert!(idle.a < 1.0);
         assert!(idle_width < width);
     }

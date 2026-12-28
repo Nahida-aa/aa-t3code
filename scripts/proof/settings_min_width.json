@@ -1,38 +1,10 @@
 [
-  {
-    "t": 0.5,
-    "type": "wait",
-    "key": "shell-ready",
-    "wait_s": 30.0
-  },
-  {
-    "t": 1.0,
-    "type": "tap",
-    "key": "sidebar-settings"
-  },
-  {
-    "t": 1.5,
-    "type": "tap",
-    "key": "settings-nav-appearance"
-  },
-  {
-    "t": 2.0,
-    "type": "tap",
-    "key": "settings-font-inc"
-  },
-  {
-    "t": 2.5,
-    "type": "tap",
-    "key": "settings-font-inc"
-  },
-  {
-    "t": 3.0,
-    "type": "tap",
-    "key": "settings-font-inc"
-  },
-  {
-    "t": 3.5,
-    "type": "tap",
-    "key": "settings-font-inc"
-  }
+  {"t": 0.5, "type": "wait", "key": "shell-ready", "wait_s": 30.0},
+  {"t": 1.0, "type": "tap", "key": "sidebar-settings"},
+  {"t": 1.5, "type": "tap", "key": "settings-nav-appearance"},
+  {"t": 1.8, "type": "scroll", "dx": 0, "dy": -480, "x": 800, "y": 450},
+  {"t": 2.0, "type": "tap", "key": "typography-interface-size-inc"},
+  {"t": 2.5, "type": "tap", "key": "typography-interface-size-inc"},
+  {"t": 3.0, "type": "tap", "key": "typography-interface-size-inc"},
+  {"t": 3.5, "type": "tap", "key": "typography-interface-size-inc"}
 ]

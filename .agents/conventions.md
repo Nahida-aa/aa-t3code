@@ -39,7 +39,7 @@
 
 ## t3_client
 
-- 多客户端共享边界：`t3_client` / `t3_contracts` / `t3_protocol` 不得依赖 Rune、GUI 或桌面文件路径；平台差异留在各客户端 app/crate。共享层新增依赖时先问「web/WASM、mobile、CLI 能否用」，当前原生 `ureq`/`tungstenite` 是待抽象/feature 化的已知缺口。
+- 多客户端共享边界：`t3_client` / `t3_contracts` / `t3_protocol` 不得依赖 Rune、GUI 或桌面文件路径；平台差异留在各端 app 包（每端一个薄包，入口/打包与 target-specific 依赖放包内）或共享库里的 `cfg(target_arch/os)`/feature。共享层新增依赖时先问「web/WASM、mobile、CLI 能否用」，当前原生 `ureq`/`tungstenite` 是待抽象/feature 化的已知缺口；Rune GUI 端可共享 `t3_ui` 与视图库，CLI 不引入 Rune。
 - 视图不做网络/状态机；所有连接/订阅/游标逻辑在 `crates/t3_client`。
 - 游标 `(sequence, event_log_id)` 成对维护；`thread_cursor` 在 `synchronized` 事件里记录自己的 `eventLogId`，切线程重置、重连保留。
 - 导出/字段必须有消费者或明确的未来职责；清理无用的 `Connection` 访问器与 `supervisor::run`，不要留着「以后可能用」的包装函数。

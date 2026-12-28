@@ -8,7 +8,7 @@ apps/t3code/        Rune 原生桌面客户端（当前已落地；多客户端�
 crates/t3_client/   所有客户端共享的 Rust 客户端运行时（对应 t3code client-runtime）：auth、连接监管、状态机、投影、命令、onboarding、platform 文档
 crates/t3_contracts/ serde 类型：ServerConfig / ShellStreamItem / ThreadStreamItem / projection / ClientSettings
 crates/t3_protocol/ WS 帧、effect/rpc JSON 消息、分块与心跳
-crates/t3_ui/       当前 Rune 桌面端专属可复用 UI：theme、settings 原语、project_tile（绑定 Rune/rune-kit）
+crates/t3_ui/       Rune GUI 通用可复用 UI：theme、settings 原语、project_tile（可被桌面/web/iOS/Android 的 Rune 端共享）
 aa_ui_rune/         跨项目 Rune 原语（aa-stack/packages/ui/aa_ui_rune）：icons、window_buttons、icon_button
 scripts/            proof 交互脚本与 check_tree.py 结构断言
 docs/               上游源码研究、官方开发流程、UI 对齐评审清单
@@ -16,10 +16,10 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 
 约束：**非渲染逻辑一律在 `crates/t3_client`**；`apps/t3code` 的 `view` 只读 `AppState`，网络/状态机在后台线程通过 `Receiver<ClientEvent>` 回传，`poll` 更新状态与视图。
 
-**多客户端边界**：共享 crate（`t3_contracts` / `t3_protocol` / `t3_client`）是**所有客户端**的共同基础，不得依赖 Rune、具体 UI 或无条件的桌面文件系统/原生 HTTP；平台能力由各客户端 app 适配。当前 `t3_client` 仍直接依赖原生 `ureq` / `tungstenite`，且 `t3_client::onboarding` 内含 HTTP 调用——接入 web/WASM 前应把传输与纯协议/状态拆分或 feature 化。`apps/t3code` 的 `state_paths.rs`、文件读写、`t3_ui` 是 Rune 桌面端适配，不应被其他客户端直接调用；新增 `apps/web` / `apps/mobile` / `apps/cli` 时共享领域逻辑下沉到 `t3_client`，平台 UI/存储/传输留在对应 app/crate。命名上当边界真实存在（多客户端并存）时再用目标前缀/目录区分，共享层避免平台前缀。
+**多客户端边界**：共享 crate（`t3_contracts` / `t3_protocol` / `t3_client`）是**所有客户端**的共同基础，不得依赖 Rune、具体 UI 或无条件的桌面文件系统/原生 HTTP；平台能力由各客户端 app 适配。当前 `t3_client` 仍直接依赖原生 `ureq` / `tungstenite`，且 `t3_client::onboarding` 内含 HTTP 调用——接入 web/WASM 前应参考 `opencode-kit` 用 `[target.'cfg(target_arch = "wasm32")'.dependencies]` 或 feature 拆分传输与纯协议/状态。Rune 支持桌面、web(WASM)、iOS、Android，因此 GUI 端可共享 `t3_ui` 与共享视图/状态库；但**每个目标端仍应有独立薄 app 包**（`apps/t3code`、未来 `apps/web`、`apps/ios`、`apps/android`、`apps/cli`）：web 需要 wasm `cdylib` + wasm-bindgen，iOS 需要 `staticlib` + Xcode，Android 需要 `cdylib` + Gradle，CLI 不能依赖 Rune GPU 依赖图。`apps/t3code` 的 `state_paths.rs` 与文件读写是桌面端平台适配，不假定被 web/mobile/CLI 复用；共享 UI/视图从各端 app 提升到库 crate（如 `opencode-desktop` 作为 lib 被 `apps/web` 在 wasm32 依赖）。命名区分只在真实目标边界使用，共享库内靠 `cfg`/feature 处理差异。
 
 **client-runtime 对应关系**：`crates/t3_client` 就是 t3code `packages/client-runtime` 的 Rust 对应层（纯客户端逻辑、不依赖 Rune）：`auth` ↔ 认证/发现，`connection`/`supervisor` ↔ 连接监管，`state`/`shell`/`timeline` ↔ 领域状态与投影，`commands` ↔ operations；`apps/t3code` 只做渲染与平台交互，对应上游 `apps/web` / `apps/desktop`。
-**UI 组件归属**：跨项目通用 Rune 原语 → `aa_ui_rune`；当前 t3code Rune 桌面端视觉/语义绑定但跨视图复用 → `crates/t3_ui`（注意它绑定 Rune/rune-kit，不是跨客户端 UI 层）；单页面/绑定 `AppState` 的业务视图 → `apps/t3code`。未来 web/mobile 客户端应各自建 UI crate，跨客户端的非渲染逻辑放 `t3_client`/`t3_contracts`。
+**UI 组件归属**：跨项目通用 Rune 原语 → `aa_ui_rune`；t3code Rune GUI 视觉/语义绑定但跨视图复用 → `crates/t3_ui`（绑定 Rune/rune-kit，可被桌面/web/iOS/Android 的 Rune 端共享，CLI 不用）；单页面/绑定 `AppState` 的业务视图 → 当前 `apps/t3code`，多端接入时再提升为共享视图库。非渲染逻辑一律放 `t3_client`/`t3_contracts`。
 
 ## apps/t3code 文件职责
 

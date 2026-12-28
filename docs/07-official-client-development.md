@@ -456,3 +456,11 @@
       直接依赖 `ureq`/`tungstenite` 与 onboarding HTTP，接入 web/WASM 前需将传输与纯协议/状态拆分或
       feature 化；多客户端命名区分（如未来 `apps/web`、各端 UI crate）属于真实架构边界，不再依赖
       「单目标应用不需前缀」的假设。
+- [x] 修正多客户端 UI 与包结构判断（2026-12-28）：Rune 官方支持桌面、web(WASM)、
+      iOS、Android（`WEB.md` / `IOS.md` / `ANDROID.md` 及 `examples/web-hello` / `ios-hello` /
+      `android-hello`），因此 GUI 端可共享 Rune 视图与 `crates/t3_ui`，Claude 此前「t3_ui 仅桌面、
+      web/mobile 另建 UI crate」的表述已更正。参考 Rune examples 与 opencode desktop 布局：
+      **每个目标端一个薄 app 包**（不同的 `crate-type`、wasm-bindgen/Xcode/Gradle/打包与
+      target-specific 依赖），共享逻辑与 Rune UI 放库 crate；`apps/web` 可像 opencode 一样在
+      wasm32 下依赖桌面 app 的 lib，`apps/cli` 不引入 Rune；`t3_client` 需按 `target_arch = "wasm32"`
+      拆分原生 `ureq`/`tungstenite` 与浏览器 fetch/WS（对齐 `opencode-kit` 的 target deps）。

@@ -24,6 +24,7 @@ def main() -> int:
     projects_menu = "--projects-menu" in sys.argv[1:]
     labs = "--labs" in sys.argv[1:]
     right_panel = "--right-panel" in sys.argv[1:]
+    environments = "--environments" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -216,9 +217,9 @@ def main() -> int:
     labels: list[str] = []
     walk(a11y, labels)
     stats = next((s for s in labels if "项目" in s and "线程" in s), None)
-    if not (settings or settings_nav or min_width or labs):
+    if not (settings or settings_nav or min_width or labs or environments):
         check(stats is not None, "缺少状态统计行")
-    if stats and not new_thread and not (settings or settings_nav or min_width or labs):
+    if stats and not new_thread and not (settings or settings_nav or min_width or labs or environments):
         m = re.search(r"线程 (\d+) · 时间线 (\d+) 项", stats)
         check(m is not None, f"状态统计格式异常: {stats}")
         if m:
@@ -341,7 +342,37 @@ def main() -> int:
     if settings_nav:
         check("settings-nav-connections" in by_key, "设置页导航缺少 Environments 入口")
         check("Environments" in texts, "设置页未切换到 Environments 内容")
-        check("Server" in texts, "Environments 内容缺少 Server 设置项")
+        # t3code v0.1.18 ConnectionsSettings 的 Environments 结构：
+        # 标题行 Add environment、分组标题 Pinned、EnvironmentRow、
+        # 折叠的 Load balancing / Pull request sharing。
+        check("env-section" in by_key, "Environments 缺少 SettingsSection")
+        check("env-section-group" in by_key, "Environments 缺少 SettingsGroup")
+        check("env-add-action" in by_key, "Environments 标题行缺少 Add environment")
+        check("Add environment" in texts, "Environments 缺少 Add environment 文案")
+        check("Pinned" in texts, "Environments 缺少 Pinned 分组标题")
+        check("env-row-current" in by_key, "Environments 缺少 EnvironmentRow")
+        check("env-row-current-active" not in by_key, "EnvironmentRow 不应有额外状态圆点")
+        for suffix in ("pin", "switch", "more"):
+            check(
+                f"env-row-current-{suffix}" in by_key,
+                f"EnvironmentRow 缺少 {suffix} 操作",
+            )
+        check("env-load-balancing" in by_key, "Environments 缺少 Load balancing 折叠项")
+        check("env-pr-routing" in by_key, "Environments 缺少 Pull request sharing 折叠项")
+        env_page = by_key.get("env-page")
+        if env_page:
+            check(
+                abs(env_page["rect"][2] - 831.0) < 1.0,
+                f"Environments 页面宽度不是 879-2×24=831pt: {env_page['rect']}",
+            )
+            content = by_key.get("settings-content")
+            if content:
+                check(
+                    env_page["rect"][0] >= content["rect"][0]
+                    and env_page["rect"][0] + env_page["rect"][2]
+                    <= content["rect"][0] + content["rect"][2] + 0.01,
+                    f"Environments 页面超出内容区: {env_page['rect']} vs {content['rect']}",
+                )
     if settings_close:
         check(settings_view is None, "点击关闭后仍停留在设置模态")
         check("settings-panel" not in by_key, "点击关闭后模态面板未消失")
@@ -350,6 +381,12 @@ def main() -> int:
     if labs:
         check("Labs" in texts, "Labs 设置页未显示标题")
         check("Experimental features" in texts, "Labs 设置页缺少 Experimental features")
+    if environments:
+        check("Other environments" in texts, "取消 Pinned 后应显示 Other environments 分组")
+        check("Pinned" not in texts or "env-pinned-heading" not in by_key, "取消 Pinned 后不应显示 Pinned 分组")
+        check("env-load-balancing-body" in by_key, "Load balancing 展开后缺少内容")
+        check("Add Environment" in texts, "点击 Add environment 后未显示 Add Environment 对话框内容")
+        check("settings-connect" in by_key, "Add Environment 对话框缺少 Connect 操作")
 
     if failures:
         for f in failures:
@@ -370,6 +407,7 @@ def main() -> int:
             (projects_menu, " + Projects 菜单"),
             (labs, " + Labs 设置"),
             (right_panel, " + 右面板展开"),
+            (environments, " + Environments 交互"),
         ] if flag),
         "",
     )

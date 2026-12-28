@@ -11,6 +11,10 @@ use crate::icons;
 use crate::{AppState, color, connect, restore_device_defaults, set_interface_font_size};
 use t3_contracts::ServerConfig;
 
+/// 设置内容区 879pt 内按 t3code `WorkspacePageContainer` 的左右 24pt 留白居中，
+/// 页面可用宽度 831pt（大窗口下由 `max-w-4xl` = 896pt 封顶）。
+const SETTINGS_PAGE_W: f32 = 831.0;
+
 /// t3code `SettingsSidebarNav`: `w-60` = 15rem = 240pt。
 pub const SETTINGS_NAV_W: f32 = 240.0;
 
@@ -339,28 +343,111 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
         .child(settings_nav_footer(p))
 }
 
-fn setting_row(title: &str, description: &str, value: &str, p: Palette) -> El {
-    col()
-        .key(format!("setting-row-{title}"))
+/// t3code `SettingsGroup`：`rounded-xl border border-border/60 bg-card/40`，
+/// 行间用 1px `border-border/50` 分隔，而不是每张卡片独立描边。
+fn settings_group(key: &str, rows: Vec<El>, p: Palette) -> El {
+    let mut group = col()
+        .key(key)
         .w_full()
-        .px(14.0)
-        .py(10.0)
-        .gap(4.0)
-        .fill(p.card)
-        .selection_group(true)
-        .child(text(title).font(type_::BODY).color(p.fg).selectable(true))
+        .radius(12.0)
+        .border(1.0, color("#262626"))
+        .fill(color("#0d0d0d"))
+        .selection_group(true);
+    for (idx, item) in rows.into_iter().enumerate() {
+        if idx > 0 {
+            group = group.child(el().w_full().h(1.0).fill(p.divider));
+        }
+        group = group.child(item);
+    }
+    group
+}
+
+/// t3code `SettingsSection`：16px 半粗标题（含 titleAction / headerAction），
+/// 下方是带圆角边框的 `SettingsGroup`。
+fn settings_section(
+    key: &'static str,
+    title: &str,
+    header_action: Option<El>,
+    rows: Vec<El>,
+    p: Palette,
+) -> El {
+    let mut header = row()
+        .key(format!("{key}-header"))
+        .w_full()
+        .h(28.0)
+        .gap(8.0)
+        .items_center()
         .child(
-            text(description)
+            text(title.to_owned())
+                .font(type_::TITLE)
+                .color(p.fg)
+                .selectable(true),
+        )
+        .child(el().grow(1.0));
+    if let Some(action) = header_action {
+        header = header.child(action);
+    }
+    col()
+        .key(key)
+        .w_full()
+        .gap(10.0)
+        .child(header)
+        .child(settings_group(&format!("{key}-group"), rows, p))
+}
+
+/// t3code `SettingsRow`：左侧 title + description，右侧 status / control。
+fn settings_row(
+    key: &'static str,
+    title: &str,
+    description: &str,
+    status: Option<&str>,
+    control: Option<El>,
+    p: Palette,
+) -> El {
+    let mut r = row()
+        .key(key)
+        .w_full()
+        .px(16.0)
+        .py(12.0)
+        .gap(12.0)
+        .items_center()
+        .selection_group(true)
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(4.0)
+                .child(
+                    text(title.to_owned())
+                        .font(type_::BODY)
+                        .color(p.fg)
+                        .selectable(true),
+                )
+                .child(
+                    text(description.to_owned())
+                        .font(type_::LABEL)
+                        .color(p.muted)
+                        .selectable(true),
+                ),
+        );
+    if let Some(status) = status {
+        r = r.child(
+            text(status.to_owned())
                 .font(type_::LABEL)
                 .color(p.muted)
                 .selectable(true),
-        )
-        .child(
-            text(value)
-                .font(type_::LABEL)
-                .color(p.accent)
-                .selectable(true),
-        )
+        );
+    }
+    if let Some(control) = control {
+        r = r.child(control);
+    }
+    r
+}
+
+/// t3code `SettingsRow` 的只读值展示（title + description + 右侧值）。
+fn setting_row(title: &str, description: &str, value: &str, p: Palette) -> El {
+    let key: &'static str = Box::leak(format!("setting-row-{title}").into_boxed_str());
+    settings_row(key, title, description, Some(value), None, p)
 }
 
 fn action_button(
@@ -383,14 +470,180 @@ fn action_button(
         .child(text(label).font(type_::LABEL).color(p.fg).selectable(true))
 }
 
+/// t3code `EnvironmentRow`：`grid-cols-[auto_minmax(0,1fr)_auto]`、
+/// 机器图标 + 名称/副标题 + 右侧操作（Pin、Switch、更多）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EnvironmentKind {
+    Laptop,
+    Server,
+}
+
+impl EnvironmentKind {
+    fn icon(self) -> &'static rune::Icon {
+        match self {
+            Self::Laptop => &icons::LAPTOP,
+            Self::Server => &icons::SERVER,
+        }
+    }
+}
+
+struct EnvironmentRowData<'a> {
+    key: &'static str,
+    kind: EnvironmentKind,
+    label: &'a str,
+    subtitle: &'a str,
+    enabled: bool,
+    pinned: bool,
+}
+
+fn environment_row(
+    data: EnvironmentRowData<'_>,
+    p: Palette,
+    on_toggle: impl Fn(&mut AppState, &mut Tx) + 'static,
+    on_pin: impl Fn(&mut AppState, &mut Tx) + 'static,
+) -> El {
+    let EnvironmentRowData {
+        key,
+        kind,
+        label,
+        subtitle,
+        enabled,
+        pinned,
+    } = data;
+    let pin_glyph = if pinned { &icons::PIN } else { &icons::PIN_OFF };
+    let pin_color = if pinned { p.fg } else { p.icon_muted };
+    let switch_fill = if enabled { p.accent } else { color("#2b2b2b") };
+    let knob_color = if enabled {
+        color("#f5f5f5")
+    } else {
+        color("#a3a3a3")
+    };
+    row()
+        .key(key)
+        .w_full()
+        .px(16.0)
+        .py(10.0)
+        .gap(12.0)
+        .items_center()
+        .selection_group(true)
+        .child(icon(kind.icon(), 16.0).color(p.icon_muted))
+        .child(
+            col().grow(1.0).min_w(0.0).gap(3.0).child(
+                row()
+                    .gap(8.0)
+                    .items_center()
+                    .child(
+                        text(label.to_owned())
+                            .font(type_::BODY)
+                            .color(p.fg)
+                            .selectable(true),
+                    )
+                    .child(
+                        text(subtitle.to_owned())
+                            .font(type_::LABEL)
+                            .color(if enabled { p.muted } else { p.muted.alpha(0.6) })
+                            .selectable(true),
+                    ),
+            ),
+        )
+        .child(
+            row()
+                .key(format!("{key}-pin"))
+                .w(22.0)
+                .h(22.0)
+                .radius(5.0)
+                .center()
+                .hover(p.hover)
+                .role("button")
+                .label(if pinned { "Unpin" } else { "Pin" })
+                .on_press(on_pin)
+                .child(icon(pin_glyph, 14.0).color(pin_color)),
+        )
+        .child(
+            row()
+                .key(format!("{key}-switch"))
+                .w(30.0)
+                .h(18.0)
+                .radius(9.0)
+                .fill(switch_fill)
+                .center()
+                .role("button")
+                .label(if enabled { "Switch off" } else { "Switch on" })
+                .on_press(on_toggle)
+                .child(
+                    el().key(format!("{key}-knob"))
+                        .w(14.0)
+                        .h(14.0)
+                        .radius(7.0)
+                        .fill(knob_color),
+                ),
+        )
+        .child(
+            row()
+                .key(format!("{key}-more"))
+                .w(22.0)
+                .h(22.0)
+                .radius(5.0)
+                .center()
+                .hover(p.hover)
+                .role("button")
+                .label("More actions")
+                .child(icon(&icons::ELLIPSIS, 14.0).color(p.icon_muted)),
+        )
+}
+
+/// t3code `FoldedSettingsSection`：折叠行 + chevron + 右侧控件，展开后是设置组。
+fn folded_settings_section(
+    key: &'static str,
+    title: &str,
+    summary: &str,
+    p: Palette,
+    on_toggle: impl Fn(&mut AppState, &mut Tx) + 'static,
+    body: Option<El>,
+) -> El {
+    let mut section = col().key(key).w_full().gap(10.0).child(
+        row()
+            .key(format!("{key}-header"))
+            .w_full()
+            .h(40.0)
+            .px(16.0)
+            .gap(8.0)
+            .items_center()
+            .radius(12.0)
+            .border(1.0, color("#262626"))
+            .fill(color("#0d0d0d"))
+            .role("button")
+            .label(title.to_owned())
+            .on_press(on_toggle)
+            .child(icon(&icons::CHEVRON_RIGHT, 14.0).color(p.icon_muted))
+            .child(
+                text(title.to_owned())
+                    .font(type_::BODY)
+                    .color(p.fg)
+                    .selectable(true),
+            )
+            .child(
+                text(summary.to_owned())
+                    .font(type_::LABEL)
+                    .color(p.muted)
+                    .selectable(true),
+            ),
+    );
+    if let Some(body) = body {
+        section = section.child(body);
+    }
+    section
+}
+
 fn settings_content(s: &AppState, p: Palette) -> El {
     let title = s.settings_section.label().to_owned();
+    let padded = s.settings_section != SettingsSection::Environments;
     let mut body = col()
         .key("settings-content")
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .px(24.0)
+        .px(if padded { 24.0 } else { 0.0 })
         .py(16.0)
         .gap(12.0)
         .selection_group(true)
@@ -519,29 +772,196 @@ fn settings_content(s: &AppState, p: Palette) -> El {
                 ));
         }
         SettingsSection::Environments => {
-            body = body
-                .child(setting_row(
-                    "Server",
-                    "当前连接的 t3code server 地址。",
-                    &s.server_url,
-                    p,
-                ))
-                .child(setting_row(
-                    "Environment",
-                    "配置快照中的环境名称与 ID。",
-                    &format!("{} · {}", info.label, info.environment_id),
-                    p,
-                ))
-                .child(action_button(
-                    "settings-connect",
-                    if s.rx.is_some() {
-                        "已连接"
+            // 对齐 t3code v0.1.18 `ConnectionsSettings` 的 `Environments` 视图：
+            // `SettingsPageContainer(max-w-4xl)` → `SettingsSection("Environments")`
+            // 标题右侧 `Add environment`、分组标题 `Pinned` / `Other environments`、
+            // `EnvironmentRow`（机器图标、名称、副标题、Pin、Switch、更多操作），
+            // 下方为折叠的 `Load balancing` / `Pull request sharing`。
+            let connected = s.rx.is_some();
+            let add_action = row()
+                .key("env-add-action")
+                .h(28.0)
+                .px(8.0)
+                .gap(6.0)
+                .radius(6.0)
+                .center()
+                .hover(p.hover)
+                .role("button")
+                .label("Add environment")
+                .on_press(|s: &mut AppState, _: &mut Tx| s.env_add_open = !s.env_add_open)
+                .child(icon(&icons::PLUS, 14.0).color(p.fg))
+                .child(
+                    text("Add environment")
+                        .font(type_::LABEL)
+                        .color(p.fg)
+                        .selectable(true),
+                );
+
+            let transport = if connected {
+                "This machine · Connected"
+            } else {
+                "Remote link · Disconnected"
+            };
+            let subtitle = transport.to_owned();
+            let env_row = environment_row(
+                EnvironmentRowData {
+                    key: "env-row-current",
+                    kind: if connected {
+                        EnvironmentKind::Laptop
                     } else {
-                        "Connect"
+                        EnvironmentKind::Server
                     },
+                    label: &info.label,
+                    subtitle: &subtitle,
+                    enabled: s.env_enabled,
+                    pinned: s.env_pinned,
+                },
+                p,
+                |s: &mut AppState, _: &mut Tx| {
+                    s.env_enabled = !s.env_enabled;
+                },
+                |s: &mut AppState, _: &mut Tx| {
+                    s.env_pinned = !s.env_pinned;
+                },
+            );
+
+            let mut rows: Vec<El> = Vec::new();
+            if s.env_pinned {
+                rows.push(
+                    row()
+                        .key("env-pinned-heading")
+                        .w_full()
+                        .px(16.0)
+                        .py(6.0)
+                        .fill(color("#141414"))
+                        .child(
+                            text("Pinned")
+                                .font(type_::LABEL)
+                                .color(p.muted)
+                                .selectable(true),
+                        ),
+                );
+            }
+            rows.push(env_row);
+            if !s.env_pinned {
+                rows.push(
+                    row()
+                        .key("env-other-heading")
+                        .w_full()
+                        .px(16.0)
+                        .py(6.0)
+                        .fill(color("#141414"))
+                        .child(
+                            text("Other environments")
+                                .font(type_::LABEL)
+                                .color(p.muted)
+                                .selectable(true),
+                        ),
+                );
+            }
+
+            let mut page = col()
+                .key("env-page")
+                .w(SETTINGS_PAGE_W)
+                .gap(24.0)
+                .selection_group(true)
+                .child(settings_section(
+                    "env-section",
+                    "Environments",
+                    Some(add_action),
+                    rows,
                     p,
-                    |s: &mut AppState, _: &mut Tx| connect(s),
                 ));
+
+            if s.env_add_open {
+                page = page.child(settings_section(
+                    "env-add-section",
+                    "Add Environment",
+                    None,
+                    vec![
+                        setting_row(
+                            "Pair another environment",
+                            "Pair another environment to this client.",
+                            &s.server_url,
+                            p,
+                        ),
+                        settings_row(
+                            "env-add-actions",
+                            "Connection",
+                            "当前客户端直连的 t3code server。",
+                            None,
+                            Some(action_button(
+                                "settings-connect",
+                                if connected { "Connected" } else { "Connect" },
+                                p,
+                                |s: &mut AppState, _: &mut Tx| connect(s),
+                            )),
+                            p,
+                        ),
+                    ],
+                    p,
+                ));
+            }
+
+            page = page.child(folded_settings_section(
+                "env-load-balancing",
+                "Load balancing",
+                if s.env_load_balancing_open { "On" } else { "Off" },
+                p,
+                |s: &mut AppState, _: &mut Tx| {
+                    s.env_load_balancing_open = !s.env_load_balancing_open;
+                },
+                if s.env_load_balancing_open {
+                    Some(settings_section(
+                        "env-load-balancing-body",
+                        "Load balancing",
+                        None,
+                        vec![setting_row(
+                            "Load balancing",
+                            "New threads in shared projects start on the machine with the most free CPU and memory.",
+                            "Off",
+                            p,
+                        )],
+                        p,
+                    ))
+                } else {
+                    None
+                },
+            ));
+            page = page.child(folded_settings_section(
+                "env-pr-routing",
+                "Pull request sharing",
+                "Off",
+                p,
+                |s: &mut AppState, _: &mut Tx| {
+                    s.env_pr_routing_open = !s.env_pr_routing_open;
+                },
+                if s.env_pr_routing_open {
+                    Some(settings_section(
+                        "env-pr-routing-body",
+                        "Pull request sharing",
+                        None,
+                        vec![setting_row(
+                            "Pull request sharing",
+                            "Machines you trust here can read PR data through each other's source control access.",
+                            "Off",
+                            p,
+                        )],
+                        p,
+                    ))
+                } else {
+                    None
+                },
+            ));
+
+            body = body.child(
+                row()
+                    .key("env-page-wrap")
+                    .w_full()
+                    .child(el().grow(1.0))
+                    .child(page)
+                    .child(el().grow(1.0)),
+            );
         }
         SettingsSection::Diagnostics => {
             body = body

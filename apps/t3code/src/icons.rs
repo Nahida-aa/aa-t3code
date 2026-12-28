@@ -58,6 +58,12 @@ lucide_icon!(LOG_IN, "log-in");
 lucide_icon!(CHECK, "check");
 lucide_icon!(FOLDER, "folder");
 lucide_icon!(FOLDER_PLUS, "folder-plus");
+lucide_icon!(PLUS, "plus");
+lucide_icon!(PIN, "pin");
+lucide_icon!(PIN_OFF, "pin-off");
+lucide_icon!(LAPTOP, "laptop");
+lucide_icon!(CHEVRON_RIGHT, "chevron-right");
+lucide_icon!(ELLIPSIS, "ellipsis");
 
 #[cfg(test)]
 mod tests {
@@ -99,6 +105,12 @@ mod tests {
             SETTINGS.body,
             FOLDER_PLUS.body,
             FOLDER.body,
+            PLUS.body,
+            PIN.body,
+            PIN_OFF.body,
+            LAPTOP.body,
+            CHEVRON_RIGHT.body,
+            ELLIPSIS.body,
         ] {
             assert!(
                 body.contains("fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\""),

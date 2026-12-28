@@ -212,3 +212,21 @@
       按钮为 24×24 圆形 hover（默认透明）+ 22pt 图标（与之前 Rune 原生符号观感一致）；
       `just prove` 校验窗口按钮静止填充透明、折叠后不消失与 `--right-panel` 切换按钮位置；
       标题栏与主区域去掉「已连接 / 已同步 / server URL」等常驻状态文字，保持画面干净。
+- [x] Settings / Environments 严格对齐 t3code v0.1.18
+      （[ConnectionsSettings.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/ConnectionsSettings.tsx)
+      的 `Environments` 视图、[settingsLayout.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/settingsLayout.tsx)
+      的 `SettingsSection` / `SettingsRow` / `SettingsPageContainer`、
+      [SettingsGroup.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/SettingsGroup.tsx)、
+      [EnvironmentRow.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/EnvironmentRow.tsx)、
+      [SavedEnvironmentRows.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/SavedEnvironmentRows.tsx)、
+      [FoldedSettingsSection.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/FoldedSettingsSection.tsx)）：
+      `settings.rs` 抽出共用的 `settings_section` / `settings_group` / `settings_row` /
+      `environment_row` / `folded_settings_section` 原语，Environments 页面宽 831pt
+      （对应 `max-w-4xl` + 左右 24pt 留白），标题行左侧 `Environments`、右侧 `Add environment`
+      （lucide `Plus`），分组标题 `Pinned` / `Other environments`，EnvironmentRow 使用
+      `Laptop` / `Server` 机器图标 + 名称 + `This machine · Connected` 副标题 +
+      `Pin` / `PinOff`、`Switch`、`Ellipsis` 操作；下方为折叠的 `Load balancing` 与
+      `Pull request sharing`。所需 lucide SVG 均从同款 `lucide-react v0.564.0` 导出。
+      `just prove` 扩展 `--settings-nav` 校验结构、`--environments` 校验 Pin/折叠/Add
+      交互；同时把 proof 采样时刻提到 `--at 10.0`，规避 dev server 冷启动订阅耗时
+      导致的偶发空快照（不放松任何断言）。

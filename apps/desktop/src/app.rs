@@ -128,6 +128,7 @@ pub(crate) struct AppState {
     pub(crate) env_rename_id: Option<String>,
     pub(crate) env_rename: TextEdit,
     pub(crate) env_load_balancing_open: bool,
+    pub(crate) env_lb_selects: std::collections::HashMap<String, rune_kit::SelectState>,
     pub(crate) env_pr_routing_open: bool,
     pub(crate) env_routes_open: Option<(String, String)>,
     /// rune-kit `Select` 的打开/高亮状态由组件自身持有。
@@ -370,6 +371,7 @@ fn state_from_prefs(
         env_rename_id: None,
         env_rename: TextEdit::default(),
         env_load_balancing_open: false,
+        env_lb_selects: std::collections::HashMap::new(),
         env_pr_routing_open: false,
         env_routes_open: None,
         language_select: rune_kit::SelectState::default(),
@@ -727,6 +729,25 @@ pub(crate) fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             el()
         })
         .children(layer)
+}
+
+static CLOSED_LOAD_BALANCING_SELECT: rune_kit::SelectState = rune_kit::SelectState::new();
+
+impl t3_ui::settings::LoadBalancingHost for AppState {
+    fn load_balancing_select_state(&self, environment_id: &str) -> &rune_kit::SelectState {
+        self.env_lb_selects
+            .get(environment_id)
+            .unwrap_or(&CLOSED_LOAD_BALANCING_SELECT)
+    }
+
+    fn load_balancing_select_state_mut(
+        &mut self,
+        environment_id: &str,
+    ) -> &mut rune_kit::SelectState {
+        self.env_lb_selects
+            .entry(environment_id.to_owned())
+            .or_default()
+    }
 }
 
 #[cfg(test)]

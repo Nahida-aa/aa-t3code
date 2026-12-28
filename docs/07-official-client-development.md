@@ -477,3 +477,17 @@
       清理临时文件；读取/解码/写入错误显式返回，`prefs.rs`、`environments.rs`、`app.rs` 记录警告
       并保留启动回退。补单测：round-trip + 换行/临时文件清理、覆盖写、缺失返回 None、损坏 JSON 报错、
       写入失败保留原文件、权限保留、symlink 保留。
+- [x] Load balancing 组件下沉 t3_ui（2026-12-29）：新增 `crates/t3_ui/src/settings/load_balancing.rs`，
+      对齐上游 `apps/web/src/components/settings/LoadBalancingSettings.tsx`：
+      - `LoadPreference` 枚举 + `ALL` 顺序（Prefer/Normal/Less often/Manual only）、
+        `from_weight` 按桶归一（50/缺失→Normal、0→Manual only、<50→Less often、其余→Prefer）、
+        `summarize_load_preferences` 摘要；移除 `environments.rs` 的 `LOAD_PREFERENCE_VALUES` /
+        `load_preference_label` 精确匹配实现；
+      - 控件从循环按钮改为 `rune_kit::Select`（宽 128、Field、关闭自动均衡时禁用），三处 select 展开状态
+        由 `LoadBalancingHost` 存在 `AppState.env_lb_selects`；overlay 经 `settings_content` 传入的
+        `page_overlays` 挂到窗口根 layer；
+      - 对齐上游选项顺序；摘要显示当前跑非 Normal 环境或 `Off`；`environment_row_shell` 抽到 t3_ui
+        供 Environments 列表与 load balancing 行共用；
+      - proof 更新：`environments` 场景改为点开 select 并选 `Prefer`，check_tree 改验
+        `env-load-balancing-row-0`；单测覆盖权重归一、摘要拼接与选项顺序。
+      已知差异：上游在环境数 < 2 时隐藏该区块，我们的演示/证明数据只有 1 个环境，暂保留展示待对齐。

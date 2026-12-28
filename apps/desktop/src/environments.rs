@@ -18,10 +18,6 @@ use crate::state_files::JsonFileError;
 use t3_client::platform::storage_document::ConnectionCatalogDocument;
 use t3_contracts::settings::ClientSettings;
 
-/// 对齐 t3code `LoadBalancingSettings` 的 `preferences` 顺序：
-/// `Normal` 为默认，点击后依次 `Prefer` → `Less often` → `Manual only`。
-pub const LOAD_PREFERENCE_VALUES: [u16; 4] = [50, 100, 25, 0];
-
 pub fn catalog_path() -> Option<PathBuf> {
     crate::state_paths::state_path(crate::state_paths::CONNECTION_CATALOG_FILE_NAME)
 }
@@ -78,15 +74,6 @@ pub fn save_client_settings(settings: &ClientSettings) -> Result<(), JsonFileErr
     crate::state_files::save_json(&path, settings)
 }
 
-pub fn load_preference_label(weight: u16) -> &'static str {
-    match weight {
-        100 => "Prefer",
-        25 => "Less often",
-        0 => "Manual only",
-        _ => "Normal",
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,8 +121,6 @@ mod tests {
         let loaded: ClientSettings = serde_json::from_str(&raw).unwrap();
         assert_eq!(loaded, settings);
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(load_preference_label(0), "Manual only");
-        assert_eq!(load_preference_label(100), "Prefer");
     }
 
     fn catalog_path_for(dir: &std::path::Path) -> PathBuf {

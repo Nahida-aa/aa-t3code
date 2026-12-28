@@ -38,7 +38,12 @@
   {
     "t": 3.0,
     "type": "tap",
-    "key": "env-lb-cycle-0"
+    "key": "env-load-balancing-select-0-trigger"
+  },
+  {
+    "t": 3.2,
+    "type": "tap",
+    "key": "env-load-balancing-select-0-option-100"
   },
   {
     "t": 3.4,

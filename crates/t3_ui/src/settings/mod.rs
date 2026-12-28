@@ -5,11 +5,17 @@
 //! 不绑定 `AppState` 或任何页面数据。
 
 use rune::tok::type_;
-use rune::{Color, El, TextStyle, Tx, col, el, icon, row, text};
+use rune::{Color, El, Icon, TextStyle, Tx, col, el, icon, row, text};
 
 use crate::theme::{self, Palette};
 
 use aa_ui_rune::icons;
+
+pub mod load_balancing;
+pub use load_balancing::{
+    LoadBalancingEnvironment, LoadBalancingHost, LoadBalancingSettings, LoadPreference,
+    summarize_load_preferences,
+};
 
 /// t3code Tailwind 字体标度：section 标题 text-base/600、行标题 text-sm/500、
 /// 说明与摘要 text-xs/400、分组标题 text-xs/500。
@@ -20,6 +26,47 @@ pub const GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
 
 pub fn selection_color(p: Palette) -> Color {
     p.action.alpha(0.45)
+}
+
+/// t3code `EnvironmentRow` 的通用行壳：
+/// `grid-cols-[auto_minmax(0,1fr)_auto] px-3 sm:px-4 py-2.5 gap-x-3`，
+/// 机器图标 + 名称/副标题 + 右侧操作位。具体操作（Pin/Switch/More 或 Select）由调用方追加。
+pub fn environment_row_shell(
+    key: impl Into<String>,
+    icon: &'static Icon,
+    label: &str,
+    subtitle: &str,
+    enabled: bool,
+    p: Palette,
+) -> El {
+    row()
+        .key(key.into())
+        .w_full()
+        .px(16.0)
+        .py(10.0)
+        .gap(12.0)
+        .items_center()
+        .child(rune::icon(icon, 16.0).color(p.icon_muted))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(
+                    text(label.to_owned())
+                        .font(theme::ui_font(type_::BODY, false))
+                        .color(p.fg)
+                        .selectable(true)
+                        .selection_color(selection_color(p)),
+                )
+                .child(
+                    text(subtitle.to_owned())
+                        .font(theme::ui_font(type_::LABEL, false))
+                        .color(if enabled { p.muted } else { p.muted.alpha(0.6) })
+                        .selectable(true)
+                        .selection_color(selection_color(p)),
+                ),
+        )
 }
 
 /// t3code `SettingsGroup`：`rounded-xl border border-border/60 bg-card/40`，

@@ -20,6 +20,8 @@
 | 状态目录 | `state_paths::state_dir` / `state_path`（对齐 `DesktopStatePaths.ts`） | prefs、connection-catalog、client-settings |
 | 交互控件基础语义 | `rune_kit::Select` / `Combobox` / `Menu` / `Dialog` / `Switch` 等 | 先查 `.agents/rune-kit-components.md`；t3code 配色用 `t3_ui::theme::kit(&palette)` |
 | General Display 下拉 | `rune_kit::Select` + `SelectState`（key `display-language` / `display-time-format`） | 触发器 `-trigger`、listbox `-content`、选项 `-option-{id}`；overlay 挂在窗口根 layer |
+| 环境行壳 | `t3_ui::settings::environment_row_shell` | Environments 列表行与 `LoadBalancingSettings` 行 |
+| Load balancing 设置区块 | `t3_ui::settings::load_balancing::{LoadBalancingSettings, LoadPreference, summarize_load_preferences}`（key 派生 `-header` / `-switch` / `-body` / `-row-{idx}` / `-select-{idx}`） | Environments 页；选项走 `rune_kit::Select`，权重按桶归一（`loadPreferenceForWeight`） |
 
 **踩坑记录**：项目图标先改成 `project_tile`，但线程行仍是早期占位符 `◆`；
 用户指出后才发现两处没同步。两侧面板切换按钮也因分别手写，出现 28×28 与 22×22 不一致。

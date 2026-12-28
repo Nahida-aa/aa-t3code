@@ -35,15 +35,17 @@ use rune::{Color, El, TextEdit, TextStyle, Tx, col, el, icon, row, text, text_in
 use rune_kit::{PopupItem, PopupList};
 
 use aa_ui_rune::icons;
+use t3_ui::settings::load_balancing::{
+    LoadBalancingEnvironment, LoadBalancingSettings, LoadPreference,
+};
 use t3_ui::settings::{
-    GROUP_HEADING, ROW_DESC, ROW_TITLE, folded_settings_section, selection_color,
-    settings_page_container, settings_row, settings_section, settings_section_with_title_action,
-    styled_action_button, switch_el, switch_el_default,
+    GROUP_HEADING, ROW_DESC, ROW_TITLE, environment_row_shell, folded_settings_section,
+    selection_color, settings_page_container, settings_row, settings_section,
+    settings_section_with_title_action, styled_action_button, switch_el, switch_el_default,
 };
 use t3_ui::theme::{self, Palette};
 
 use crate::app::{AppState, connect, persist_client_settings, persist_env_catalog};
-use crate::environments::{self, LOAD_PREFERENCE_VALUES};
 use t3_client::platform::storage_document::StoredTarget;
 
 /// t3code `EnvironmentRow`：`grid-cols-[auto_minmax(0,1fr)_auto]`、
@@ -107,34 +109,7 @@ pub(crate) fn environment_row(data: EnvironmentRowData<'_>, p: Palette) -> El {
     let env_id_more = environment_id.to_owned();
     let more_anchor = format!("{key}-more");
     let active_key = format!("{key}-active");
-    let mut r = row()
-        .key(&key)
-        .w_full()
-        .px(16.0)
-        .py(10.0)
-        .gap(12.0)
-        .items_center()
-        .child(icon(kind.icon(), 16.0).color(p.icon_muted))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(
-                    text(label.to_owned())
-                        .font(theme::ui_font(type_::BODY, false))
-                        .color(p.fg)
-                        .selectable(true)
-                        .selection_color(selection_color(p)),
-                )
-                .child(
-                    text(subtitle.to_owned())
-                        .font(theme::ui_font(type_::LABEL, false))
-                        .color(if enabled { p.muted } else { p.muted.alpha(0.6) })
-                        .selectable(true)
-                        .selection_color(selection_color(p)),
-                ),
-        );
+    let mut r = environment_row_shell(&key, kind.icon(), label, subtitle, enabled, p);
     if saved_actions {
         r = r
             .child(
@@ -394,7 +369,7 @@ pub(crate) fn local_environment_section(s: &AppState, p: Palette) -> El {
 
 /// t3code `ConnectionsSettings` 的 Environments 视图：`max-w-4xl` 居中页面 +
 /// `This app` 区块 + `SettingsSection("Environments")` + 折叠的 Load balancing / Pull request sharing。
-pub(crate) fn view(s: &AppState, p: Palette) -> El {
+pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
     let connected = s.rx.is_some();
     let current_id = s.server_info.environment_id.clone();
     let add_action = row()
@@ -638,104 +613,51 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
         ));
     }
 
-    // t3code `LoadBalancingSettings`：折叠标题行右侧常驻 Switch，
-    // 展开后是 12px 说明段 + 每个环境的 `EnvironmentRow`（偏好 Select）。
-    let lb_enabled = s.env_client_settings.load_balancing_enabled;
-    let lb_summary = if lb_enabled { "On" } else { "Off" };
-    let lb_control = switch_el_default(
-        "env-load-balancing-switch".to_owned(),
-        "Automatically balance load",
-        lb_enabled,
+    // t3code `LoadBalancingSettings`：组件在 `t3_ui`，宿主只负责环境数据与持久化回调。
+    let lb_environments: Vec<LoadBalancingEnvironment> = targets
+        .iter()
+        .map(|target| {
+            let is_current = target.environment_id == current_id;
+            LoadBalancingEnvironment::new(
+                target.environment_id.clone(),
+                target.label.clone(),
+                if is_current {
+                    "This machine"
+                } else {
+                    "Remote link"
+                },
+                if is_current {
+                    s.server_info.machine_kind.icon()
+                } else {
+                    EnvironmentKind::Server.icon()
+                },
+                s.env_client_settings.weight_for(&target.environment_id),
+            )
+        })
+        .collect();
+    let load_balancing = LoadBalancingSettings {
+        key: "env-load-balancing",
+        environments: &lb_environments,
+        enabled: s.env_client_settings.load_balancing_enabled,
+        open: s.env_load_balancing_open,
+    };
+    page = page.child(load_balancing.view(
+        s,
         p,
+        overlays,
         |s: &mut AppState, _: &mut Tx| {
             s.env_client_settings.load_balancing_enabled =
                 !s.env_client_settings.load_balancing_enabled;
             persist_client_settings(s);
         },
-    );
-    let lb_body = if s.env_load_balancing_open {
-        let mut lb_rows: Vec<El> = vec![
-            row()
-                .key("env-load-balancing-description")
-                .w_full()
-                .px(16.0)
-                .py(10.0)
-                .child(
-                    text(
-                        "New threads in shared projects start on the machine with the most free CPU and memory, weighted by each machine's preference."
-                            .to_owned(),
-                    )
-                    .font(theme::ui_font(ROW_DESC, false))
-                    .color(p.muted)
-                    .max_w(SETTINGS_PAGE_W - 32.0)
-                    .wrap()
-                    .selectable(true)
-                    .selection_color(selection_color(p)),
-                ),
-        ];
-        for (idx, target) in targets.iter().enumerate() {
-            let weight = s.env_client_settings.weight_for(&target.environment_id);
-            let id = target.environment_id.clone();
-            lb_rows.push(
-                environment_row(
-                    EnvironmentRowData {
-                        key: format!("env-lb-row-{idx}"),
-                        environment_id: &target.environment_id,
-                        kind: if target.environment_id == current_id {
-                            s.server_info.machine_kind
-                        } else {
-                            EnvironmentKind::Server
-                        },
-                        label: &target.label,
-                        subtitle: if target.environment_id == current_id {
-                            "This machine"
-                        } else {
-                            "Remote link"
-                        },
-                        enabled: true,
-                        saved_actions: false,
-                        pinned: false,
-                        active: false,
-                    },
-                    p,
-                )
-                .child(env_action_button(
-                    format!("env-lb-cycle-{idx}"),
-                    environments::load_preference_label(weight),
-                    p,
-                    move |s: &mut AppState, _: &mut Tx| {
-                        let current = s.env_client_settings.weight_for(&id);
-                        let pos = LOAD_PREFERENCE_VALUES
-                            .iter()
-                            .position(|w| *w == current)
-                            .unwrap_or(1);
-                        let next = LOAD_PREFERENCE_VALUES[(pos + 1) % LOAD_PREFERENCE_VALUES.len()];
-                        s.env_client_settings.set_weight(&id, next);
-                        persist_client_settings(s);
-                    },
-                )),
-            );
-        }
-        Some(
-            lb_rows
-                .into_iter()
-                .fold(col().key("env-load-balancing-body").w_full(), |c, r| {
-                    c.child(r)
-                }),
-        )
-    } else {
-        None
-    };
-    page = page.child(folded_settings_section(
-        "env-load-balancing",
-        "Load balancing",
-        lb_summary,
-        p,
         |s: &mut AppState, _: &mut Tx| {
             s.env_load_balancing_open = !s.env_load_balancing_open;
         },
-        Some(lb_control),
-        lb_body,
+        |s: &mut AppState, _: &mut Tx, environment_id: &str, preference: LoadPreference| {
+            s.env_client_settings
+                .set_weight(environment_id, preference.weight());
+            persist_client_settings(s);
+        },
     ));
 
     // t3code `PullRequestRoutingSettings`：折叠标题 + 摘要，展开后是说明段 +

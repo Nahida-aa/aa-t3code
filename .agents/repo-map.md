@@ -48,7 +48,8 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | 文件 | 职责 |
 | --- | --- |
 | `theme.rs` | 主题调色板、`Theme::tok()`、`Palette -> rune_kit::Kit` 适配 `kit()`、`AppearanceMode`、字体槽 `FontSlot` / `ui_font` / `set_active_fonts`、`color()` |
-| `settings.rs` | Settings 视觉原语：`settings_group` / `settings_section*` / `settings_row` / `setting_row` / `action_button` / `switch_el*` / `folded_settings_section` / `number_stepper` / `settings_page_container` / `custom_row` |
+| `settings/mod.rs` | Settings 视觉原语：`settings_group` / `settings_section*` / `settings_row` / `setting_row` / `action_button` / `switch_el*` / `folded_settings_section` / `number_stepper` / `settings_page_container` / `custom_row` / `environment_row_shell` |
+| `settings/load_balancing.rs` | `LoadBalancingSettings` 区块组件 + `LoadPreference` 权重桶归一/摘要、`LoadBalancingHost`（`SelectState` 宿主 trait）；对齐上游 `LoadBalancingSettings.tsx` |
 | `project_tile.rs` | 项目图标配色与 monogram 算法、`project_tile_named` |
 
 ## aa_ui_rune（跨项目原语，位于 aa-stack）

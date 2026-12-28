@@ -776,7 +776,7 @@ def main() -> int:
         check("env-other-heading" not in by_key, "全未 pinned 时不应显示 Other environments 分组")
         check("env-load-balancing-body" in by_key, "Load balancing 展开后缺少内容")
         check("env-load-balancing-switch" in by_key, "Load balancing 缺少自动均衡开关")
-        check("env-lb-row-0" in by_key, "Load balancing 缺少环境偏好行")
+        check("env-load-balancing-row-0" in by_key, "Load balancing 缺少环境偏好行")
         check("Prefer" in texts, "Load balancing 偏好未从 Normal 切换到 Prefer")
         check("env-pr-routing-body" in by_key, "Pull request sharing 展开后缺少内容")
         check("env-pr-row-0" in by_key, "Pull request sharing 缺少环境行")

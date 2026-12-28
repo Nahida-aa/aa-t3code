@@ -424,7 +424,7 @@ pub(crate) fn settings_header(s: &AppState, p: Palette) -> El {
         )
 }
 
-pub(crate) fn settings_content(s: &AppState, p: Palette) -> El {
+pub(crate) fn settings_content(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
     let info = &s.server_info;
     let mut body = col()
         .key("settings-content")
@@ -441,7 +441,7 @@ pub(crate) fn settings_content(s: &AppState, p: Palette) -> El {
             body = body.child(appearance::view(s, p));
         }
         SettingsSection::Environments => {
-            body = body.child(environments::view(s, p));
+            body = body.child(environments::view(s, p, overlays));
         }
         SettingsSection::SharingAccess => {
             body = body.child(sharing_access::view(s, p));
@@ -688,6 +688,7 @@ pub(crate) fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
 /// 面板内为 240pt 导航 + 1px 分割线 + 右侧内容；会话主区域仍在背景中。
 pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
     let p = s.theme().palette;
+    let mut page_overlays: Vec<El> = Vec::new();
     let surface = row()
         .key("settings-view")
         .w_full()
@@ -702,7 +703,7 @@ pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
                 .min_w(0.0)
                 .h_full()
                 .child(settings_header(s, p))
-                .child(settings_content(s, p)),
+                .child(settings_content(s, p, &mut page_overlays)),
         );
     let panel = col()
         .key("settings-panel")
@@ -743,6 +744,7 @@ pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
         .build(layer);
     env_more_menu(s, layer);
     display_select_menu(s, p, layer);
+    layer.extend(page_overlays);
     local_env_confirm_dialog(s, layer);
 }
 

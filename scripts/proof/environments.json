@@ -2,7 +2,11 @@
   {"t": 0.50, "type": "wait", "key": "sidebar-settings", "wait_s": 5.0},
   {"t": 1.00, "type": "tap", "key": "sidebar-settings"},
   {"t": 1.40, "type": "tap", "key": "settings-nav-connections"},
-  {"t": 1.80, "type": "tap", "key": "env-row-current-pin"},
+  {"t": 1.80, "type": "tap", "key": "env-row-0-pin"},
   {"t": 2.20, "type": "tap", "key": "env-load-balancing-header"},
-  {"t": 2.60, "type": "tap", "key": "env-add-action"}
+  {"t": 2.60, "type": "tap", "key": "env-load-balancing-switch"},
+  {"t": 3.00, "type": "tap", "key": "env-lb-cycle-0"},
+  {"t": 3.40, "type": "tap", "key": "env-pr-routing-header"},
+  {"t": 3.80, "type": "tap", "key": "env-pr-cycle-0"},
+  {"t": 4.20, "type": "tap", "key": "env-add-action"}
 ]

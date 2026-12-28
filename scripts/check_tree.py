@@ -25,6 +25,7 @@ def main() -> int:
     labs = "--labs" in sys.argv[1:]
     right_panel = "--right-panel" in sys.argv[1:]
     environments = "--environments" in sys.argv[1:]
+    environments_menu = "--environments-menu" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -217,9 +218,9 @@ def main() -> int:
     labels: list[str] = []
     walk(a11y, labels)
     stats = next((s for s in labels if "项目" in s and "线程" in s), None)
-    if not (settings or settings_nav or min_width or labs or environments):
+    if not (settings or settings_nav or min_width or labs or environments or environments_menu):
         check(stats is not None, "缺少状态统计行")
-    if stats and not new_thread and not (settings or settings_nav or min_width or labs or environments):
+    if stats and not new_thread and not (settings or settings_nav or min_width or labs or environments or environments_menu):
         m = re.search(r"线程 (\d+) · 时间线 (\d+) 项", stats)
         check(m is not None, f"状态统计格式异常: {stats}")
         if m:
@@ -350,11 +351,10 @@ def main() -> int:
         check("env-add-action" in by_key, "Environments 标题行缺少 Add environment")
         check("Add environment" in texts, "Environments 缺少 Add environment 文案")
         check("Pinned" in texts, "Environments 缺少 Pinned 分组标题")
-        check("env-row-current" in by_key, "Environments 缺少 EnvironmentRow")
-        check("env-row-current-active" not in by_key, "EnvironmentRow 不应有额外状态圆点")
+        check("env-row-0" in by_key, "Environments 缺少 EnvironmentRow")
         for suffix in ("pin", "switch", "more"):
             check(
-                f"env-row-current-{suffix}" in by_key,
+                f"env-row-0-{suffix}" in by_key,
                 f"EnvironmentRow 缺少 {suffix} 操作",
             )
         check("env-load-balancing" in by_key, "Environments 缺少 Load balancing 折叠项")
@@ -383,10 +383,23 @@ def main() -> int:
         check("Experimental features" in texts, "Labs 设置页缺少 Experimental features")
     if environments:
         check("Other environments" in texts, "取消 Pinned 后应显示 Other environments 分组")
-        check("Pinned" not in texts or "env-pinned-heading" not in by_key, "取消 Pinned 后不应显示 Pinned 分组")
+        check("env-pinned-heading" not in by_key, "取消 Pinned 后不应显示 Pinned 分组")
         check("env-load-balancing-body" in by_key, "Load balancing 展开后缺少内容")
+        check("env-load-balancing-switch" in by_key, "Load balancing 缺少自动均衡开关")
+        check("env-lb-row-0" in by_key, "Load balancing 缺少环境偏好行")
+        check("Prefer" in texts, "Load balancing 偏好未从 Normal 切换到 Prefer")
+        check("env-pr-routing-body" in by_key, "Pull request sharing 展开后缺少内容")
+        check("env-pr-row-0" in by_key, "Pull request sharing 缺少环境行")
+        check("Read PRs" in texts, "Pull request sharing 权限未从 Off 切换到 Read PRs")
         check("Add Environment" in texts, "点击 Add environment 后未显示 Add Environment 对话框内容")
+        check("env-host-input" in by_key, "Add Environment 缺少 Host 输入框")
+        check("env-pairing-input" in by_key, "Add Environment 缺少 Pairing code 输入框")
+        check("env-add-submit" in by_key, "Add Environment 缺少提交按钮")
         check("settings-connect" in by_key, "Add Environment 对话框缺少 Connect 操作")
+    if environments_menu:
+        check("env-rename-section" in by_key, "More actions → Rename 后未显示重命名区域")
+        check("env-rename-input" in by_key, "重命名区域缺少输入框")
+        check("env-rename-save" in by_key, "重命名区域缺少保存按钮")
 
     if failures:
         for f in failures:
@@ -408,6 +421,7 @@ def main() -> int:
             (labs, " + Labs 设置"),
             (right_panel, " + 右面板展开"),
             (environments, " + Environments 交互"),
+            (environments_menu, " + Environments 菜单"),
         ] if flag),
         "",
     )

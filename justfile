@@ -72,6 +72,7 @@ prove base="":
         --at 10.0 \
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
+    sleep 1.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/tree.json"
     ./target/debug/aa-t3code \
         --script "{{justfile_directory()}}/scripts/proof/interaction.json" \
@@ -79,6 +80,7 @@ prove base="":
         --at 10.0 \
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
+    sleep 1.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/interact.json" --interacted
     ./target/debug/aa-t3code \
         --script "{{justfile_directory()}}/scripts/proof/sidebar_collapse.json" \
@@ -86,6 +88,7 @@ prove base="":
         --at 10.0 \
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
+    sleep 1.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/collapsed.json" --collapsed
     ./target/debug/aa-t3code \
         --script "{{justfile_directory()}}/scripts/proof/project_filter.json" \
@@ -93,6 +96,7 @@ prove base="":
         --at 10.0 \
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
+    sleep 1.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/filtered.json" --filtered
     ./target/debug/aa-t3code \
         --script "{{justfile_directory()}}/scripts/proof/sidebar_resize.json" \
@@ -100,6 +104,7 @@ prove base="":
         --at 10.0 \
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
+    sleep 1.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/resized.json" --resized
     ./target/debug/aa-t3code \
         --script "{{justfile_directory()}}/scripts/proof/sidebar_settings.json" \
@@ -107,6 +112,7 @@ prove base="":
         --at 10.0 \
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
+    sleep 1.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/settings.json" --settings
     ./target/debug/aa-t3code \
         --script "{{justfile_directory()}}/scripts/proof/settings_nav.json" \
@@ -114,6 +120,7 @@ prove base="":
         --at 10.0 \
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
+    sleep 1.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/settings_nav.json" --settings-nav
     ./target/debug/aa-t3code \
         --script "{{justfile_directory()}}/scripts/proof/settings_close.json" \
@@ -121,6 +128,7 @@ prove base="":
         --at 10.0 \
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
+    sleep 1.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/settings_close.json" --settings-close
     ./target/debug/aa-t3code \
         --script "{{justfile_directory()}}/scripts/proof/settings_min_width.json" \
@@ -128,6 +136,7 @@ prove base="":
         --at 10.0 \
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
+    sleep 1.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/min_width.json" --min-width
     ./target/debug/aa-t3code \
         --script "{{justfile_directory()}}/scripts/proof/sidebar_search.json" \
@@ -135,6 +144,7 @@ prove base="":
         --at 10.0 \
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
+    sleep 1.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/sidebar_search.json" --sidebar-search
     ./target/debug/aa-t3code \
         --script "{{justfile_directory()}}/scripts/proof/sidebar_new_thread.json" \
@@ -142,6 +152,7 @@ prove base="":
         --at 10.0 \
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
+    sleep 1.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/new_thread.json" --new-thread
     ./target/debug/aa-t3code \
         --script "{{justfile_directory()}}/scripts/proof/projects_menu.json" \
@@ -149,6 +160,7 @@ prove base="":
         --at 10.0 \
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
+    sleep 1.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/projects_menu.json" --projects-menu
     ./target/debug/aa-t3code \
         --script "{{justfile_directory()}}/scripts/proof/settings_labs.json" \
@@ -156,6 +168,7 @@ prove base="":
         --at 10.0 \
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
+    sleep 1.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/settings_labs.json" --labs
     ./target/debug/aa-t3code \
         --script "{{justfile_directory()}}/scripts/proof/right_panel.json" \
@@ -163,6 +176,7 @@ prove base="":
         --at 10.0 \
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
+    sleep 1.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/right_panel.json" --right-panel
     ./target/debug/aa-t3code \
         --script "{{justfile_directory()}}/scripts/proof/environments.json" \
@@ -170,8 +184,17 @@ prove base="":
         --at 10.0 \
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
+    sleep 1.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/environments.json" --environments
-    @echo "proof: head.png + tree.json + interact.json + collapsed.json + filtered.json + resized.json + settings.json + settings_nav.json + settings_close.json + min_width.json + sidebar_search.json + new_thread.json + projects_menu.json + settings_labs.json + right_panel.json + environments.json"
+    ./target/debug/aa-t3code \
+        --script "{{justfile_directory()}}/scripts/proof/environments_menu.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/environments_menu.json" \
+        --at 10.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    sleep 1.0
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/environments_menu.json" --environments-menu
+    @echo "proof: head.png + tree.json + interact.json + collapsed.json + filtered.json + resized.json + settings.json + settings_nav.json + settings_close.json + min_width.json + sidebar_search.json + new_thread.json + projects_menu.json + settings_labs.json + right_panel.json + environments.json + environments_menu.json"
     if [ -n "{{base}}" ]; then \
         git show "{{base}}:apps/t3code/src/main.rs" > /dev/null; \
         echo "base={{base}} (compare manually with head.png)"; \

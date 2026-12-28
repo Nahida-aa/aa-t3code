@@ -230,3 +230,18 @@
       `just prove` 扩展 `--settings-nav` 校验结构、`--environments` 校验 Pin/折叠/Add
       交互；同时把 proof 采样时刻提到 `--at 10.0`，规避 dev server 冷启动订阅耗时
       导致的偶发空快照（不放松任何断言）。
+- [x] Environments 接入真实持久化与配对（对齐 t3code v0.1.18
+      [storageDocument.ts](/home/aa/repos/ade_ls/learn_ls/t3code/packages/client-runtime/src/platform/storageDocument.ts)、
+      [onboarding.ts](/home/aa/repos/ade_ls/learn_ls/t3code/packages/client-runtime/src/connection/onboarding.ts)、
+      [clientPersistenceStorage.ts](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/clientPersistenceStorage.ts)）：
+      新增 [environments.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/environments.rs)，
+      实现 `ConnectionCatalogDocument`（`schemaVersion=1`、targets、disabled /
+      pinned / removed、githubRoutingPermissions）与 `ClientSettings`
+      （`loadBalancingEnabled` / `loadBalancingWeights`），存于 `~/.config/aa-t3code/`
+      （headless 不落盘）；`Add environment` 走 `GET /.well-known/t3/environment`
+      + `POST /oauth/token` 的 `environment-bootstrap` token exchange 真实配对；
+      `EnvironmentRow` 的 Pin / Switch / More（Rename / Routes / Remove）均写回目录；
+      `Load balancing` 支持自动均衡开关与逐环境偏好（Prefer / Normal /
+      Less often / Manual only），`Pull request sharing` 支持逐环境权限
+      （Off / Read PRs / Read and act）；`just prove` 新增 `--environments` 与
+      `--environments-menu` 两段，覆盖交互与弹出菜单。

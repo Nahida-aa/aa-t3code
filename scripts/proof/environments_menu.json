@@ -1,0 +1,28 @@
+[
+  {
+    "t": 0.5,
+    "type": "wait",
+    "key": "sidebar-settings",
+    "wait_s": 5.0
+  },
+  {
+    "t": 1.0,
+    "type": "tap",
+    "key": "sidebar-settings"
+  },
+  {
+    "t": 1.4,
+    "type": "tap",
+    "key": "settings-nav-connections"
+  },
+  {
+    "t": 1.8,
+    "type": "tap",
+    "key": "env-row-0-more"
+  },
+  {
+    "t": 2.2,
+    "type": "tap",
+    "key": "env-more-rename"
+  }
+]

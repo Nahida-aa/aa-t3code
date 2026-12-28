@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+mod environments;
 mod icons;
 mod prefs;
 mod settings;
@@ -128,12 +129,18 @@ struct AppState {
     settings_section: SettingsSection,
     settings_search: TextEdit,
     server_info: ServerInfo,
-    /// t3code Environments 列表的本地展示状态（Pinned / enabled）。
-    env_enabled: bool,
-    env_pinned: bool,
+    /// t3code `ConnectionCatalogDocument` 与 `ClientSettings` 的本地持久化状态。
+    env_catalog: environments::ConnectionCatalogDocument,
+    env_client_settings: environments::ClientSettings,
     env_add_open: bool,
+    env_host: TextEdit,
+    env_pairing_code: TextEdit,
+    env_error: String,
+    env_rename_id: Option<String>,
+    env_rename: TextEdit,
     env_load_balancing_open: bool,
     env_pr_routing_open: bool,
+    env_routes_open: Option<(String, String)>,
     launch: Option<ConnectLaunch>,
     rx: Option<Receiver<ClientEvent>>,
     handle: Option<SupervisorHandle>,
@@ -301,14 +308,42 @@ fn base_state(
         settings_section,
         settings_search,
         server_info,
-        env_enabled: true,
-        env_pinned: true,
+        env_catalog: if rune::is_headless() {
+            environments::ConnectionCatalogDocument::default()
+        } else {
+            environments::load_catalog()
+        },
+        env_client_settings: if rune::is_headless() {
+            environments::ClientSettings::default()
+        } else {
+            environments::load_client_settings()
+        },
         env_add_open: false,
+        env_host: TextEdit::default(),
+        env_pairing_code: TextEdit::default(),
+        env_error: String::new(),
+        env_rename_id: None,
+        env_rename: TextEdit::default(),
         env_load_balancing_open: false,
         env_pr_routing_open: false,
+        env_routes_open: None,
         launch,
         rx,
         handle,
+    }
+}
+
+/// 把环境目录写到本地配置（headless 验证运行不落盘）。
+fn persist_env_catalog(s: &AppState) {
+    if !rune::is_headless() {
+        environments::save_catalog(&s.env_catalog);
+    }
+}
+
+/// 把 client settings 写到本地配置（headless 验证运行不落盘）。
+fn persist_client_settings(s: &AppState) {
+    if !rune::is_headless() {
+        environments::save_client_settings(&s.env_client_settings);
     }
 }
 
@@ -442,6 +477,16 @@ fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
         match event {
             ClientEvent::Config(t3_contracts::ConfigStreamEvent::Snapshot { config, .. }) => {
                 settings::apply_config(s, &config);
+                s.env_catalog.upsert_target(environments::StoredTarget {
+                    environment_id: config.environment.environment_id.clone(),
+                    label: config.environment.label.clone(),
+                    http_base_url: s.server_url.clone(),
+                });
+                if s.env_catalog.targets.len() == 1 {
+                    s.env_catalog
+                        .set_pinned(&config.environment.environment_id, true);
+                }
+                persist_env_catalog(s);
                 s.status = format!(
                     "已连接 · {} · server {}",
                     config.environment.label, config.environment.server_version
@@ -1377,11 +1422,17 @@ mod tests {
             settings_section: SettingsSection::General,
             settings_search: TextEdit::default(),
             server_info: ServerInfo::default(),
-            env_enabled: true,
-            env_pinned: true,
+            env_catalog: environments::ConnectionCatalogDocument::default(),
+            env_client_settings: environments::ClientSettings::default(),
             env_add_open: false,
+            env_host: TextEdit::default(),
+            env_pairing_code: TextEdit::default(),
+            env_error: String::new(),
+            env_rename_id: None,
+            env_rename: TextEdit::default(),
             env_load_balancing_open: false,
             env_pr_routing_open: false,
+            env_routes_open: None,
             launch: None,
             rx: None,
             handle: None,

@@ -1304,47 +1304,102 @@ fn environments_view_toggle(s: &AppState, p: Palette) -> El {
         .child(seg("env-view-list", "List", EnvironmentsView::List))
 }
 
+/// 地图列/节点尺寸，对齐 t3code `FleetMetrics`（app 136×44、card 164×68、app→card 间距 310）。
+const MAP_CLIENT_W: f32 = 136.0;
+const MAP_CLIENT_H: f32 = 44.0;
+const MAP_ENV_W: f32 = 164.0;
+const MAP_ENV_H: f32 = 68.0;
+const MAP_COLUMN_GAP: f32 = 310.0 - MAP_CLIENT_W;
+const MAP_HEADER_H: f32 = 28.0;
+const MAP_ENV_GAP: f32 = 28.0;
+
+/// 路线配色对齐 `EnvironmentsMap.tsx` 的 `ROUTE_STYLES`：`in-use` 用 `text-success`
+/// （深色主题 `--success: var(--color-emerald-500)` = `#10b981`，宽 1.75）；
+/// 其余状态为低对比灰线。
+fn map_route_wire(in_use: bool) -> (Color, f32) {
+    if in_use {
+        (color("#10b981"), 1.75)
+    } else {
+        (color("#a3a3a3").alpha(0.6), 1.0)
+    }
+}
+
 /// t3code `EnvironmentsMap` 的精简节点图：`FleetCanvas` + `FleetDetails` 外观，
-/// 展示本机与已保存环境之间的连线、机器卡片与选中详情。
+/// 展示 This app 客户端节点、Environments 环境卡片与它们之间的路线连线。
 fn environments_map(s: &AppState, p: Palette) -> El {
     let query = s.env_map_query.text.trim().to_lowercase();
     let current_id = s.server_info.environment_id.clone();
-    let current_label = info_label(s);
+    let connected = s.rx.is_some();
+
+    #[derive(Clone)]
+    struct MapNode {
+        id: String,
+        label: String,
+        subtitle: String,
+        kind: EnvironmentKind,
+        client: bool,
+    }
+
     // `EnvironmentsMap.tsx:343`：`clientLabel: isElectron ? "This device" : "This browser"`，
     // 客户端节点图标是 `AppWindowIcon`（EnvironmentsMap.tsx:2026），不是机器图标。
-    // `This machine` 只用于列表传输标签（EnvironmentRow.tsx:36）。
-    let mut nodes: Vec<(String, String, String, EnvironmentKind)> = vec![(
-        current_id.clone(),
-        "This device".to_owned(),
-        current_label.clone(),
-        EnvironmentKind::Client,
-    )];
+    let client_node = MapNode {
+        id: "client".to_owned(),
+        label: "This device".to_owned(),
+        subtitle: String::new(),
+        kind: EnvironmentKind::Client,
+        client: true,
+    };
+
+    // 对齐 `buildFleetGraph`：本机环境始终是 `Environments` 列中的一张卡片，
+    // 与 `This app` 客户端节点分列显示，而不是把本机当成客户端节点。
+    let local_label = s
+        .env_catalog
+        .targets
+        .iter()
+        .find(|t| t.environment_id == current_id)
+        .map(|t| t.label.clone())
+        .unwrap_or_else(|| info_label(s));
+    let local_enabled = s.env_catalog.is_enabled(&current_id);
+    let local_status = if !local_enabled {
+        "Off"
+    } else if connected {
+        "Connected"
+    } else {
+        "Not connected"
+    };
+    let mut env_nodes: Vec<MapNode> = vec![MapNode {
+        id: current_id.clone(),
+        label: local_label,
+        subtitle: local_status.to_owned(),
+        kind: s.server_info.machine_kind,
+        client: false,
+    }];
     for target in &s.env_catalog.targets {
         if target.environment_id == current_id {
             continue;
         }
-        nodes.push((
-            target.environment_id.clone(),
-            target.label.clone(),
-            "Remote link".to_owned(),
-            EnvironmentKind::Server,
-        ));
+        let enabled = s.env_catalog.is_enabled(&target.environment_id);
+        env_nodes.push(MapNode {
+            id: target.environment_id.clone(),
+            label: target.label.clone(),
+            subtitle: if enabled { "Not connected" } else { "Off" }.to_owned(),
+            kind: EnvironmentKind::Server,
+            client: false,
+        });
     }
-    let matches: Vec<bool> = nodes
+    let matches: Vec<bool> = env_nodes
         .iter()
-        .map(|(_, label, _, _)| query.is_empty() || label.to_lowercase().contains(&query))
+        .map(|n| query.is_empty() || n.label.to_lowercase().contains(&query))
         .collect();
-    let selected = s
-        .env_map_selected
-        .as_deref()
-        .unwrap_or(current_id.as_str())
-        .to_owned();
-    let selected_node = nodes
-        .iter()
-        .find(|(id, ..)| *id == selected)
-        .cloned()
-        .unwrap_or_else(|| nodes[0].clone());
-    let count = nodes.len();
+    let selected_id = s.env_map_selected.as_deref();
+    let selected_entry = selected_id.and_then(|id| {
+        if id == client_node.id {
+            Some(client_node.clone())
+        } else {
+            env_nodes.iter().find(|n| n.id == id).cloned()
+        }
+    });
+    let count = env_nodes.len();
     let match_count = matches.iter().filter(|hit| **hit).count();
     // `FleetCanvas` 工具栏状态文案：`No machine by that name` / `N match(es)`。
     let search_status = if query.is_empty() {
@@ -1357,77 +1412,130 @@ fn environments_map(s: &AppState, p: Palette) -> El {
             if match_count == 1 { "match" } else { "matches" }
         ))
     };
-    // `FleetSummary`：`N machines, no links`（本项目尚无 link 图，故恒为 no links）。
+    // `FleetSummary`：`N machines, no links`（`fleetSummary` 不计客户端节点）。
     let summary = format!(
         "{count} {}, no links",
         if count == 1 { "machine" } else { "machines" }
     );
 
+    let canvas_w = SETTINGS_PAGE_W;
+    let env_stack_h = count as f32 * MAP_ENV_H + count.saturating_sub(1) as f32 * MAP_ENV_GAP;
+    let content_h = MAP_HEADER_H + env_stack_h;
+    let canvas_h = (content_h + 56.0).max(180.0);
+    let top = (canvas_h - content_h) / 2.0;
+    let env_top = top + MAP_HEADER_H;
+    let mid_y = env_top + env_stack_h / 2.0;
+    let scene_w = MAP_CLIENT_W + MAP_COLUMN_GAP + MAP_ENV_W;
+    let client_x = ((canvas_w - scene_w) / 2.0).max(16.0);
+    let env_x = client_x + MAP_CLIENT_W + MAP_COLUMN_GAP;
+
+    // 路线从客户端节点右缘出发，以 S 曲线接到每张环境卡片左缘。
     let mut wires = Shape::new();
-    let mid_y = 104.0_f32;
-    let step_x = 200.0_f32;
-    let total_w = (count.max(1) as f32 - 1.0) * step_x + 140.0;
-    let start_x = (SETTINGS_PAGE_W - 32.0 - total_w).max(0.0) / 2.0 + 70.0;
-    for idx in 1..count {
-        let a = start_x + (idx - 1) as f32 * step_x;
-        let b = start_x + idx as f32 * step_x;
-        wires = wires.line(
-            [a, mid_y],
-            [b, mid_y],
-            1.5,
-            LineCap::Round,
-            color("#3a3a3a"),
+    for (idx, node) in env_nodes.iter().enumerate() {
+        let env_cy = env_top + idx as f32 * (MAP_ENV_H + MAP_ENV_GAP) + MAP_ENV_H / 2.0;
+        let x0 = client_x + MAP_CLIENT_W;
+        let x1 = env_x;
+        let reach = (x1 - x0) / 2.0;
+        let d = format!(
+            "M{x0:.2} {mid_y:.2}C{:.2} {mid_y:.2} {:.2} {env_cy:.2} {x1:.2} {env_cy:.2}",
+            x0 + reach,
+            x1 - reach
         );
+        let in_use = node.id == current_id && connected && local_enabled;
+        let (wire_color, width) = map_route_wire(in_use);
+        wires = wires.stroke_svg(&d, width, LineCap::Round, wire_color);
     }
+
+    let client_selected = selected_id == Some(client_node.id.as_str());
+    let client_card = row()
+        .key("env-map-node-0")
+        .absolute(client_x, mid_y - MAP_CLIENT_H / 2.0)
+        .w(MAP_CLIENT_W)
+        .h(MAP_CLIENT_H)
+        .px(14.0)
+        .gap(8.0)
+        .items_center()
+        .radius(MAP_CLIENT_H / 2.0)
+        .border(
+            1.0,
+            if client_selected {
+                p.accent
+            } else {
+                color("#49494a")
+            },
+        )
+        .fill(color("#111111"))
+        .role("button")
+        .label(client_node.label.clone())
+        .on_press(|s: &mut AppState, _: &mut Tx| {
+            s.env_map_selected = Some("client".to_owned());
+        })
+        .child(icon(&icons::APP_WINDOW, 16.0).color(p.icon_muted))
+        .child(
+            text(client_node.label.clone())
+                .font(TextStyle::new(12.0, 600.0))
+                .color(p.fg)
+                .selectable(true)
+                .selection_color(selection_color()),
+        );
+
     let mut cards = Vec::new();
-    for (idx, (id, label, subtitle, kind)) in nodes.iter().enumerate() {
-        let x = start_x + idx as f32 * step_x;
-        let node_id = id.clone();
-        let is_selected = *id == selected;
-        let dimmed = !matches[idx];
+    for (idx, node) in env_nodes.iter().enumerate() {
+        let y = env_top + idx as f32 * (MAP_ENV_H + MAP_ENV_GAP);
+        let id = node.id.clone();
+        let is_selected = selected_id == Some(node.id.as_str());
         cards.push(
-            col()
-                .key(format!("env-map-node-{idx}"))
-                .absolute(x - 60.0, mid_y - 34.0)
-                .w(120.0)
-                .h(68.0)
+            row()
+                .key(format!("env-map-node-{}", idx + 1))
+                .absolute(env_x, y)
+                .w(MAP_ENV_W)
+                .h(MAP_ENV_H)
                 .px(10.0)
-                .gap(4.0)
+                .gap(8.0)
+                .items_center()
                 .radius(8.0)
-                .center()
                 .border(
                     1.0,
                     if is_selected {
                         p.accent
                     } else {
-                        color("#2a2a2a")
+                        color("#3e3e3e")
                     },
                 )
-                .fill(if is_selected {
-                    color("#141a26")
-                } else {
-                    color("#111111")
-                })
-                .opacity(if dimmed { 0.35 } else { 1.0 })
+                .fill(color("#111111"))
+                .opacity(if matches[idx] { 1.0 } else { 0.35 })
                 .role("button")
-                .label(label.clone())
+                .label(node.label.clone())
                 .on_press(move |s: &mut AppState, _: &mut Tx| {
-                    s.env_map_selected = Some(node_id.clone());
+                    s.env_map_selected = Some(id.clone());
                 })
-                .child(icon(kind.icon(), 16.0).color(p.icon_muted))
                 .child(
-                    text(label.clone())
-                        .font(ROW_TITLE)
-                        .color(p.fg)
-                        .selectable(true)
-                        .selection_color(selection_color()),
+                    el().w(24.0)
+                        .h(24.0)
+                        .radius(6.0)
+                        .fill(color("#1a1a1a"))
+                        .center()
+                        .child(icon(node.kind.icon(), 14.0).color(p.icon_muted)),
                 )
                 .child(
-                    text(subtitle.clone())
-                        .font(ROW_DESC)
-                        .color(p.muted)
-                        .selectable(true)
-                        .selection_color(selection_color()),
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(
+                            text(node.label.clone())
+                                .font(TextStyle::new(12.0, 600.0))
+                                .color(p.fg)
+                                .selectable(true)
+                                .selection_color(selection_color()),
+                        )
+                        .child(
+                            text(node.subtitle.clone())
+                                .font(TextStyle::new(11.0, 400.0))
+                                .color(p.muted)
+                                .selectable(true)
+                                .selection_color(selection_color()),
+                        ),
                 ),
         );
     }
@@ -1559,53 +1667,62 @@ fn environments_map(s: &AppState, p: Palette) -> El {
         None
     };
 
-    // `COLUMN_TITLES`：`This app` / `Environments` / `Linked machines`。
-    let column_titles = row()
+    // `COLUMN_TITLES`：标题与各自列左缘对齐，位于节点左上方；
+    // `Linked machines` 仅在有 target 列时出现（当前模型尚无 link target 节点）。
+    let column_titles = el()
         .key("env-map-columns")
-        .w_full()
-        .px(16.0)
-        .gap(24.0)
+        .absolute(0.0, 0.0)
+        .w(canvas_w)
+        .h(canvas_h)
         .child(
             text("This app")
-                .font(ROW_DESC)
+                .key("env-map-col-client")
+                .font(TextStyle::new(11.0, 500.0))
                 .color(p.muted)
+                .absolute(client_x, top)
                 .selectable(true)
                 .selection_color(selection_color()),
         )
         .child(
             text("Environments")
-                .font(ROW_DESC)
+                .key("env-map-col-environments")
+                .font(TextStyle::new(11.0, 500.0))
                 .color(p.muted)
-                .selectable(true)
-                .selection_color(selection_color()),
-        )
-        .child(
-            text("Linked machines")
-                .font(ROW_DESC)
-                .color(p.muted)
+                .absolute(env_x, top)
                 .selectable(true)
                 .selection_color(selection_color()),
         );
 
-    let canvas = el()
+    let map_canvas = el()
         .key("env-map-canvas")
         .w_full()
-        .h(180.0)
+        .h(canvas_h)
         .fill(color("#0a0a0a"))
         .child(column_titles)
-        .child(canvas(wires).key("env-map-wires"))
+        .child(
+            canvas(wires)
+                .key("env-map-wires")
+                .absolute(0.0, 0.0)
+                .w(canvas_w)
+                .h(canvas_h),
+        )
+        .child(client_card)
         .children(cards);
 
     // `FleetDetails`：未选中节点时显示 `FleetSummary`；选中时复用统一的 `EnvironmentRow`
     // 身份行（不手写第二套机器卡片）。
-    let details_body = if s.env_map_selected.is_some() {
+    let details_body = if let Some(selected_node) = selected_entry.as_ref() {
         environment_row(
             EnvironmentRowData {
                 key: "env-map-details-row".to_owned(),
-                environment_id: &selected_node.0,
-                kind: selected_node.3,
-                label: &selected_node.1,
-                subtitle: &selected_node.2,
+                environment_id: &selected_node.id,
+                kind: selected_node.kind,
+                label: &selected_node.label,
+                subtitle: if selected_node.client {
+                    "This app"
+                } else {
+                    &selected_node.subtitle
+                },
                 enabled: true,
                 saved_actions: false,
                 pinned: false,
@@ -1638,7 +1755,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
         .key("environments-map")
         .w_full()
         .child(toolbar)
-        .child(canvas)
+        .child(map_canvas)
         .child(details)
         .children(help_popover)
 }
@@ -2399,5 +2516,15 @@ mod tests {
         );
         assert_eq!(EnvironmentKind::Client.icon().name, "lucide-app-window");
         assert_eq!(EnvironmentKind::Desktop.icon().name, "lucide-monitor");
+    }
+
+    #[test]
+    fn map_route_in_use_wire_matches_route_styles_success() {
+        let (wire, width) = map_route_wire(true);
+        assert_eq!(wire.hex(), "#10b981ff");
+        assert!((width - 1.75).abs() < f32::EPSILON);
+        let (idle, idle_width) = map_route_wire(false);
+        assert!(idle.a < 1.0);
+        assert!(idle_width < width);
     }
 }

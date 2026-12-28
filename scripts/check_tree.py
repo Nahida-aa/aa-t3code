@@ -397,7 +397,56 @@ def main() -> int:
         )
         check("This device" in texts, "Map 客户端节点文案应为 This device")
         check("This app" in texts, "Map 列标题缺少 This app")
+        check("Environments" in texts, "Map 列标题缺少 Environments")
+        check("Linked machines" not in texts, "无 target 节点时不应显示 Linked machines 列标题")
         check("env-map-columns" in by_key, "EnvironmentsMap 缺少列标题")
+        client_node = by_key.get("env-map-node-0")
+        env_node = by_key.get("env-map-node-1")
+        check(client_node is not None, "Map 缺少 This app 客户端节点")
+        check(env_node is not None, "Map 缺少 Environments 环境节点")
+        if client_node:
+            check(
+                abs(client_node.get("radius", 0.0) - client_node["rect"][3] / 2.0) < 0.01,
+                f"This device 应为全圆角胶囊: radius={client_node.get('radius')} rect={client_node['rect']}",
+            )
+            check(
+                abs(client_node["rect"][3] - 44.0) < 0.01,
+                f"This device 节点高度应为 44: {client_node['rect']}",
+            )
+        if env_node:
+            check(
+                abs(env_node.get("radius", 0.0) - 8.0) < 0.01,
+                f"环境节点应为 8px 圆角: {env_node.get('radius')}",
+            )
+        client_title = by_key.get("env-map-col-client")
+        env_title = by_key.get("env-map-col-environments")
+        check(client_title is not None, "Map 缺少 This app 列标题元素")
+        check(env_title is not None, "Map 缺少 Environments 列标题元素")
+        if client_title and client_node:
+            check(
+                abs(client_title["rect"][0] - client_node["rect"][0]) < 0.5,
+                f"This app 列标题未与客户端节点左缘对齐: {client_title['rect']} vs {client_node['rect']}",
+            )
+            check(
+                client_title["rect"][1] + client_title["rect"][3] <= client_node["rect"][1],
+                f"This app 列标题应在客户端节点上方: {client_title['rect']} vs {client_node['rect']}",
+            )
+        if env_title and env_node:
+            check(
+                abs(env_title["rect"][0] - env_node["rect"][0]) < 0.5,
+                f"Environments 列标题未与环境节点左缘对齐: {env_title['rect']} vs {env_node['rect']}",
+            )
+            check(
+                env_title["rect"][1] + env_title["rect"][3] <= env_node["rect"][1],
+                f"Environments 列标题应在环境节点上方: {env_title['rect']} vs {env_node['rect']}",
+            )
+        wires = by_key.get("env-map-wires")
+        check(wires is not None, "EnvironmentsMap 缺少连线画布")
+        if wires:
+            check(
+                wires["rect"][2] > 0.0 and wires["rect"][3] > 0.0,
+                f"Map 连线画布尺寸为 0，连线不可见: {wires['rect']}",
+            )
         check("env-map-details" in by_key, "EnvironmentsMap 缺少详情栏")
         check("env-map-summary" in by_key, "EnvironmentsMap 默认应显示 FleetSummary")
         check("env-add-action" in by_key, "Environments 标题行缺少 Add environment")

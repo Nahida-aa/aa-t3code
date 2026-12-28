@@ -3,11 +3,12 @@
 ## 分层
 
 ```
-apps/t3code/        Rune AppSpec + 视图/交互/本地偏好（只消费 t3_client 事件）
-crates/t3_client/   Rust 客户端运行时（对应 t3code client-runtime）：auth、连接监管、状态机、投影、命令
-crates/t3_contracts/ serde 类型：ServerConfig / ShellStreamItem / ThreadStreamItem / projection
+apps/t3code/        Rune 原生桌面客户端（当前已落地；多客户端中的 desktop/runed 端）
+  计划中的 apps/web、apps/mobile、apps/cli 均为客户端，各自提供平台适配
+crates/t3_client/   所有客户端共享的 Rust 客户端运行时（对应 t3code client-runtime）：auth、连接监管、状态机、投影、命令、onboarding、platform 文档
+crates/t3_contracts/ serde 类型：ServerConfig / ShellStreamItem / ThreadStreamItem / projection / ClientSettings
 crates/t3_protocol/ WS 帧、effect/rpc JSON 消息、分块与心跳
-crates/t3_ui/       t3code 专属可复用 UI：theme、settings 原语、project_tile
+crates/t3_ui/       当前 Rune 桌面端专属可复用 UI：theme、settings 原语、project_tile（绑定 Rune/rune-kit）
 aa_ui_rune/         跨项目 Rune 原语（aa-stack/packages/ui/aa_ui_rune）：icons、window_buttons、icon_button
 scripts/            proof 交互脚本与 check_tree.py 结构断言
 docs/               上游源码研究、官方开发流程、UI 对齐评审清单
@@ -15,8 +16,10 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 
 约束：**非渲染逻辑一律在 `crates/t3_client`**；`apps/t3code` 的 `view` 只读 `AppState`，网络/状态机在后台线程通过 `Receiver<ClientEvent>` 回传，`poll` 更新状态与视图。
 
+**多客户端边界**：共享 crate（`t3_contracts` / `t3_protocol` / `t3_client`）是**所有客户端**的共同基础，不得依赖 Rune、具体 UI 或无条件的桌面文件系统/原生 HTTP；平台能力由各客户端 app 适配。当前 `t3_client` 仍直接依赖原生 `ureq` / `tungstenite`，且 `t3_client::onboarding` 内含 HTTP 调用——接入 web/WASM 前应把传输与纯协议/状态拆分或 feature 化。`apps/t3code` 的 `state_paths.rs`、文件读写、`t3_ui` 是 Rune 桌面端适配，不应被其他客户端直接调用；新增 `apps/web` / `apps/mobile` / `apps/cli` 时共享领域逻辑下沉到 `t3_client`，平台 UI/存储/传输留在对应 app/crate。命名上当边界真实存在（多客户端并存）时再用目标前缀/目录区分，共享层避免平台前缀。
+
 **client-runtime 对应关系**：`crates/t3_client` 就是 t3code `packages/client-runtime` 的 Rust 对应层（纯客户端逻辑、不依赖 Rune）：`auth` ↔ 认证/发现，`connection`/`supervisor` ↔ 连接监管，`state`/`shell`/`timeline` ↔ 领域状态与投影，`commands` ↔ operations；`apps/t3code` 只做渲染与平台交互，对应上游 `apps/web` / `apps/desktop`。
-**UI 组件归属**：跨项目通用原语 → `aa_ui_rune`；t3code 视觉/语义绑定但跨视图复用 → `crates/t3_ui`；单页面/绑定 `AppState` 的业务视图 → `apps/t3code`。
+**UI 组件归属**：跨项目通用 Rune 原语 → `aa_ui_rune`；当前 t3code Rune 桌面端视觉/语义绑定但跨视图复用 → `crates/t3_ui`（注意它绑定 Rune/rune-kit，不是跨客户端 UI 层）；单页面/绑定 `AppState` 的业务视图 → `apps/t3code`。未来 web/mobile 客户端应各自建 UI crate，跨客户端的非渲染逻辑放 `t3_client`/`t3_contracts`。
 
 ## apps/t3code 文件职责
 
@@ -34,7 +37,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `settings/environments/mod.rs` | Environments 列表、环境行、添加表单、本机环境开关与确认弹窗（`environments::view`）；`EnvironmentsView` 枚举（`map`/`list` 偏好解析）也归属此模块 | |
 | `settings/environments/map.rs` | Environments 的 `FleetCanvas` 地图视图与连线（`map::view`，作为 `environments` 子模块） | |
 | `settings/sharing_access.rs` | Sharing & access 页 | |
-| `state_paths.rs` | 状态目录解析（对应上游 `DesktopStatePaths.ts`）：`~/.t3/{dev,userdata}`、`T3CODE_HOME`（支持 `~`）、测试覆盖 `AA_T3CODE_STATE` | 单目标 Rune 应用不加 `Desktop*` 前缀；其他模块不自行读 HOME/环境变量 |
+| `state_paths.rs` | 当前 Rune 桌面端的状态目录解析（对应上游 `DesktopStatePaths.ts`）：`~/.t3/{dev,userdata}`、`T3CODE_HOME`（支持 `~`）、测试覆盖 `AA_T3CODE_STATE` | 桌面端私有平台适配；共享 crate 与其他客户端不依赖此模块；app 内其他模块不自行读 HOME/环境变量 |
 | `prefs.rs` | `UiPrefs` 持久化（状态目录下 `ui.json`） | 有 UI 暂无消费者的字段必须写显式占位注释 |
 | `environments.rs` | `ConnectionCatalogDocument` / `ClientSettings` 文件读写与配对结果入目录 | 路径来自 `crate::state_paths`；文档结构在 `t3_client::platform::storage_document`，`ClientSettings` 契约在 `t3_contracts::settings`，配对流程在 `t3_client::onboarding` |
 

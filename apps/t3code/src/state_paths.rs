@@ -3,8 +3,9 @@
 //! `T3CODE_HOME` 的 debug 开发构建）或 `baseDir/userdata`。
 //!
 //! `AA_T3CODE_STATE` 保留为整目录覆盖入口，供自动化测试/隔离环境使用。
-//! 与上游 desktop 不同，本应用是单目标 Rune 原生客户端，不需要 `Desktop*` 命名前缀，
-//! 平台路径规则集中在本文模块，其他模块只通过 [`state_dir`] / [`state_path`] 消费。
+//! 本模块是当前 Rune 桌面客户端（`apps/t3code`）的私有平台适配；项目后续的 web / mobile /
+//! CLI 客户端各自实现平台持久化，不直接依赖这里的本地目录规则。共享层（`crates/t3_client`）
+//! 只提供持久化文档结构，不读取 `HOME` 或环境变量。
 
 use std::path::{Path, PathBuf};
 

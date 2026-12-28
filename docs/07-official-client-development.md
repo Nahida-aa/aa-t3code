@@ -449,3 +449,10 @@
       整目录覆盖。`prefs.rs` / `environments.rs` 改为只消费 `state_paths`，补默认目录、`~` 展开、
       显式 `T3CODE_HOME` 不区分 dev 子目录、空值回退与缺失 HOME 的单测。单目标 Rune 应用不引入
       上游桌面的 `Desktop*` 命名前缀。
+- [x] 多客户端路线澄清（2026-12-28）：项目目标不仅包含当前 Rune 桌面端（`apps/t3code`），
+      还要做 web、CLI、移动端客户端，初期先把各客户端做齐。据此修正文档与既定边界：
+      `crates/t3_contracts` / `t3_protocol` / `t3_client` 为所有客户端共享层，不得依赖 Rune/桌面
+      文件系统；`state_paths.rs`、文件持久化、`t3_ui` 是当前 Rune 桌面端私有适配；`t3_client` 当前
+      直接依赖 `ureq`/`tungstenite` 与 onboarding HTTP，接入 web/WASM 前需将传输与纯协议/状态拆分或
+      feature 化；多客户端命名区分（如未来 `apps/web`、各端 UI crate）属于真实架构边界，不再依赖
+      「单目标应用不需前缀」的假设。

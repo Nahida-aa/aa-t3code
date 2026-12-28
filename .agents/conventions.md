@@ -13,7 +13,7 @@
 ## 状态与持久化
 
 - `AppState` 字段由 `state_from_prefs(UiPrefs, ...)` 构造；测试用 `prefs::UiPrefs::default()` 构造并显式重置依赖环境的字段（`window_control_layout`、`env_catalog` 等），不要手抄 50 个字段。
-- 状态目录统一通过 `state_paths::state_dir()` / `state_path(file)` 解析（默认 `~/.t3/{dev,userdata}`，`T3CODE_HOME` 支持 `~`，`AA_T3CODE_STATE` 仅作测试整目录覆盖）；不要在别处再猜扩展名或自己读 `HOME`。
+- 状态目录统一通过 `state_paths::state_dir()` / `state_path(file)` 解析（默认 `~/.t3/{dev,userdata}`，`T3CODE_HOME` 支持 `~`，`AA_T3CODE_STATE` 仅作测试整目录覆盖）；不要在别处再猜扩展名或自己读 `HOME`。这是当前桌面客户端的平台适配，web/mobile/CLI 各自提供平台存储适配，不假定复用本地目录规则。
 - 一个偏好只能有一个字段承载；`UiPrefs` 曾同时存在 `interface_font_size` 与 `font_size_interface`（后者只写不读）。删除重复字段比保留兼容别名更符合当前阶段（未发布标准版，不做向后兼容 shim）。
 - 有设置 UI 但暂无渲染消费者的项：在字段上写明「显式占位 + 待哪个视图接入」，并在 `docs/07` 记载；不要假装接线。
 - 读取窗口尺寸：`view`/组件里从 `cx.window_size()` 取实际视口并捕获到闭包，不要写死常量 `WINDOW_W`（拖拽限幅同理）。
@@ -39,6 +39,7 @@
 
 ## t3_client
 
+- 多客户端共享边界：`t3_client` / `t3_contracts` / `t3_protocol` 不得依赖 Rune、GUI 或桌面文件路径；平台差异留在各客户端 app/crate。共享层新增依赖时先问「web/WASM、mobile、CLI 能否用」，当前原生 `ureq`/`tungstenite` 是待抽象/feature 化的已知缺口。
 - 视图不做网络/状态机；所有连接/订阅/游标逻辑在 `crates/t3_client`。
 - 游标 `(sequence, event_log_id)` 成对维护；`thread_cursor` 在 `synchronized` 事件里记录自己的 `eventLogId`，切线程重置、重连保留。
 - 导出/字段必须有消费者或明确的未来职责；清理无用的 `Connection` 访问器与 `supervisor::run`，不要留着「以后可能用」的包装函数。

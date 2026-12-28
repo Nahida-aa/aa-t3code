@@ -2182,7 +2182,11 @@ pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
         .w(1120.0)
         .h(680.0)
         .radius(16.0)
-        .border(1.0, color("#262626"))
+        // `AppRouteModal`：`sm:rounded-2xl sm:border sm:shadow-2xl/40`。
+        // 暗色 `--border: rgb(255 255 255 / 8%)` 叠在 `#0a0a0a` 上约 `#1b1b1b`；
+        // `shadow-2xl/40` ≈ `0 25px 50px -12px rgb(0 0 0 / 0.4)`。
+        .border(1.0, color("#1b1b1b"))
+        .shadow(25.0, 50.0, color("#000000").alpha(0.4))
         .fill(p.bg)
         .child(surface);
     // `rune_kit::Dialog` 的默认 scrim 是 `.fill(k.c.scrim)`，没有 backdrop_blur；

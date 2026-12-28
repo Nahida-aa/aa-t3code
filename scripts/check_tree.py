@@ -356,6 +356,12 @@ def main() -> int:
         if settings:
             check("General" in texts, "设置页未显示 General 标题")
             check("Sidebar width" in texts, "General 设置页缺少侧边栏宽度项")
+            panel = by_key.get("settings-panel")
+            if panel:
+                check(
+                    panel.get("borderColor") == "#1b1b1bff",
+                    f"设置模态边框未对齐 sm:border (rgb(255 255 255 / 8%)): {panel.get('borderColor')}",
+                )
     if min_width:
         check("20 px" in texts, "接口字号未调到 20px")
         check("260 pt" in texts, "最小侧边栏宽度未按 13×20=260pt 对齐 t3code")

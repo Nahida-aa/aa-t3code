@@ -234,7 +234,7 @@ fn nav_button(
         .child(icon(section.icon(), 16.0).color(p.icon_muted))
         .child(
             text(label)
-                .font(NAV_LABEL)
+                .font(crate::theme::ui_font(NAV_LABEL, false))
                 .color(if selected { p.fg } else { p.muted })
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -258,7 +258,7 @@ fn settings_nav_footer(p: Palette) -> El {
         .child(icon(&icons::LOG_IN, 16.0).color(p.icon_muted))
         .child(
             text("Sign in to T3 Connect")
-                .font(type_::BODY)
+                .font(crate::theme::ui_font(type_::BODY, false))
                 .color(p.muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -327,7 +327,11 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
                 .radius(4.0)
                 .border(1.0, p.control_border)
                 .center()
-                .child(text("/".to_owned()).font(type_::LABEL).color(p.icon_muted)),
+                .child(
+                    text("/".to_owned())
+                        .font(crate::theme::ui_font(type_::LABEL, false))
+                        .color(p.icon_muted),
+                ),
         );
     }
     nav_list = nav_list.child(search);
@@ -351,7 +355,7 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
             group = group.child(
                 text(*title)
                     .key(format!("settings-nav-group-{group_idx}-heading"))
-                    .font(NAV_GROUP_HEADING)
+                    .font(crate::theme::ui_font(NAV_GROUP_HEADING, false))
                     .color(p.muted.alpha(0.8))
                     .px(8.0)
                     .selectable(true)
@@ -374,7 +378,7 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
         nav_list = nav_list.child(
             text("No settings found")
                 .key("settings-nav-empty")
-                .font(type_::BODY)
+                .font(crate::theme::ui_font(type_::BODY, false))
                 .color(p.muted)
                 .px(8.0)
                 .py(24.0)
@@ -441,7 +445,7 @@ fn settings_section_with_title_action(
         .items_center()
         .child(
             text(title.to_owned())
-                .font(SECTION_TITLE)
+                .font(crate::theme::ui_font(SECTION_TITLE, false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -477,14 +481,14 @@ fn settings_row(
         .gap(4.0)
         .child(
             text(title.to_owned())
-                .font(type_::BODY)
+                .font(crate::theme::ui_font(type_::BODY, false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
         )
         .child(
             text(description.to_owned())
-                .font(type_::LABEL)
+                .font(crate::theme::ui_font(type_::LABEL, false))
                 .color(p.muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -492,7 +496,7 @@ fn settings_row(
     if let Some(status) = status {
         left = left.child(
             text(status.to_owned())
-                .font(type_::LABEL)
+                .font(crate::theme::ui_font(type_::LABEL, false))
                 .color(p.muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -537,7 +541,7 @@ fn action_button(
         .on_press(handler)
         .child(
             text(label)
-                .font(type_::LABEL)
+                .font(crate::theme::ui_font(type_::LABEL, false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -683,14 +687,14 @@ fn environment_row(data: EnvironmentRowData<'_>, p: Palette) -> El {
                 .gap(2.0)
                 .child(
                     text(label.to_owned())
-                        .font(type_::BODY)
+                        .font(crate::theme::ui_font(type_::BODY, false))
                         .color(p.fg)
                         .selectable(true)
                         .selection_color(selection_color(p)),
                 )
                 .child(
                     text(subtitle.to_owned())
-                        .font(type_::LABEL)
+                        .font(crate::theme::ui_font(type_::LABEL, false))
                         .color(if enabled { p.muted } else { p.muted.alpha(0.6) })
                         .selectable(true)
                         .selection_color(selection_color(p)),
@@ -836,14 +840,14 @@ fn folded_settings_section(
         .child(chevron)
         .child(
             text(title.to_owned())
-                .font(ROW_TITLE)
+                .font(crate::theme::ui_font(ROW_TITLE, false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
         )
         .child(
             text(summary.to_owned())
-                .font(ROW_DESC)
+                .font(crate::theme::ui_font(ROW_DESC, false))
                 .color(p.muted)
                 .grow(1.0)
                 .min_w(40.0)
@@ -881,21 +885,21 @@ fn settings_header(s: &AppState, p: Palette) -> El {
         .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
         .child(
             text("Settings")
-                .font(type_::BODY)
+                .font(crate::theme::ui_font(type_::BODY, false))
                 .color(p.muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),
         )
         .child(
             text("/")
-                .font(type_::BODY)
+                .font(crate::theme::ui_font(type_::BODY, false))
                 .color(p.icon_muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),
         )
         .child(
             text(s.settings_section.label().to_owned())
-                .font(type_::BODY)
+                .font(crate::theme::ui_font(type_::BODY, false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -980,7 +984,7 @@ fn appearance_page(s: &AppState, p: Palette) -> El {
                         .child(swatches)
                         .child(
                             text(mode.label().to_owned())
-                                .font(TextStyle::new(12.0, 500.0))
+                                .font(crate::theme::ui_font(TextStyle::new(12.0, 500.0), false))
                                 .color(if active { p.fg } else { p.muted })
                                 .selectable(true)
                                 .selection_color(selection_color(p)),
@@ -1024,7 +1028,7 @@ fn appearance_page(s: &AppState, p: Palette) -> El {
                 .child(circles)
                 .child(
                     text(id.label().to_owned())
-                        .font(TextStyle::new(12.0, 500.0))
+                        .font(crate::theme::ui_font(TextStyle::new(12.0, 500.0), false))
                         .color(if active { p.fg } else { p.muted })
                         .selectable(true)
                         .selection_color(selection_color(p)),
@@ -1176,6 +1180,62 @@ fn appearance_page(s: &AppState, p: Palette) -> El {
         "Typography",
         None,
         vec![
+            settings_row(
+                "typography-interface-family",
+                "Interface font family",
+                "Leave blank for the system default sans-serif stack.",
+                None,
+                Some(
+                    text_input(
+                        &s.font_family_sans_edit,
+                        crate::theme::ui_font(type_::LABEL, false),
+                    )
+                    .key("typography-interface-family-input")
+                    .single_line()
+                    .w(208.0)
+                    .h(28.0)
+                    .px(8.0)
+                    .radius(6.0)
+                    .border(1.0, p.control_border)
+                    .color(p.fg)
+                    .placeholder("System default", p.icon_muted)
+                    .label("Interface font family")
+                    .on_edit(|s: &mut AppState| {
+                        s.font_family_sans = s.font_family_sans_edit.text.clone();
+                        persist_ui(s);
+                        &mut s.font_family_sans_edit
+                    }),
+                ),
+                p,
+            ),
+            settings_row(
+                "typography-code-family",
+                "Monospace font family",
+                "Font for code blocks, diffs, and file previews.",
+                None,
+                Some(
+                    text_input(
+                        &s.font_family_code_edit,
+                        crate::theme::ui_font(type_::LABEL, false),
+                    )
+                    .key("typography-code-family-input")
+                    .single_line()
+                    .w(208.0)
+                    .h(28.0)
+                    .px(8.0)
+                    .radius(6.0)
+                    .border(1.0, p.control_border)
+                    .color(p.fg)
+                    .placeholder("System monospace", p.icon_muted)
+                    .label("Monospace font family")
+                    .on_edit(|s: &mut AppState| {
+                        s.font_family_code = s.font_family_code_edit.text.clone();
+                        persist_ui(s);
+                        &mut s.font_family_code_edit
+                    }),
+                ),
+                p,
+            ),
             settings_row(
                 "typography-interface-font",
                 "Interface font",
@@ -1347,7 +1407,7 @@ fn number_stepper(
                 .fill(p.input)
                 .child(
                     text(format!("{value}{suffix}"))
-                        .font(TextStyle::new(12.0, 500.0))
+                        .font(crate::theme::ui_font(TextStyle::new(12.0, 500.0), false))
                         .color(p.fg)
                         .selectable(true)
                         .selection_color(selection_color(p)),
@@ -1577,7 +1637,7 @@ fn env_action_button(
         .on_press(handler)
         .child(
             text(label)
-                .font(type_::LABEL)
+                .font(crate::theme::ui_font(type_::LABEL, false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -1597,7 +1657,7 @@ fn env_text_field(
         .gap(6.0)
         .child(
             text(label.to_owned())
-                .font(type_::LABEL)
+                .font(crate::theme::ui_font(type_::LABEL, false))
                 .color(p.muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -1657,7 +1717,7 @@ fn environments_view_toggle(s: &AppState, p: Palette) -> El {
             })
             .child(
                 text(label)
-                    .font(ROW_TITLE)
+                    .font(crate::theme::ui_font(ROW_TITLE, false))
                     .color(if active { p.fg } else { p.muted })
                     .selectable(true)
                     .selection_color(selection_color(p)),
@@ -1853,7 +1913,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
         .child(icon(&icons::APP_WINDOW, 16.0).color(p.icon_muted))
         .child(
             text(client_node.label.clone())
-                .font(TextStyle::new(12.0, 600.0))
+                .font(crate::theme::ui_font(TextStyle::new(12.0, 600.0), false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -1904,14 +1964,14 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                         .gap(2.0)
                         .child(
                             text(node.label.clone())
-                                .font(TextStyle::new(12.0, 600.0))
+                                .font(crate::theme::ui_font(TextStyle::new(12.0, 600.0), false))
                                 .color(p.fg)
                                 .selectable(true)
                                 .selection_color(selection_color(p)),
                         )
                         .child(
                             text(node.subtitle.clone())
-                                .font(TextStyle::new(11.0, 400.0))
+                                .font(crate::theme::ui_font(TextStyle::new(11.0, 400.0), false))
                                 .color(p.muted)
                                 .selectable(true)
                                 .selection_color(selection_color(p)),
@@ -1956,7 +2016,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
     if let Some(status) = search_status {
         toolbar = toolbar.child(
             text(status)
-                .font(ROW_DESC)
+                .font(crate::theme::ui_font(ROW_DESC, false))
                 .color(p.muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -1982,7 +2042,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                 })
                 .child(
                     text("Link several…")
-                        .font(type_::LABEL)
+                        .font(crate::theme::ui_font(type_::LABEL, false))
                         .color(p.fg)
                         .selectable(true)
                         .selection_color(selection_color(p)),
@@ -2017,7 +2077,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                 .fill(p.hover)
                 .child(
                     text("Select a machine to manage it.")
-                        .font(ROW_DESC)
+                        .font(crate::theme::ui_font(ROW_DESC, false))
                         .max_w(184.0)
                         .wrap()
                         .color(p.muted)
@@ -2026,7 +2086,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                 )
                 .child(
                     text("Shift-click or Shift-drag to select several")
-                        .font(ROW_DESC)
+                        .font(crate::theme::ui_font(ROW_DESC, false))
                         .max_w(184.0)
                         .wrap()
                         .color(p.muted)
@@ -2035,7 +2095,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                 )
                 .child(
                     text("A link reaches one machine and stops there.")
-                        .font(ROW_DESC)
+                        .font(crate::theme::ui_font(ROW_DESC, false))
                         .max_w(184.0)
                         .wrap()
                         .color(p.muted)
@@ -2057,7 +2117,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
         .child(
             text("This app")
                 .key("env-map-col-client")
-                .font(TextStyle::new(11.0, 500.0))
+                .font(crate::theme::ui_font(TextStyle::new(11.0, 500.0), false))
                 .color(p.muted)
                 .absolute(client_x, top)
                 .selectable(true)
@@ -2066,7 +2126,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
         .child(
             text("Environments")
                 .key("env-map-col-environments")
-                .font(TextStyle::new(11.0, 500.0))
+                .font(crate::theme::ui_font(TextStyle::new(11.0, 500.0), false))
                 .color(p.muted)
                 .absolute(env_x, top)
                 .selectable(true)
@@ -2118,7 +2178,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
             .py(12.0)
             .child(
                 text(summary)
-                    .font(ROW_TITLE)
+                    .font(crate::theme::ui_font(ROW_TITLE, false))
                     .color(p.fg)
                     .selectable(true)
                     .selection_color(selection_color(p)),
@@ -2159,7 +2219,7 @@ fn map_legend_bar(_s: &AppState, p: Palette) -> El {
             )
             .child(
                 text(label.to_owned())
-                    .font(TextStyle::new(10.0, 400.0))
+                    .font(crate::theme::ui_font(TextStyle::new(10.0, 400.0), false))
                     .color(p.muted)
                     .selectable(true)
                     .selection_color(selection_color(p)),
@@ -2202,7 +2262,7 @@ fn map_legend_bar(_s: &AppState, p: Palette) -> El {
                 )
                 .child(
                     text("Link".to_owned())
-                        .font(TextStyle::new(10.0, 400.0))
+                        .font(crate::theme::ui_font(TextStyle::new(10.0, 400.0), false))
                         .color(p.muted)
                         .selectable(true)
                         .selection_color(selection_color(p)),
@@ -2335,7 +2395,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
         .child(icon(&icons::PLUS, 14.0).color(p.fg))
         .child(
             text("Add environment")
-                .font(type_::LABEL)
+                .font(crate::theme::ui_font(type_::LABEL, false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -2498,7 +2558,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
             add_rows.push(
                 row().key("env-add-error").w_full().px(16.0).py(8.0).child(
                     text(s.env_error.clone())
-                        .font(type_::LABEL)
+                        .font(crate::theme::ui_font(type_::LABEL, false))
                         .color(p.destructive)
                         .selectable(true)
                         .selection_color(selection_color(p)),
@@ -2589,7 +2649,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                         "New threads in shared projects start on the machine with the most free CPU and memory, weighted by each machine's preference."
                             .to_owned(),
                     )
-                    .font(ROW_DESC)
+                    .font(crate::theme::ui_font(ROW_DESC, false))
                     .color(p.muted)
                     .max_w(SETTINGS_PAGE_W - 32.0)
                     .wrap()
@@ -2688,7 +2748,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                         "Machines you trust here can read PR data through each other's source control access. Enable both machines. Read and act may use broader permissions than the machine that owns them. This applies only to this device."
                             .to_owned(),
                     )
-                    .font(ROW_DESC)
+                    .font(crate::theme::ui_font(ROW_DESC, false))
                     .color(p.muted)
                     .max_w(SETTINGS_PAGE_W - 32.0)
                     .wrap()
@@ -2791,7 +2851,7 @@ fn sharing_access_page(s: &AppState, p: Palette) -> El {
         .child(icon(&icons::PLUS, 14.0).color(p.fg))
         .child(
             text("Create link")
-                .font(type_::LABEL)
+                .font(crate::theme::ui_font(type_::LABEL, false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -2877,7 +2937,7 @@ fn env_group_heading(key: &'static str, title: &'static str, p: Palette) -> El {
         .fill(p.hover)
         .child(
             text(title.to_owned())
-                .font(GROUP_HEADING)
+                .font(crate::theme::ui_font(GROUP_HEADING, false))
                 .color(p.muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -2910,7 +2970,7 @@ fn env_add_dialog_inputs(s: &AppState, p: Palette) -> El {
         )
         .child(
             text("Paste a full pairing URL here to fill both fields automatically.")
-                .font(TextStyle::new(10.0, 400.0))
+                .font(crate::theme::ui_font(TextStyle::new(10.0, 400.0), false))
                 .color(p.muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -2938,7 +2998,7 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
         .child(
             text(title.to_owned())
                 .key("local-env-confirm-title")
-                .font(TextStyle::new(20.0, 600.0))
+                .font(crate::theme::ui_font(TextStyle::new(20.0, 600.0), false))
                 .color(p.fg)
                 .wrap()
                 .selectable(true)
@@ -2947,7 +3007,7 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
         .child(
             text(description.to_owned())
                 .key("local-env-confirm-description")
-                .font(TextStyle::new(14.0, 400.0))
+                .font(crate::theme::ui_font(TextStyle::new(14.0, 400.0), false))
                 .color(p.muted)
                 .wrap()
                 .selectable(true)
@@ -2970,7 +3030,7 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
         })
         .child(
             text("Cancel")
-                .font(TextStyle::new(14.0, 500.0))
+                .font(crate::theme::ui_font(TextStyle::new(14.0, 500.0), false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -2994,7 +3054,7 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
         })
         .child(
             text(confirm_label.to_owned())
-                .font(TextStyle::new(14.0, 500.0))
+                .font(crate::theme::ui_font(TextStyle::new(14.0, 500.0), false))
                 .color(p.action_fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),

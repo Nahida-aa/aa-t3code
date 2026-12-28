@@ -333,3 +333,21 @@
       `AppearanceMode`（System/Light/Dark）、`appearanceContrast`、`glassOpacity`
       及 Typography 设置均持久化到 `ui.json` 并驱动 `tok::Theme`、侧边栏与设置页配色。
       `just prove` 新增 `--appearance` / `--appearance-theme` 两段，并在 Map 段断言图例与缩放按钮。
+- [x] 默认深色配色纠偏与剩余 Appearance 设置接线（对齐 t3code v0.1.18
+      [index.css](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/index.css:1398)、
+      [index.css:1451](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/index.css:1451)、
+      [themePalettes.ts](/home/aa/repos/ade_ls/learn_ls/t3code/packages/shared/src/themePalettes.ts:310)）：
+      此前 `app_theme()` 的注释把主画布写成 `#0a0a0a` 并让侧边栏 `#000000` 比主区域更暗，
+      与上游不符：`:root` dark 明确注释 "The canvas is true black, matching the sidebar"，
+      `--background: #000`、`[data-app-sidebar]` dark `--background: #000`、
+      `--border: rgb(255 255 255 / 8%)`（叠在 `#000` 上为 `#141414`，不是 `#1b1b1b`）、
+      `--card: #111111`、`--muted: #0a0a0a`。`#0a0a0a` 其实只是侧边栏控件底色。
+      侧边栏「比主区域浅」只在 Grove / Ocean / Ember / Iris 的深色主题出现
+      （如 Grove canvas `#1b2821`、sidebar `#21362b`），T3 Chat 深色侧边栏反而更暗
+      （`#171018` vs `#1f1a24`）；各主题 sidebar/canvas 已按 OKLCH 精确转换。
+      Typography 补齐可编辑的 Interface / Monospace 字体族（经 `Family::intern` +
+      `theme::ui_font` 应用于全部 67 处 `TextStyle`），`chatWidth` 驱动会话区最大宽度
+      （768 / 1024 / 无上限），`glassOpacity` 驱动模态遮罩 alpha，`fontSizePrompt`
+      驱动输入框字号；`sharedPanelWidth` / `wordWrap` / `separateFonts` 已持久化但
+      对应多视图结构在本客户端尚不存在，暂不产生布局差异。
+      `just prove` 同步更新默认色断言并新增字体族输入框与 `chat-width` 断言。

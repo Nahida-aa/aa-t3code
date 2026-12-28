@@ -1,8 +1,8 @@
 //! 主题系统：对齐 t3code v0.1.18 `AppearanceSettingsPanel` / `ThemeSettings` /
 //! `TypographySettings` 的 Color scheme、Interface、Typography 设置与调色板。
 //!
-//! 默认主题 `T3 Code` 对应 `index.css` 的深色变量（canvas `#0a0a0a`、
-//! sidebar `#000000`、foreground `#f1f3f7`、border `rgb(255 255 255 / 8%)`）；
+//! 默认主题 `T3 Code` 对应 `index.css` 的深色变量（canvas `#000000`、
+//! sidebar `#000000`、foreground `#f5f5f5`、border `rgb(255 255 255 / 8%)`）；
 //! 内置主题 `T3 Chat` / `Grove` / `Ocean` / `Ember` / `Iris` 的颜色由
 //! `packages/shared/src/themePalettes.ts` 的 OKLCH 值预先转成 sRGB。
 
@@ -334,34 +334,38 @@ fn resolved_colors(theme: ThemeId, appearance: Appearance) -> ThemeColors {
 }
 
 /// `:root` + `@variant dark` (`index.css:1470-1491`) + 模态边框 `--border`。
+/// `:root` + `@variant dark` (`index.css:1398-1442`) 与
+/// `[data-app-sidebar]` `@variant dark` (`index.css:1470-1491`)：
+/// 主画布和侧边栏都是纯黑 `#000`（注释明确 "The canvas is true black, matching the sidebar"），
+/// 8% 白边框 `#141414`，卡片 `#111111`，侧边栏控件底色 `#0a0a0a`。
 fn t3_code_dark() -> ThemeColors {
-    let canvas = color("#0a0a0a");
+    let canvas = color("#000000");
     let sidebar = color("#000000");
-    let border = color("#1b1b1b");
+    let border = color("#141414");
     ThemeColors {
         canvas,
         sidebar,
-        surface: color("#0d0d0d"),
+        surface: color("#111111"),
         surface_raised: color("#111111"),
-        surface_overlay: color("#141414"),
-        fg: color("#f1f3f7"),
+        surface_overlay: color("#111111"),
+        fg: color("#f5f5f5"),
         muted: color("#a3a3a3"),
         icon_muted: color("#8a8a8a"),
         border,
-        input: color("#262626"),
+        input: color("#2e2e2e"),
         control_border: color("#2a2a2a"),
         switch_off: color("#2b2b2b"),
         accent: color("#346bf1"),
         accent_surface: color("#191a1d"),
         accent_fg: color("#f7f9ff"),
         action: color("#8b9cff"),
-        action_fg: color("#0a0a0a"),
+        action_fg: color("#000000"),
         hover: color("#141414"),
         selected: color("#111111"),
         success: color("#10b981"),
         destructive: color("#ef4444"),
-        sidebar_border: color("#141414"),
-        sidebar_control_surface: color("#111111"),
+        sidebar_border: border,
+        sidebar_control_surface: color("#0a0a0a"),
         sidebar_fg: color("#f1f3f7"),
         sidebar_muted: color("#a3a3a3"),
     }
@@ -537,10 +541,10 @@ mod tests {
     #[test]
     fn default_theme_matches_t3_code_dark_tokens() {
         let t = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Dark, 100);
-        assert_eq!(t.colors.canvas, color("#0a0a0a"));
+        assert_eq!(t.colors.canvas, color("#000000"));
         assert_eq!(t.colors.sidebar, color("#000000"));
-        assert_eq!(t.colors.fg, color("#f1f3f7"));
-        assert_eq!(t.palette.border, color("#1b1b1b"));
+        assert_eq!(t.colors.fg, color("#f5f5f5"));
+        assert_eq!(t.palette.border, color("#141414"));
         assert_eq!(t.colors.success, color("#10b981"));
     }
 
@@ -555,10 +559,62 @@ mod tests {
     }
 
     #[test]
+    fn tinted_dark_themes_have_lighter_sidebar_than_canvas() {
+        for id in [
+            ThemeId::Grove,
+            ThemeId::Ocean,
+            ThemeId::Ember,
+            ThemeId::Iris,
+        ] {
+            let t = Theme::from_prefs(id, AppearanceMode::Dark, 100);
+            assert!(
+                t.colors.sidebar.luminance() > t.colors.canvas.luminance(),
+                "{id:?} 深色侧边栏应比主画布浅"
+            );
+        }
+    }
+
+    #[test]
     fn contrast_scales_border_without_changing_canvas() {
         let low = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Dark, 50);
         let high = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Dark, 200);
         assert_eq!(low.colors.canvas, high.colors.canvas);
         assert_ne!(low.palette.border, high.palette.border);
+    }
+}
+
+/// 渲染期的字体族偏好：在每次 `view` 开头由 `AppState` 同步，
+/// 供所有 `text()` 构建器统一取用（Rune `El::font` 不向子级继承）。
+static ACTIVE_FONTS: std::sync::OnceLock<std::sync::RwLock<FontPreferences>> =
+    std::sync::OnceLock::new();
+
+#[derive(Clone, Copy, Default)]
+pub struct FontPreferences {
+    pub sans: rune::tok::Family,
+    pub mono: rune::tok::Family,
+}
+
+pub fn set_active_fonts(sans: &str, code: &str) {
+    let family = |name: &str| rune::tok::Family::intern(name);
+    let prefs = FontPreferences {
+        sans: family(sans),
+        mono: family(code),
+    };
+    *ACTIVE_FONTS
+        .get_or_init(|| std::sync::RwLock::new(FontPreferences::default()))
+        .write()
+        .unwrap_or_else(|e| e.into_inner()) = prefs;
+}
+
+/// 将当前字体族应用到 `TextStyle`，保留调用点的字号与字重。
+pub fn ui_font(style: rune::TextStyle, monospace: bool) -> rune::TextStyle {
+    let prefs = ACTIVE_FONTS
+        .get()
+        .map(|lock| *lock.read().unwrap_or_else(|e| e.into_inner()))
+        .unwrap_or_default();
+    let family = if monospace { prefs.mono } else { prefs.sans };
+    match family {
+        rune::tok::Family::Sans => style,
+        other => style.family(other),
     }
 }

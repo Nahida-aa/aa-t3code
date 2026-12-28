@@ -94,6 +94,8 @@ struct AppState {
     font_size_terminal: u8,
     font_family_sans: String,
     font_family_code: String,
+    font_family_sans_edit: TextEdit,
+    font_family_code_edit: TextEdit,
     word_wrap: bool,
     separate_fonts: bool,
     shared_panel_width: bool,
@@ -308,6 +310,16 @@ fn base_state(
         font_size_terminal: prefs.font_size_terminal,
         font_family_sans: prefs.font_family_sans.clone(),
         font_family_code: prefs.font_family_code.clone(),
+        font_family_sans_edit: {
+            let mut e = TextEdit::default();
+            e.insert(&prefs.font_family_sans);
+            e
+        },
+        font_family_code_edit: {
+            let mut e = TextEdit::default();
+            e.insert(&prefs.font_family_code);
+            e
+        },
         word_wrap: prefs.word_wrap,
         separate_fonts: prefs.separate_fonts,
         shared_panel_width: prefs.shared_panel_width,
@@ -697,7 +709,11 @@ fn project_tile_named(name: &str, size: f32) -> El {
         .center()
         .fill(fg.alpha(0.14))
         .label(name.to_owned())
-        .child(text(monogram).font(type_::LABEL).color(fg))
+        .child(
+            text(monogram)
+                .font(crate::theme::ui_font(type_::LABEL, false))
+                .color(fg),
+        )
 }
 
 /// 按项目 id 查项目行，取不到时用线程携带的项目名兜底，保证图标与项目列表一致。
@@ -905,7 +921,11 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
         })
         .count();
     if visible_count == 0 {
-        body = body.child(text("还没有线程").font(type_::BODY).color(st.muted));
+        body = body.child(
+            text("还没有线程")
+                .font(crate::theme::ui_font(type_::BODY, false))
+                .color(st.muted),
+        );
     }
     for row_data in s.threads.iter().filter(|t| {
         s.project_scope.as_deref().is_none_or(|p| t.project_id == p)
@@ -957,17 +977,21 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
                         ))
                         .child(
                             text(row_data.project_title.clone())
-                                .font(type_::LABEL)
+                                .font(crate::theme::ui_font(type_::LABEL, false))
                                 .color(st.muted),
                         )
                         .child(el().grow(1.0))
                         .child(
                             text(row_data.updated_at.clone())
-                                .font(type_::LABEL)
+                                .font(crate::theme::ui_font(type_::LABEL, false))
                                 .color(st.muted),
                         ),
                 )
-                .child(text(row_data.title.clone()).font(type_::BODY).color(st.fg))
+                .child(
+                    text(row_data.title.clone())
+                        .font(crate::theme::ui_font(type_::BODY, false))
+                        .color(st.fg),
+                )
                 .child(
                     row()
                         .w_full()
@@ -975,12 +999,12 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
                         .items_center()
                         .child(
                             text(row_data.status.clone())
-                                .font(type_::LABEL)
+                                .font(crate::theme::ui_font(type_::LABEL, false))
                                 .color(status_color),
                         )
                         .child(
                             text(row_data.provider.clone())
-                                .font(type_::LABEL)
+                                .font(crate::theme::ui_font(type_::LABEL, false))
                                 .color(st.muted),
                         ),
                 ),
@@ -1060,7 +1084,7 @@ fn timeline(s: &AppState, t: &tok::Theme) -> El {
     if s.timeline.items.is_empty() {
         return col_el.child(
             text("选择一个线程，时间线将在 subscribeThread 快照到达后显示")
-                .font(type_::BODY)
+                .font(crate::theme::ui_font(type_::BODY, false))
                 .color(t.text_secondary),
         );
     }
@@ -1075,9 +1099,17 @@ fn timeline(s: &AppState, t: &tok::Theme) -> El {
             .py(8.0)
             .fill(t.card)
             .gap(4.0)
-            .child(text(label).font(type_::LABEL).color(t.indicator));
+            .child(
+                text(label)
+                    .font(crate::theme::ui_font(type_::LABEL, false))
+                    .color(t.indicator),
+            );
         card = if md.trim().is_empty() {
-            card.child(text("—").font(type_::BODY).color(t.text_secondary))
+            card.child(
+                text("—")
+                    .font(crate::theme::ui_font(type_::BODY, false))
+                    .color(t.text_secondary),
+            )
         } else {
             card.child(Markdown::new(md).selectable(true).build(&kit))
         };
@@ -1104,7 +1136,7 @@ fn session_view(s: &AppState, t: &tok::Theme) -> El {
                 s.threads.len(),
                 s.timeline.items.len()
             ))
-            .font(type_::LABEL)
+            .font(crate::theme::ui_font(type_::LABEL, false))
             .color(t.text_secondary);
             // proof 脚本等待 shell 快照真正到达：WS 握手偶发慢时静态 UI 已可见，
             // 只有拿到线程列表才挂上该 key，避免脚本在空快照上继续点击。
@@ -1114,15 +1146,28 @@ fn session_view(s: &AppState, t: &tok::Theme) -> El {
             stats
         })
         .child(
-            row()
-                .key("content")
+            col()
+                .key("chat-width")
+                .max_w(match s.chat_width.as_str() {
+                    "wide" => 1024.0,
+                    "full" => f32::MAX,
+                    _ => 768.0,
+                })
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .gap(10.0)
-                .child(timeline(s, t)),
+                .center()
+                .child(
+                    row()
+                        .key("content")
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .gap(10.0)
+                        .child(timeline(s, t)),
+                )
+                .child(composer(s, t)),
         )
-        .child(composer(s, t))
 }
 
 /// t3code `SidebarProjectScopeMenu`：锚定在 Projects 按钮下方的弹出菜单。
@@ -1190,6 +1235,7 @@ fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
 }
 
 fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
+    theme::set_active_fonts(&s.font_family_sans, &s.font_family_code);
     let theme = s.theme();
     let t = theme.tok();
     cx.titlebar_height(TITLEBAR_H);
@@ -1282,7 +1328,7 @@ fn right_panel(s: &AppState, t: &tok::Theme) -> El {
                 .child(header)
                 .child(
                     text("Right panel")
-                        .font(type_::LABEL)
+                        .font(crate::theme::ui_font(type_::LABEL, false))
                         .color(t.text_secondary)
                         .pl(12.0)
                         .pt(12.0),
@@ -1340,15 +1386,23 @@ fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
             },
         ));
     }
-    bar = bar.child(text("aa-t3code").font(type_::LABEL).color(t.text_secondary));
+    bar = bar.child(
+        text("aa-t3code")
+            .font(crate::theme::ui_font(type_::LABEL, false))
+            .color(t.text_secondary),
+    );
     if s.settings_open {
         return bar
             .child(
                 text("/")
-                    .font(type_::LABEL)
+                    .font(crate::theme::ui_font(type_::LABEL, false))
                     .color(t.text_secondary.alpha(0.6)),
             )
-            .child(text("Settings").font(type_::LABEL).color(t.text))
+            .child(
+                text("Settings")
+                    .font(crate::theme::ui_font(type_::LABEL, false))
+                    .color(t.text),
+            )
             .child(el().grow(1.0))
             .children(trailing.clone());
     }
@@ -1356,22 +1410,26 @@ fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
         bar = bar
             .child(
                 text("/")
-                    .font(type_::LABEL)
+                    .font(crate::theme::ui_font(type_::LABEL, false))
                     .color(t.text_secondary.alpha(0.6)),
             )
             .child(
                 text(s.projects[0].title.clone())
-                    .font(type_::LABEL)
+                    .font(crate::theme::ui_font(type_::LABEL, false))
                     .color(t.text_secondary),
             );
     }
     bar = bar
         .child(
             text("/")
-                .font(type_::LABEL)
+                .font(crate::theme::ui_font(type_::LABEL, false))
                 .color(t.text_secondary.alpha(0.6)),
         )
-        .child(text(thread_title).font(type_::LABEL).color(t.text))
+        .child(
+            text(thread_title)
+                .font(crate::theme::ui_font(type_::LABEL, false))
+                .color(t.text),
+        )
         .child(el().grow(1.0))
         .children(trailing);
     bar
@@ -1420,7 +1478,11 @@ fn composer(s: &AppState, t: &tok::Theme) -> El {
             ));
             s.status = format!("已发送命令 {command_id}");
         })
-        .child(text("Send").font(type_::LABEL).color(t.bg));
+        .child(
+            text("Send")
+                .font(crate::theme::ui_font(type_::LABEL, false))
+                .color(t.bg),
+        );
     row()
         .w_full()
         .gap(8.0)
@@ -1469,6 +1531,8 @@ mod tests {
             font_size_terminal: 12,
             font_family_sans: String::new(),
             font_family_code: String::new(),
+            font_family_sans_edit: TextEdit::default(),
+            font_family_code_edit: TextEdit::default(),
             word_wrap: true,
             separate_fonts: false,
             shared_panel_width: false,

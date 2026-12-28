@@ -104,8 +104,8 @@ def main() -> int:
     root = by_key.get("root")
     main = by_key.get("main")
     if not appearance_theme:
-        check(root is not None and root.get("fill") == "#0a0a0aff", "根背景不是主画布 #0a0a0a")
-        check(main is not None and main.get("fill") == "#0a0a0aff", "主区域背景不是 #0a0a0a")
+        check(root is not None and root.get("fill") == "#000000ff", "根背景不是主画布 #000000")
+        check(main is not None and main.get("fill") == "#000000ff", "主区域背景不是 #000000")
 
     if collapsed:
         check("sidebar-toggle" not in by_key, "折叠后仍显示侧边栏折叠按钮")
@@ -147,10 +147,6 @@ def main() -> int:
                 and sidebar["rect"][1] == 0.0
                 and abs(sidebar["rect"][3] - 760.0) < 0.01,
                 f"侧边栏不是全高: {sidebar['rect']}",
-            )
-            check(
-                sidebar.get("fill") != (root or {}).get("fill"),
-                "侧边栏与主区域背景色相同",
             )
         check(divider is not None, "缺少 sidebar-divider 全高分割线")
         if divider:
@@ -360,8 +356,8 @@ def main() -> int:
         header = by_key.get("settings-header")
         if panel:
             check(
-                panel.get("borderColor") == "#1b1b1bff",
-                f"设置模态边框未对齐 sm:border (rgb(255 255 255 / 8%)): {panel.get('borderColor')}",
+                panel.get("borderColor") == "#141414ff",
+                f"设置模态边框未对齐 sm:border (rgb(255 255 255 / 8%) over #000): {panel.get('borderColor')}",
             )
             check(
                 abs(panel.get("radius", 0.0) - 16.0) < 0.01,
@@ -632,7 +628,7 @@ def main() -> int:
         if confirm_scrim:
             check(
                 confirm_scrim["rect"] == [0.0, 0.0, 1200.0, 760.0]
-                and confirm_scrim.get("fill") == "#0a0a0aa3"
+                and confirm_scrim.get("fill") == "#000000a3"
                 and abs(confirm_scrim.get("backdropBlur", 0.0) - 4.0) < 0.01,
                 f"本地环境确认弹窗遮罩未覆盖全窗口/缺少 blur(4px): {confirm_scrim.get('rect')} fill={confirm_scrim.get('fill')} blur={confirm_scrim.get('backdropBlur')}",
             )
@@ -642,8 +638,8 @@ def main() -> int:
                 f"本地环境确认弹窗宽度不是 512pt: {confirm_dialog['rect']}",
             )
             check(
-                confirm_dialog.get("fill") == "#0a0a0aff"
-                and confirm_dialog.get("borderColor") == "#1b1b1bff"
+                confirm_dialog.get("fill") == "#000000ff"
+                and confirm_dialog.get("borderColor") == "#141414ff"
                 and abs(confirm_dialog.get("radius", 0.0) - 16.0) < 0.01,
                 f"本地环境确认弹窗表面未对齐 AlertDialog: fill={confirm_dialog.get('fill')} border={confirm_dialog.get('borderColor')} radius={confirm_dialog.get('radius')}",
             )
@@ -690,7 +686,7 @@ def main() -> int:
             )
             check(
                 confirm_footer.get("fill") == "#111111ff"
-                and confirm_footer.get("borderColor") == "#1b1b1bff",
+                and confirm_footer.get("borderColor") == "#141414ff",
                 f"确认弹窗 footer 样式异常: fill={confirm_footer.get('fill')} border={confirm_footer.get('borderColor')}",
             )
         confirm_a11y = a11y_nodes.get("local-env-confirm-dialog")
@@ -821,6 +817,9 @@ def main() -> int:
             "typography-prompt-font",
             "typography-code-font",
             "typography-terminal-font",
+            "typography-interface-family-input",
+            "typography-code-family-input",
+            "chat-width",
         ]:
             check(key in by_key, f"Appearance 缺少 {key}")
         for label in [
@@ -833,6 +832,8 @@ def main() -> int:
             "Shared panel width",
             "Word wrap",
             "Separate fonts",
+            "Interface font family",
+            "Monospace font family",
         ]:
             check(label in texts, f"Appearance 缺少文案 {label}")
         for idx, name in enumerate(["T3 Code", "T3 Chat", "Grove", "Ocean", "Ember", "Iris"]):

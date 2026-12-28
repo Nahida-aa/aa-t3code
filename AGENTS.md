@@ -1,0 +1,61 @@
+# aa-t3code Agent 指南
+
+本仓库是**直连 t3code server 的 Rune 原生 GUI 客户端**。日常主要由 agent 开发，因此把事实源、验证门槛与复用纪律写在这里；细节在 `.agents/`：
+
+- `.agents/workflow.md` — 从读代码到提交的固定工作流、验证矩阵、失败处理
+- `.agents/repo-map.md` — 分层/文件地图与每一层该去哪里查上游事实
+- `.agents/conventions.md` — 代码约定与真实踩过的 AI 反模式
+
+## 开工前
+
+1. 先读本文件与任务相关的 `.agents/*.md`。
+2. 改 UI / 设置页 / 侧边栏 / proof 前，**必读** [docs/08-ui-parity-review-checklist.md](docs/08-ui-parity-review-checklist.md)。
+3. 超过 3 个文件的改动或新增能力前，先读 [docs/README.md](docs/README.md) 定位对应主题文档；改完同步更新 [docs/07-official-client-development.md](docs/07-official-client-development.md) 决定日志。
+4. 不靠猜：涉及 t3code / Rune 行为的判断，先读对应源码（路径见 `.agents/repo-map.md`）。已有文档可能与代码漂移，以当前源码与实际调用点为准。
+
+## 不可协商的规则
+
+- **先找唯一入口再写第二份**：同类 UI 元素/选项/输入框/路径解析只能有一份构造器。新增或改样式前先 `grep` 所有同类出现位置，抽公共函数再改（详见 docs/08 §1 与 `.agents/conventions.md`）。
+- **行为改动必须有测试**：每个 bug 修复或行为变化都补针对该场景的测试（优先用真实数据/真实路径复现）；只改实现不加测试视为未完成。
+- **不许为通过验证放宽断言**：proof 的 `check_tree.py` / `scripts/proof/*.json` 是回归保护，不是障碍。修实现或修脚本目标，不放宽期望。
+- **改动可验证**：提交前至少通过 `just check`；涉及 UI / 交互时补跑 `just prove` 并看 `tmp/proof/head.png`；涉及真实 server 协议时跑 `just e2e`（需 `just dev-server` 常开）。
+- **文档与代码同步**：改 key/文案/尺寸/顺序/设置项接线时，全局搜索 `scripts/check_tree.py`、`scripts/proof/*.json`、`justfile` 的 `proof_cases`、`docs/` 并同步。
+- **临时文件只放仓库 `tmp/`**（已 gitignore）。禁止用系统 `/tmp/`（tmpfs，曾因残留塞满导致 OOM）。
+- **凭据不入库**：dev token 在 `tmp/dev-auth-token`，不打印、不提交、不写进文档。
+- **不要贴近乎的占位或死代码**：设置项要么真正接线，要么在字段注释/文档中明确写为「已有 UI、待对应视图接入的显式占位」；不留 `Box::leak`、按 key 字符串分发的隐藏字段路由、只写不读的字段。
+- **不确定就问**：两个合理设计、要改公开接口或要删看似无用的代码（先确认它是否有明确需求痕迹）时，用问题工具确认后再动手；不要擅自覆盖或回滚用户的未提交改动。
+- **提交**：改动后自行 commit（`aa <Nahida-aa@outlook.com>`，默认分支 `main`，conventional commit）；不主动 push，只有完成任务确需时才推送并告知用户。
+
+## 命令速查
+
+```sh
+just check      # cargo fmt --check + clippy -D warnings + 单测（不依赖 server）
+just test       # 仅单测
+just dev-server # 终端 A：启动本地 t3code dev server（端口 13773）
+just e2e        # 真实 server 集成测试（#[ignore]，需 dev-server）
+just prove      # headless --snap/--tree/--script 全量 proof（需 dev-server）
+just dev-client # 真机 GUI 连接 dev server
+just dev-hot    # rune dev 热更新开发
+```
+
+`CARGO_BUILD_WARNINGS=allow cargo check` 可用于快速看编译错误；提交门槛仍是 `just check`（clippy `-D warnings`）。
+
+## 改动落点
+
+| 改动类型 | 主要位置 |
+| --- | --- |
+| 协议帧 / RPC 编解码 | `crates/t3_protocol`, `crates/t3_contracts` |
+| 连接、订阅状态机、游标、命令 | `crates/t3_client`（纯 Rust，不依赖 Rune） |
+| Rune 视图、交互、设置页 | `apps/t3code/src/{main,settings,theme,prefs,environments,icons,window_buttons}.rs` |
+| proof / 结构断言 | `scripts/proof/*.json`, `scripts/check_tree.py`, `justfile` |
+| 上游事实与变更日志 | `docs/07-official-client-development.md`（追加日志，不删历史） |
+| UI 复用评审 | `docs/08-ui-parity-review-checklist.md` |
+
+## 完成定义
+
+一次任务完成需同时满足：
+1. 代码体现唯一实现与正确分层（非渲染逻辑在 `t3_client`，不在视图里复制状态机）。
+2. 新增/更新了针对本次改动的测试，或说明为何无法单测并给出 proof 覆盖。
+3. `just check` 通过；UI/交互改动有 `just prove` 结果（失败时给出明确的阻塞原因与替代证据，不得谎报）。
+4. 相关 `docs/07` 日志、`docs/08` 清单、proof 脚本与 `justfile` 已同步。
+5. 已本地提交，工作区无意外残留（`git status` 仅剩预期的未跟踪临时文件）。

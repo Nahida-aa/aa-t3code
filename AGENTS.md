@@ -2,7 +2,7 @@
 
 本仓库是**直连 t3code server 的 Rune 原生 GUI 客户端**。日常主要由 agent 开发，因此把事实源、验证门槛与复用纪律写在这里；细节在 `.agents/`：
 
-- `.agents/workflow.md` — 从读代码到提交的固定工作流、验证矩阵、失败处理
+- `.agents/workflow.md` — 从读代码到提交的工作流原则、验证矩阵、失败处理
 - `.agents/repo-map.md` — 分层/文件地图与每一层该去哪里查上游事实
 - `.agents/conventions.md` — 代码约定与真实踩过的 AI 反模式
 
@@ -10,11 +10,12 @@
 
 1. 先读本文件与任务相关的 `.agents/*.md`。
 2. 改 UI / 设置页 / 侧边栏 / proof 前，**必读** [docs/08-ui-parity-review-checklist.md](docs/08-ui-parity-review-checklist.md)。
-3. 超过 3 个文件的改动或新增能力前，先读 [docs/README.md](docs/README.md) 定位对应主题文档；改完同步更新 [docs/07-official-client-development.md](docs/07-official-client-development.md) 决定日志。
+3. 涉及跨文件/跨 crate 重构或新增能力前，先读 [docs/README.md](docs/README.md) 定位对应主题文档；改完同步更新 [docs/07-official-client-development.md](docs/07-official-client-development.md) 决定日志。
 4. 不靠猜：涉及 t3code / Rune 行为的判断，先读对应源码（路径见 `.agents/repo-map.md`）。已有文档可能与代码漂移，以当前源码与实际调用点为准。
 
 ## 不可协商的规则
 
+- **好代码优先于最小 diff**：流程灵活但必须正确；接受并鼓励在需要时做重构级改动（跨文件、跨 crate、调整分层），不要为了少改而保留错误抽象、重复实现或临时补丁。范围由设计正确性决定，不由 diff 大小决定。
 - **先找唯一入口再写第二份**：同类 UI 元素/选项/输入框/路径解析只能有一份构造器。新增或改样式前先 `grep` 所有同类出现位置，抽公共函数再改（详见 docs/08 §1 与 `.agents/conventions.md`）。
 - **行为改动必须有测试**：每个 bug 修复或行为变化都补针对该场景的测试（优先用真实数据/真实路径复现）；只改实现不加测试视为未完成。
 - **不许为通过验证放宽断言**：proof 的 `check_tree.py` / `scripts/proof/*.json` 是回归保护，不是障碍。修实现或修脚本目标，不放宽期望。

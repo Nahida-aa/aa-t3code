@@ -61,7 +61,8 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 - Rune：`/home/aa/repos/ui_ls/learn_ls/rune/`（pin `9041fe22435887699c7633a6704f344622146b48`）
   - 迁移指南：`REACT.md`；元素/拖拽/文本 API：`crates/rune-el/src/**`
   - headless 验证：`crates/rune-headless`、`rune/src/tooling/headless`
-- 本地参考实现：`/home/aa/repos/lib_ls/aa-stack/packages/ui/aa_ui_rune`、`/home/aa/repos/ide_ls/aacode/`
+- 本地参考实现：`/home/aa/repos/ide_ls/aacode/`（只读）
+- 跨项目 Rune 库（可修改并单独提交）：`/home/aa/repos/lib_ls/aa-stack/packages/ui/aa_ui_rune`
 
 ## 文档地图
 

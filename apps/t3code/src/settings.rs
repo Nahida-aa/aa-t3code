@@ -193,6 +193,9 @@ pub struct ServerInfo {
     pub orchestration_protocol_version: Option<i64>,
     pub hostname: String,
     pub cwd: String,
+    /// `resolveEnvironmentMachineKind(config)`：`settings.environmentIcon` >
+    /// `environment.platform.machine` > `desktop`。
+    pub machine_kind: EnvironmentKind,
 }
 
 #[derive(Clone, Debug)]
@@ -568,17 +571,27 @@ fn action_button(
 
 /// t3code `EnvironmentRow`：`grid-cols-[auto_minmax(0,1fr)_auto]`、
 /// 机器图标 + 名称/副标题 + 右侧操作（Pin、Switch、更多）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum EnvironmentKind {
+/// t3code `EnvironmentMachineKind` + Map 客户端节点（`AppWindowIcon`）。
+/// 本机环境图标来自服务器上报的 `environment.platform.machine`（可由
+/// `environmentIcon` / `T3CODE_ENVIRONMENT_MACHINE_KIND` 覆盖），不是固定笔记本。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EnvironmentKind {
+    Client,
+    #[default]
+    Desktop,
     Laptop,
     Server,
+    Cloud,
 }
 
 impl EnvironmentKind {
     fn icon(self) -> &'static rune::Icon {
         match self {
+            Self::Client => &icons::APP_WINDOW,
+            Self::Desktop => &icons::MONITOR,
             Self::Laptop => &icons::LAPTOP,
             Self::Server => &icons::SERVER,
+            Self::Cloud => &icons::CLOUD,
         }
     }
 }
@@ -1297,11 +1310,14 @@ fn environments_map(s: &AppState, p: Palette) -> El {
     let query = s.env_map_query.text.trim().to_lowercase();
     let current_id = s.server_info.environment_id.clone();
     let current_label = info_label(s);
+    // `EnvironmentsMap.tsx:343`：`clientLabel: isElectron ? "This device" : "This browser"`，
+    // 客户端节点图标是 `AppWindowIcon`（EnvironmentsMap.tsx:2026），不是机器图标。
+    // `This machine` 只用于列表传输标签（EnvironmentRow.tsx:36）。
     let mut nodes: Vec<(String, String, String, EnvironmentKind)> = vec![(
         current_id.clone(),
+        "This device".to_owned(),
         current_label.clone(),
-        "This machine".to_owned(),
-        EnvironmentKind::Laptop,
+        EnvironmentKind::Client,
     )];
     for target in &s.env_catalog.targets {
         if target.environment_id == current_id {
@@ -1458,18 +1474,90 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                 .selection_color(selection_color()),
         );
     }
-    toolbar = toolbar.child(el().grow(1.0)).child(
-        row()
-            .key("env-map-help")
-            .w(22.0)
-            .h(22.0)
-            .radius(5.0)
-            .center()
-            .hover(p.hover)
-            .role("button")
-            .label("How to use the map")
-            .child(icon(&icons::CIRCLE_HELP, 14.0).color(p.icon_muted)),
-    );
+    // `EnvironmentsMap.tsx:960-1015`：问号按钮左侧是 `Link several…` 按钮，
+    // 有可链接环境时显示；问号按钮打开 `How to use the map` 说明气泡。
+    toolbar = toolbar
+        .child(el().grow(1.0))
+        .child(
+            row()
+                .key("env-map-link-several")
+                .h(24.0)
+                .px(9.0)
+                .radius(6.0)
+                .center()
+                .hover(p.hover)
+                .border(1.0, color("#2a2a2a"))
+                .role("button")
+                .label("Link several…")
+                .on_press(|s: &mut AppState, _: &mut Tx| {
+                    s.env_map_help_open = false;
+                })
+                .child(
+                    text("Link several…")
+                        .font(type_::LABEL)
+                        .color(p.fg)
+                        .selectable(true)
+                        .selection_color(selection_color()),
+                ),
+        )
+        .child(
+            row()
+                .key("env-map-help")
+                .w(22.0)
+                .h(22.0)
+                .radius(5.0)
+                .center()
+                .hover(p.hover)
+                .role("button")
+                .label("How to use the map")
+                .on_press(|s: &mut AppState, _: &mut Tx| {
+                    s.env_map_help_open = !s.env_map_help_open;
+                })
+                .child(icon(&icons::CIRCLE_HELP, 14.0).color(p.icon_muted)),
+        );
+    let help_popover = if s.env_map_help_open {
+        Some(
+            col()
+                .key("env-map-help-popover")
+                .absolute(SETTINGS_PAGE_W - 220.0, 38.0)
+                .w(208.0)
+                .px(12.0)
+                .py(10.0)
+                .gap(6.0)
+                .radius(8.0)
+                .border(1.0, color("#2a2a2a"))
+                .fill(color("#141414"))
+                .child(
+                    text("Select a machine to manage it.")
+                        .font(ROW_DESC)
+                        .max_w(184.0)
+                        .wrap()
+                        .color(p.muted)
+                        .selectable(true)
+                        .selection_color(selection_color()),
+                )
+                .child(
+                    text("Shift-click or Shift-drag to select several")
+                        .font(ROW_DESC)
+                        .max_w(184.0)
+                        .wrap()
+                        .color(p.muted)
+                        .selectable(true)
+                        .selection_color(selection_color()),
+                )
+                .child(
+                    text("A link reaches one machine and stops there.")
+                        .font(ROW_DESC)
+                        .max_w(184.0)
+                        .wrap()
+                        .color(p.muted)
+                        .selectable(true)
+                        .selection_color(selection_color()),
+                ),
+        )
+    } else {
+        None
+    };
 
     // `COLUMN_TITLES`：`This app` / `Environments` / `Linked machines`。
     let column_titles = row()
@@ -1552,6 +1640,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
         .child(toolbar)
         .child(canvas)
         .child(details)
+        .children(help_popover)
 }
 
 /// t3code `ConnectionsSettings` 的 Environments 视图：`max-w-4xl` 居中页面 +
@@ -1622,7 +1711,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                 key,
                 environment_id: &target.environment_id,
                 kind: if is_current {
-                    EnvironmentKind::Laptop
+                    s.server_info.machine_kind
                 } else {
                     EnvironmentKind::Server
                 },
@@ -1642,7 +1731,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                 key: "env-row-current".to_owned(),
                 environment_id: &current_id,
                 kind: if connected {
-                    EnvironmentKind::Laptop
+                    s.server_info.machine_kind
                 } else {
                     EnvironmentKind::Server
                 },
@@ -1842,7 +1931,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                         key: format!("env-lb-row-{idx}"),
                         environment_id: &target.environment_id,
                         kind: if target.environment_id == current_id {
-                            EnvironmentKind::Laptop
+                            s.server_info.machine_kind
                         } else {
                             EnvironmentKind::Server
                         },
@@ -1954,7 +2043,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                         key: format!("env-pr-row-{idx}"),
                         environment_id: &target.environment_id,
                         kind: if target.environment_id == current_id {
-                            EnvironmentKind::Laptop
+                            s.server_info.machine_kind
                         } else {
                             EnvironmentKind::Server
                         },
@@ -2234,7 +2323,25 @@ pub fn apply_config(s: &mut AppState, config: &ServerConfig) {
         orchestration_protocol_version: env.orchestration_protocol_version,
         hostname: config.hostname.clone().unwrap_or_default(),
         cwd: config.cwd.clone(),
+        machine_kind: resolve_environment_machine_kind(&env.platform, config.settings.as_ref()),
     };
+}
+
+/// `packages/contracts/src/server.ts:1324 resolveEnvironmentMachineKind`。
+fn resolve_environment_machine_kind(
+    platform: &serde_json::Value,
+    settings: Option<&serde_json::Value>,
+) -> EnvironmentKind {
+    let from = |value: Option<&serde_json::Value>| match value.and_then(|v| v.as_str()) {
+        Some("laptop") => Some(EnvironmentKind::Laptop),
+        Some("desktop") => Some(EnvironmentKind::Desktop),
+        Some("server") => Some(EnvironmentKind::Server),
+        Some("cloud") => Some(EnvironmentKind::Cloud),
+        _ => None,
+    };
+    from(settings.and_then(|s| s.get("environmentIcon")))
+        .or_else(|| from(platform.get("machine")))
+        .unwrap_or(EnvironmentKind::Desktop)
 }
 
 #[cfg(test)]
@@ -2270,5 +2377,27 @@ mod tests {
         assert_eq!(SettingsSection::Environments.id(), "connections");
         assert_eq!(SettingsSection::SharingAccess.id(), "access");
         assert_eq!(SettingsSection::SharingAccess.label(), "Sharing & access");
+    }
+
+    #[test]
+    fn resolve_environment_machine_kind_matches_upstream_precedence() {
+        let platform = serde_json::json!({ "machine": "laptop" });
+        assert_eq!(
+            resolve_environment_machine_kind(&platform, None),
+            EnvironmentKind::Laptop
+        );
+        assert_eq!(
+            resolve_environment_machine_kind(
+                &platform,
+                Some(&serde_json::json!({ "environmentIcon": "cloud" }))
+            ),
+            EnvironmentKind::Cloud
+        );
+        assert_eq!(
+            resolve_environment_machine_kind(&serde_json::json!({}), None),
+            EnvironmentKind::Desktop
+        );
+        assert_eq!(EnvironmentKind::Client.icon().name, "lucide-app-window");
+        assert_eq!(EnvironmentKind::Desktop.icon().name, "lucide-monitor");
     }
 }

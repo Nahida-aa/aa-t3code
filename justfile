@@ -203,6 +203,14 @@ prove base="":
     sleep 3.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/env_view_toggle.json" --env-view-toggle
     ./target/debug/aa-t3code \
+        --script "{{justfile_directory()}}/scripts/proof/env_map_help.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/env_map_help.json" \
+        --at 30.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    sleep 3.0
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/env_map_help.json" --env-map-help
+    ./target/debug/aa-t3code \
         --script "{{justfile_directory()}}/scripts/proof/sharing_access.json" \
         --tree "{{justfile_directory()}}/tmp/proof/sharing_access.json" \
         --at 30.0 \
@@ -226,7 +234,7 @@ prove base="":
         --token="$(cat {{token_file}})"
     sleep 3.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/selection_drag.json" --selection-drag
-    @echo "proof: head.png + tree.json + interact.json + collapsed.json + filtered.json + resized.json + settings.json + settings_nav.json + settings_close.json + min_width.json + sidebar_search.json + new_thread.json + projects_menu.json + settings_labs.json + right_panel.json + environments.json + environments_menu.json + env_view_toggle.json + sharing_access.json + selection.json + selection_drag.json"
+    @echo "proof: head.png + tree.json + interact.json + collapsed.json + filtered.json + resized.json + settings.json + settings_nav.json + settings_close.json + min_width.json + sidebar_search.json + new_thread.json + projects_menu.json + settings_labs.json + right_panel.json + environments.json + environments_menu.json + env_view_toggle.json + env_map_help.json + sharing_access.json + selection.json + selection_drag.json"
     if [ -n "{{base}}" ]; then \
         git show "{{base}}:apps/t3code/src/main.rs" > /dev/null; \
         echo "base={{base}} (compare manually with head.png)"; \

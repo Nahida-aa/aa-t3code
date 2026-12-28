@@ -63,7 +63,10 @@ lucide_icon!(FOLDER_PLUS, "folder-plus");
 lucide_icon!(PLUS, "plus");
 lucide_icon!(PIN, "pin");
 lucide_icon!(PIN_OFF, "pin-off");
+lucide_icon!(APP_WINDOW, "app-window");
 lucide_icon!(LAPTOP, "laptop");
+lucide_icon!(MONITOR, "monitor");
+lucide_icon!(CLOUD, "cloud");
 lucide_icon!(CHEVRON_RIGHT, "chevron-right");
 lucide_icon!(ELLIPSIS, "ellipsis");
 lucide_icon!(CIRCLE_HELP, "circle-help");
@@ -113,7 +116,11 @@ mod tests {
             PLUS.body,
             PIN.body,
             PIN_OFF.body,
+            APP_WINDOW.body,
             LAPTOP.body,
+            MONITOR.body,
+            CLOUD.body,
+            CIRCLE_HELP.body,
             CHEVRON_RIGHT.body,
             ELLIPSIS.body,
         ] {

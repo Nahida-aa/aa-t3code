@@ -27,6 +27,7 @@ def main() -> int:
     environments = "--environments" in sys.argv[1:]
     environments_menu = "--environments-menu" in sys.argv[1:]
     env_view_toggle = "--env-view-toggle" in sys.argv[1:]
+    env_map_help = "--env-map-help" in sys.argv[1:]
     sharing_access = "--sharing-access" in sys.argv[1:]
     selection = "--selection" in sys.argv[1:]
     selection_drag = "--selection-drag" in sys.argv[1:]
@@ -230,6 +231,7 @@ def main() -> int:
         or environments
         or environments_menu
         or env_view_toggle
+        or env_map_help
         or sharing_access
         or selection
         or selection_drag
@@ -389,6 +391,12 @@ def main() -> int:
         check("environments-map" in by_key, "默认应显示 EnvironmentsMap 视图")
         check("env-map-search" in by_key, "EnvironmentsMap 缺少 Find a machine 搜索框")
         check("env-map-help" in by_key, "EnvironmentsMap 缺少 How to use the map 按钮")
+        check(
+            "env-map-link-several" in by_key,
+            "EnvironmentsMap 问号左侧缺少 Link several… 按钮",
+        )
+        check("This device" in texts, "Map 客户端节点文案应为 This device")
+        check("This app" in texts, "Map 列标题缺少 This app")
         check("env-map-columns" in by_key, "EnvironmentsMap 缺少列标题")
         check("env-map-details" in by_key, "EnvironmentsMap 缺少详情栏")
         check("env-map-summary" in by_key, "EnvironmentsMap 默认应显示 FleetSummary")
@@ -460,6 +468,16 @@ def main() -> int:
         check("env-map-wires" in by_key, "EnvironmentsMap 缺少连线画布")
         check("env-map-search" in by_key, "EnvironmentsMap 缺少 Find a machine 搜索框")
         check("env-row-0" not in by_key, "Map 视图不应显示 List 行")
+    if env_map_help:
+        check("env-map-help-popover" in by_key, "点击问号未显示 How to use the map 说明气泡")
+        check(
+            "Select a machine to manage it." in texts,
+            "How to use the map 说明气泡缺少首条说明",
+        )
+        check(
+            "A link reaches one machine and stops there." in texts,
+            "How to use the map 说明气泡缺少末条说明",
+        )
     if selection:
         selected = [
             e.get("selected")
@@ -503,6 +521,7 @@ def main() -> int:
             (environments, " + Environments 交互"),
             (environments_menu, " + Environments 菜单"),
             (env_view_toggle, " + Map/List 切换"),
+            (env_map_help, " + Map 帮助气泡"),
             (sharing_access, " + Sharing & access"),
             (selection, " + 双击选词"),
             (selection_drag, " + 划词拖选"),

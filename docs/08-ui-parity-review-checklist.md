@@ -1,6 +1,6 @@
 # UI 对齐评审清单（从实际返工中提炼）
 
-用于 review 任何涉及 `apps/desktop` UI 的改动。每条都对应本仓库真实踩过的坑，
+用于 review 任何涉及 Rune GUI（`crates/t3_ui` / 各端薄 app）UI 的改动。每条都对应本仓库真实踩过的坑，
 不是泛泛的最佳实践。评审时逐条对照 diff 与 `just prove` 结果。
 
 ## 1. 同一概念只能有一份实现
@@ -21,7 +21,7 @@
 | 交互控件基础语义 | `rune_kit::Select` / `Combobox` / `Menu` / `Dialog` / `Switch` 等 | 先查 `.agents/rune-kit-components.md`；t3code 配色用 `t3_ui::theme::kit(&palette)` |
 | General Display 下拉 | `rune_kit::Select` + `SelectState`（key `display-language` / `display-time-format`） | 触发器 `-trigger`、listbox `-content`、选项 `-option-{id}`；overlay 挂在窗口根 layer |
 | 环境行壳 | `t3_ui::settings::environment_row_shell` | Environments 列表行与 `LoadBalancingSettings` 行 |
-| Load balancing 设置区块 | `t3_ui::settings::load_balancing::{LoadBalancingSettings, LoadPreference, summarize_load_preferences}`（key 派生 `-header` / `-switch` / `-body` / `-row-{idx}` / `-select-{idx}`） | Environments 页；选项走 `rune_kit::Select`，权重按桶归一（`loadPreferenceForWeight`） |
+| Load balancing 设置区块 | `t3_ui::settings::load_balancing::{LoadBalancingSettings, LoadPreference, summarize_load_preferences}`（key 派生 `-header` / `-switch` / `-body` / `-row-{idx}` / `-select-{idx}`） | Environments 页；选项走 `rune_kit::Select`，权重按桶归一（`loadPreferenceForWeight`）；环境数 < 2 时隐藏（对齐上游） |
 
 **踩坑记录**：项目图标先改成 `project_tile`，但线程行仍是早期占位符 `◆`；
 用户指出后才发现两处没同步。两侧面板切换按钮也因分别手写，出现 28×28 与 22×22 不一致。
@@ -48,7 +48,7 @@
 `aa_ui_rune/src/icons.rs` 单测已覆盖 lucide 片段的描边属性。
 
 **分层路由**：新增可复用组件前先判断归属——与具体 app/t3code 无关的放 `aa_ui_rune`；
-t3code 视觉/语义绑定的放 `crates/t3_ui`；只供单个页面使用的留在 `apps/desktop`。
+t3code 视觉/语义绑定的放 `crates/t3_ui`；只供单个页面使用的留在对应 `t3_ui` 功能模块；平台入口/存储适配在各端薄 app。
 但在新建任何交互控件前，必须先查 rune-kit 是否已有（`.agents/rune-kit-components.md`）：
 能用 `rune_kit::Select` / `Combobox` / `Menu` / `Dialog` / `Switch` 等就不手写、也不抽到
 `t3_ui` / `aa_ui_rune`；应用内 `Kit` 一律来自 `t3_ui::theme::kit(&palette)`，禁止

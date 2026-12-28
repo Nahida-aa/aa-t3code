@@ -34,16 +34,16 @@ use rune::tok::type_;
 use rune::{Color, El, TextEdit, TextStyle, Tx, col, el, icon, row, text, text_input};
 use rune_kit::{PopupItem, PopupList};
 
-use aa_ui_rune::icons;
-use t3_ui::settings::load_balancing::{
+use crate::settings::load_balancing::{
     LoadBalancingEnvironment, LoadBalancingSettings, LoadPreference,
 };
-use t3_ui::settings::{
+use crate::settings::{
     GROUP_HEADING, ROW_DESC, ROW_TITLE, environment_row_shell, folded_settings_section,
     selection_color, settings_page_container, settings_row, settings_section,
     settings_section_with_title_action, styled_action_button, switch_el, switch_el_default,
 };
-use t3_ui::theme::{self, Palette};
+use crate::theme::{self, Palette};
+use aa_ui_rune::icons;
 
 use crate::app::{AppState, connect, persist_client_settings, persist_env_catalog};
 use t3_client::platform::storage_document::StoredTarget;
@@ -215,7 +215,7 @@ pub(crate) fn env_more_menu(s: &AppState, layer: &mut Vec<El>) {
             s.env_routes_open = None;
         })
         .on_close(|s: &mut AppState| s.env_routes_open = None)
-        .build(&t3_ui::theme::kit(&s.theme().palette), layer);
+        .build(&crate::theme::kit(&s.theme().palette), layer);
 }
 
 pub(crate) fn env_action_button(

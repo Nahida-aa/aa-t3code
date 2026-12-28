@@ -1,0 +1,38 @@
+[
+  {
+    "t": 0.5,
+    "type": "wait",
+    "key": "shell-ready",
+    "wait_s": 30.0
+  },
+  {
+    "t": 1.0,
+    "type": "tap",
+    "key": "sidebar-settings"
+  },
+  {
+    "t": 1.4,
+    "type": "tap",
+    "key": "settings-nav-connections"
+  },
+  {
+    "t": 1.8,
+    "type": "tap",
+    "key": "env-load-balancing-header"
+  },
+  {
+    "t": 2.2,
+    "type": "tap",
+    "key": "env-load-balancing-switch"
+  },
+  {
+    "t": 2.6,
+    "type": "tap",
+    "key": "env-load-balancing-select-0-trigger"
+  },
+  {
+    "t": 2.8,
+    "type": "tap",
+    "key": "env-load-balancing-select-0-option-100"
+  }
+]

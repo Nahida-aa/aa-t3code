@@ -1,9 +1,9 @@
 //! 右面板：固定标题栏、切换按钮与可拖拽宽度。
 
+use crate::theme;
 use aa_ui_rune::icons;
 use rune::tok::{self, type_};
 use rune::{Color, Drag, El, Phase, Tx, col, el, row, text};
-use t3_ui::theme;
 
 use crate::app::{AppState, TITLEBAR_H, persist_ui};
 

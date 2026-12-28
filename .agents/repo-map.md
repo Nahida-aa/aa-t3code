@@ -9,47 +9,49 @@ apps/web/            web 客户端占位包（aa-t3code-web，wasm cdylib 结构
 crates/t3_client/   所有客户端共享的 Rust 客户端运行时（对应 t3code client-runtime）：auth、连接监管、状态机、投影、命令、onboarding、platform 文档
 crates/t3_contracts/ serde 类型：ServerConfig / ShellStreamItem / ThreadStreamItem / projection / ClientSettings
 crates/t3_protocol/ WS 帧、effect/rpc JSON 消息、分块与心跳
-crates/t3_ui/       Rune GUI 通用可复用 UI：theme、settings 原语、project_tile（可被桌面/web/iOS/Android 的 Rune 端共享）
+crates/t3_ui/       Rune GUI 共享层：状态/视图（app、sidebar、chat、settings、chrome）与组件（theme、settings 原语、project_tile），可被桌面/web/iOS/Android 的 Rune 端共享
 aa_ui_rune/         跨项目 Rune 原语（aa-stack/packages/ui/aa_ui_rune）：icons、window_buttons、icon_button
 scripts/            proof 交互脚本与 check_tree.py 结构断言
 docs/               上游源码研究、官方开发流程、UI 对齐评审清单
 ```
 
-约束：**非渲染逻辑一律在 `crates/t3_client`**；`apps/desktop` 的 `view` 只读 `AppState`，网络/状态机在后台线程通过 `Receiver<ClientEvent>` 回传，`poll` 更新状态与视图。
+约束：**非渲染逻辑一律在 `crates/t3_client`**；`crates/t3_ui::app::view` 只读 `AppState`，网络/状态机在后台线程通过 `Receiver<ClientEvent>` 回传，`poll` 更新状态与视图。`t3_ui` 不直接访问桌面路径/文件系统：偏好、目录、client settings 的加载/保存由各端薄 app 实现 `t3_ui::app::UiHost` 注入。
 
 **多客户端边界**：共享 crate（`t3_contracts` / `t3_protocol` / `t3_client`）是**所有客户端**的共同基础，不得依赖 Rune、具体 UI 或无条件的桌面文件系统/原生 HTTP；平台能力由各客户端 app 适配。当前 `t3_client` 仍直接依赖原生 `ureq` / `tungstenite`，且 `t3_client::onboarding` 内含 HTTP 调用——接入 web/WASM 前应参考 `opencode-kit` 用 `[target.'cfg(target_arch = "wasm32")'.dependencies]` 或 feature 拆分传输与纯协议/状态。Rune 支持桌面、web(WASM)、iOS、Android，因此 GUI 端可共享 `t3_ui` 与共享视图/状态库；但**每个目标端仍应有独立薄 app 包**（`apps/desktop`、占位 `apps/web`、未来 `apps/ios`、`apps/android`、`apps/cli`）：web 需要 wasm `cdylib` + wasm-bindgen，iOS 需要 `staticlib` + Xcode，Android 需要 `cdylib` + Gradle，CLI 不能依赖 Rune GPU 依赖图。`apps/desktop` 的 `state_paths.rs` 与文件读写是桌面端平台适配，不假定被 web/mobile/CLI 复用；共享 UI/视图从各端 app 提升到库 crate（如 `opencode-desktop` 作为 lib 被 `apps/web` 在 wasm32 依赖）。命名区分只在真实目标边界使用，共享库内靠 `cfg`/feature 处理差异。
 
 **client-runtime 对应关系**：`crates/t3_client` 就是 t3code `packages/client-runtime` 的 Rust 对应层（纯客户端逻辑、不依赖 Rune）：`auth` ↔ 认证/发现，`connection`/`supervisor` ↔ 连接监管，`state`/`shell`/`timeline` ↔ 领域状态与投影，`commands` ↔ operations；`apps/desktop` 只做渲染与平台交互，对应上游 `apps/web` / `apps/desktop`。
-**UI 组件归属**：跨项目通用 Rune 原语 → `aa_ui_rune`；t3code Rune GUI 视觉/语义绑定但跨视图复用 → `crates/t3_ui`（绑定 Rune/rune-kit，可被桌面/web/iOS/Android 的 Rune 端共享，CLI 不用）；单页面/绑定 `AppState` 的业务视图 → 当前 `apps/desktop`，多端接入时再提升为共享视图库。非渲染逻辑一律放 `t3_client`/`t3_contracts`。
+**UI 归属**：跨项目通用 Rune 原语 → `aa_ui_rune`；Rune GUI 共享状态/视图/组件与 t3code 视觉语义 → `crates/t3_ui`（绑定 Rune/rune-kit，可被桌面/web/iOS/Android 的 Rune 端共享，CLI 不用）；各端平台入口、打包与存储适配 → `apps/*` 薄包。非渲染逻辑一律放 `t3_client`/`t3_contracts`。
 
-## apps/desktop 文件职责
+## apps/desktop 文件职责（薄入口 + 桌面平台适配）
 
 | 文件 | 职责 | 注意 |
 | --- | --- | --- |
-| `main.rs` | 极薄入口：声明模块并组装 `AppSpec`（窗口尺寸、`app::initial`、`app::poll`、`app::view`、titlebar） | 不在这里写状态或视图逻辑 |
-| `app.rs` | `AppState`、连接启动/持久化、`poll`、shell 投影、侧边栏宽度/时间格式/线程过滤等纯派生、根视图 `view()` 装配 | 纯状态派生函数可直接单测；视图只读状态 |
+| `main.rs` | 极薄入口：声明平台模块并组装 `AppSpec`（窗口尺寸、`Scenes`、`app::initial`/`poll`/`view`、titlebar） | 不在这里写状态或视图逻辑 |
+| `host.rs` | `DesktopHost` 实现 `t3_ui::app::UiHost`，把偏好/目录/client settings 读写接到桌面文件存储 | 只做平台存储适配；共享视图不含文件系统耦合 |
+| `state_files.rs` | 桌面端状态 JSON 读写：临时文件 + fsync + rename 原子写，保留权限/symlink，错误显式返回（对齐上游 `atomicWrite.ts`） | 所有本地 JSON 落盘（prefs/catalog/client-settings）统一走这里；不静默吞写入错误 |
+| `state_paths.rs` | 当前 Rune 桌面端的状态目录解析（对应上游 `DesktopStatePaths.ts`）：`~/.t3/{dev,userdata}`、`T3CODE_HOME`（支持 `~`）、测试覆盖 `AA_T3CODE_STATE` | 桌面端私有平台适配；共享 crate 与其他客户端不依赖此模块；app 内其他模块不自行读 HOME/环境变量 |
+| `prefs.rs` | 桌面端 `UiPrefs` 文件持久化（状态目录下 `ui.json`） | 偏好模型/校验在 `t3_ui::prefs`；有 UI 暂无消费者的字段必须写显式占位注释 |
+| `environments.rs` | 桌面端 `ConnectionCatalogDocument` / `ClientSettings` 文件读写 | 路径来自 `crate::state_paths`；文档结构在 `t3_client::platform::storage_document`，`ClientSettings` 契约在 `t3_contracts::settings`，配对流在 `t3_client::onboarding` |
+
+## crates/t3_ui 文件职责（Rune GUI 共享状态/视图/组件）
+
+| 文件 | 职责 |
+| --- | --- |
+| `app.rs` | 共享 `AppState`、`UiHost` trait、连接启动/持久化回调、`poll`、shell 投影、侧边栏宽度/时间格式/线程过滤等纯派生、根视图 `view()` 装配；`SCENES`（`two-environments`）供 headless 展示多环境设置 |
+| `prefs.rs` | 共享 `UiPrefs` 模型、默认值、合法范围校验与常量（不触碰文件系统） |
 | `sidebar/mod.rs` | 左侧栏搜索、Projects 菜单入口、线程列表、拖拽宽度 rail | 过滤逻辑调用 `app::thread_visible` |
 | `sidebar/projects_menu.rs` | Projects 范围弹出菜单 | 与侧边栏 `sidebar-projects` 锚点对应 |
 | `chat/mod.rs` / `chat/timeline.rs` / `chat/composer.rs` | 聊天统计行、timeline、消息输入与发送（`chat_view`） | 只读状态 + 回调修改；不用 `session` 命名避免与 provider session 概念混淆 |
 | `chrome/mod.rs` / `chrome/titlebar.rs` / `chrome/right_panel.rs` | 共享窗口按钮/图标按钮/项目图标；标题栏；右面板 | 共用 `chrome` 内的唯一入口 |
-| `settings/mod.rs` | 设置模态壳：导航、页面分发（含 Maintenance/Labs/About）、select/弹层装配、`build_dialog`、共享类型与常量 | 通用行/按钮/开关走 `t3_ui::settings`；不要按 key 字符串在回调里分发字段 |
+| `settings/mod.rs` | 设置模态壳：导航、页面分发（含 Maintenance/Labs/About）、select/弹层装配、`build_dialog`、共享类型与常量；re-export `primitives` 视觉原语与 `load_balancing` 组件 | 通用行/按钮/开关走 `primitives`；不要按 key 字符串在回调里分发字段 |
+| `settings/primitives.rs` | Settings 视觉原语：`settings_group` / `settings_section*` / `settings_row` / `setting_row` / `action_button` / `switch_el*` / `folded_settings_section` / `number_stepper` / `settings_page_container` / `custom_row` / `environment_row_shell` | 通过 `t3_ui::settings::*` 导出 |
+| `settings/load_balancing.rs` | `LoadBalancingSettings` 区块组件 + `LoadPreference` 权重桶归一/摘要、`LoadBalancingHost`（`SelectState` 宿主 trait）；对齐上游 `LoadBalancingSettings.tsx`（环境数 < 2 隐藏） | |
 | `settings/general.rs` | General 页与显示下拉菜单（`rune_kit::Select` + `SelectState`，overlay 挂到窗口根 layer） | 不要手写触发器/PopupList 代替 `Select` |
 | `settings/appearance.rs` | Appearance 页（主题/对比度/Typography） | 字体族行走 `font_family_row` |
 | `settings/environments/mod.rs` | Environments 列表、环境行、添加表单、本机环境开关与确认弹窗（`environments::view`）；`EnvironmentsView` 枚举（`map`/`list` 偏好解析）也归属此模块 | |
 | `settings/environments/map.rs` | Environments 的 `FleetCanvas` 地图视图与连线（`map::view`，作为 `environments` 子模块） | |
 | `settings/sharing_access.rs` | Sharing & access 页 | |
-| `state_files.rs` | 桌面端状态 JSON 读写：临时文件 + fsync + rename 原子写，保留权限/symlink，错误显式返回（对齐上游 `atomicWrite.ts`） | 所有本地 JSON 落盘（prefs/catalog/client-settings）统一走这里；不静默吞写入错误 |
-| `state_paths.rs` | 当前 Rune 桌面端的状态目录解析（对应上游 `DesktopStatePaths.ts`）：`~/.t3/{dev,userdata}`、`T3CODE_HOME`（支持 `~`）、测试覆盖 `AA_T3CODE_STATE` | 桌面端私有平台适配；共享 crate 与其他客户端不依赖此模块；app 内其他模块不自行读 HOME/环境变量 |
-| `prefs.rs` | `UiPrefs` 持久化（状态目录下 `ui.json`） | 有 UI 暂无消费者的字段必须写显式占位注释 |
-| `environments.rs` | `ConnectionCatalogDocument` / `ClientSettings` 文件读写与配对结果入目录 | 路径来自 `crate::state_paths`；文档结构在 `t3_client::platform::storage_document`，`ClientSettings` 契约在 `t3_contracts::settings`，配对流程在 `t3_client::onboarding` |
-
-## crates/t3_ui 文件职责（t3code 专属可复用 UI）
-
-| 文件 | 职责 |
-| --- | --- |
 | `theme.rs` | 主题调色板、`Theme::tok()`、`Palette -> rune_kit::Kit` 适配 `kit()`、`AppearanceMode`、字体槽 `FontSlot` / `ui_font` / `set_active_fonts`、`color()` |
-| `settings/mod.rs` | Settings 视觉原语：`settings_group` / `settings_section*` / `settings_row` / `setting_row` / `action_button` / `switch_el*` / `folded_settings_section` / `number_stepper` / `settings_page_container` / `custom_row` / `environment_row_shell` |
-| `settings/load_balancing.rs` | `LoadBalancingSettings` 区块组件 + `LoadPreference` 权重桶归一/摘要、`LoadBalancingHost`（`SelectState` 宿主 trait）；对齐上游 `LoadBalancingSettings.tsx` |
 | `project_tile.rs` | 项目图标配色与 monogram 算法、`project_tile_named` |
 
 ## aa_ui_rune（跨项目原语，位于 aa-stack）

@@ -10,12 +10,9 @@ publish.workspace = true
 hot = ["rune/hot"]
 
 [dependencies]
-aa_ui_rune.workspace = true
 rune.workspace = true
-rune-kit = { workspace = true, features = ["markdown"] }
 t3_client.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 t3_contracts.workspace = true
-t3_protocol.workspace = true
 t3_ui.workspace = true

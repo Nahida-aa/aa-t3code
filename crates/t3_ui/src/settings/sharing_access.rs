@@ -6,11 +6,11 @@ use super::{SETTINGS_PAGE_W, SettingsSection};
 use rune::tok::type_;
 use rune::{El, Tx, col, icon, row, text};
 
-use aa_ui_rune::icons;
-use t3_ui::settings::{
+use crate::settings::{
     selection_color, setting_row, settings_page_container, settings_row, settings_section,
 };
-use t3_ui::theme::{self, Palette};
+use crate::theme::{self, Palette};
+use aa_ui_rune::icons;
 
 use crate::app::AppState;
 

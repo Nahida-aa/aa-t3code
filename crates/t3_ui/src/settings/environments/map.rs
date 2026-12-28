@@ -8,9 +8,9 @@ use rune::{
     text_input,
 };
 
+use crate::settings::{ROW_DESC, ROW_TITLE, selection_color};
+use crate::theme::{self, Palette};
 use aa_ui_rune::icons;
-use t3_ui::settings::{ROW_DESC, ROW_TITLE, selection_color};
-use t3_ui::theme::{self, Palette};
 
 use crate::app::AppState;
 

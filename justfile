@@ -114,7 +114,15 @@ prove base="":
             --token="$(cat {{token_file}})"; \
         python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/$tree.json" "$check"; \
     done
-    @echo "proof: head.png + tree.json + 27 条 --script 断言全部通过"
+    ./target/debug/aa-t3code-desktop \
+        --scene two-environments \
+        --script "{{justfile_directory()}}/scripts/proof/environments_load_balancing.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/environments_load_balancing.json" \
+        --at 30.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/environments_load_balancing.json" "--environments-load-balancing"
+    @echo "proof: head.png + tree.json + 28 条 --script 断言全部通过"
     if [ -n "{{base}}" ]; then \
         git show "{{base}}:apps/desktop/src/main.rs" > /dev/null; \
         echo "base={{base}} (compare manually with head.png)"; \

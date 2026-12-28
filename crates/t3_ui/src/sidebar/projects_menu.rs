@@ -69,5 +69,5 @@ pub(crate) fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
             }
         })
         .on_close(|s: &mut AppState| s.projects_menu_open = false)
-        .build(&t3_ui::theme::kit(&s.theme().palette), layer);
+        .build(&crate::theme::kit(&s.theme().palette), layer);
 }

@@ -3,11 +3,11 @@
 pub(crate) mod right_panel;
 pub(crate) mod titlebar;
 
+use crate::project_tile::project_tile_named;
+use crate::theme;
 use aa_ui_rune::window_buttons;
 use rune::tok;
 use rune::{El, Tx};
-use t3_ui::project_tile::project_tile_named;
-use t3_ui::theme;
 
 use crate::app::{AppState, ProjectRow};
 

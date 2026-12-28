@@ -16,7 +16,7 @@
    - `rune-kit`：通用控件与 ARIA/键盘/定位语义；
    - `t3_ui`：t3code 调色板到 `Kit` 的适配（`theme::kit`）、确需自绘的组合布局；
    - `aa_ui_rune`：rune-kit 没有的跨项目原语或资产（如 `window_buttons`、图标）；
-   - `apps/desktop`：页面组合、`AppState` 交互、绑定具体业务。
+   - `t3_ui`：Rune GUI 共享状态/视图/页面组合（`app` / `sidebar` / `chat` / `settings`）；各端薄 app 只做平台入口与存储适配。
 4. **不要为了「以后可能复用」抄一份到公共 crate**。先查 rune-kit 导出，再决定是否新建。
 5. 若确实 rune-kit 没有、且同时满足「跨项目」或「t3code 多视图复用」，才在对应 crate 新增，
    并在 `docs/08` 的唯一入口表登记；若只有当前页面使用，就留在该功能模块里。
@@ -45,7 +45,7 @@
 
 ## 当前已知待迁移（参考清单）
 
-- `settings/environments/mod.rs` 的 `env-more-menu`、`sidebar/projects_menu.rs` 的
-  `projects-menu` 仍用 `PopupList`（菜单场景可保留；若要统一行为/ARIA 可迁到 `Menu`/`Select`）。
+- `crates/t3_ui/src/settings/environments/mod.rs` 的 `env-more-menu`、
+  `crates/t3_ui/src/sidebar/projects_menu.rs` 的 `projects-menu` 仍用 `PopupList`（菜单场景可保留；若要统一行为/ARIA 可迁到 `Menu`/`Select`）。
 - `t3_ui::settings` 中的 `action_button`、`switch_el` 等是 t3code 像素对齐的自绘原语，
   迁移前先确认 rune-kit 的 `Button`/`Switch` 能否通过 `Kit` 达到同样视觉与 proof 断言。

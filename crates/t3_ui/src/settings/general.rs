@@ -26,11 +26,11 @@ use super::SETTINGS_PAGE_W;
 use rune::{El, Tx, col, row};
 use rune_kit::{Select, SelectAppearance, SelectOption};
 
-use t3_ui::settings::{
+use crate::settings::{
     action_button, setting_row, settings_page_container, settings_row, settings_section,
     switch_el_default,
 };
-use t3_ui::theme::{self, Palette};
+use crate::theme::{self, Palette};
 
 use crate::app::{AppState, persist_ui, restore_device_defaults};
 

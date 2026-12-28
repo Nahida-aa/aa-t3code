@@ -1,0 +1,209 @@
+//! Rune GUI 客户端共享的界面偏好模型（`UiPrefs`）与校验/默认值。
+//!
+//! 具体存储（文件路径、原子写、浏览器本地存储等）由各客户端 app 的宿主实现
+//! （`crate::app::UiHost`）负责；这里只定义与平台无关的偏好数据及合法范围。
+
+use serde::{Deserialize, Serialize};
+
+use crate::theme;
+
+pub const DEFAULT_SIDEBAR_WIDTH: f32 = 256.0;
+/// t3code `DEFAULT_INTERFACE_FONT_SIZE` / `MIN` / `MAX`（`packages/contracts/src/settings.ts`）。
+pub const DEFAULT_INTERFACE_FONT_SIZE: u8 = 16;
+pub const MIN_INTERFACE_FONT_SIZE: u8 = 12;
+pub const MAX_INTERFACE_FONT_SIZE: u8 = 20;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UiPrefs {
+    pub sidebar_open: bool,
+    pub sidebar_width: f32,
+    pub interface_font_size: u8,
+    /// t3code `pickedEnvironmentsView`：默认 `"map"`（宽屏），可切 `"list"`。
+    pub environments_view: String,
+    /// t3code `LocalEnvironmentSetting`：本机环境开关，默认开启。
+    /// 对应 Electron `desktopBridge.getLocalEnvironmentEnabled()` 的启动状态；
+    /// 旧配置缺少该字段时按开启处理。
+    #[serde(default = "default_true")]
+    pub local_environment_enabled: bool,
+    /// t3code `AppearanceSettingsPanel` 的主题与外观模式。
+    pub theme_id: String,
+    pub appearance_mode: String,
+    /// `appearanceContrast` 50..=200，默认 100。
+    pub appearance_contrast: u8,
+    /// `glassOpacity` 50..=100，默认 80。
+    pub glass_opacity: u8,
+    /// Typography：`prompt` / `code` / `terminal` 字号与字体族
+    /// （`interface` 字号由上面的 `interface_font_size` 统一承载）。
+    /// `font_size_prompt` 作用于 composer；`font_size_code` / `font_size_terminal`
+    /// 已持久化，等代码块与终端视图落地后再消费（显式占位，不是死字段）。
+    pub font_size_prompt: u8,
+    pub font_size_code: u8,
+    pub font_size_terminal: u8,
+    pub font_family_sans: String,
+    pub font_family_prompt: String,
+    pub font_family_code: String,
+    pub font_family_terminal: String,
+    pub word_wrap: bool,
+    pub separate_fonts: bool,
+    pub shared_panel_width: bool,
+    /// `chatWidth`：`comfortable` / `wide` / `full`。
+    pub chat_width: String,
+    /// 右面板宽度（shared 或当前线程）。
+    pub right_panel_width: f32,
+    /// General → Display：`usageLimitsShowUsed` / `language` / `timestampFormat`。
+    /// `timestamp_format` 已驱动线程时间显示；`usage_limits_show_used` 待 usage
+    /// limit UI 落地；`language` 待界面文案 i18n 落地（当前为显式占位）。
+    pub usage_limits_show_used: bool,
+    pub language: String,
+    pub timestamp_format: String,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for UiPrefs {
+    fn default() -> Self {
+        Self {
+            sidebar_open: true,
+            sidebar_width: DEFAULT_SIDEBAR_WIDTH,
+            interface_font_size: DEFAULT_INTERFACE_FONT_SIZE,
+            environments_view: "map".to_owned(),
+            local_environment_enabled: true,
+            theme_id: theme::ThemeId::T3Code.as_pref().to_owned(),
+            appearance_mode: theme::AppearanceMode::Dark.as_pref().to_owned(),
+            appearance_contrast: theme::DEFAULT_APPEARANCE_CONTRAST,
+            glass_opacity: theme::DEFAULT_GLASS_OPACITY,
+            font_size_prompt: 14,
+            font_size_code: 13,
+            font_size_terminal: 12,
+            font_family_sans: String::new(),
+            font_family_prompt: String::new(),
+            font_family_code: String::new(),
+            font_family_terminal: String::new(),
+            word_wrap: true,
+            separate_fonts: false,
+            shared_panel_width: false,
+            chat_width: "comfortable".to_owned(),
+            right_panel_width: 240.0,
+            usage_limits_show_used: false,
+            language: "system".to_owned(),
+            timestamp_format: "locale".to_owned(),
+        }
+    }
+}
+
+impl UiPrefs {
+    /// 把来自不信任存储的偏好归一化到合法范围；非法值回退默认。
+    pub fn validated(self) -> Self {
+        // 旧文件里可能是 NaN/Infinity 之类的非法宽度，回退默认。
+        let sidebar_width = if self.sidebar_width.is_finite() && self.sidebar_width > 0.0 {
+            self.sidebar_width
+        } else {
+            DEFAULT_SIDEBAR_WIDTH
+        };
+        let interface_font_size = if (MIN_INTERFACE_FONT_SIZE..=MAX_INTERFACE_FONT_SIZE)
+            .contains(&self.interface_font_size)
+        {
+            self.interface_font_size
+        } else {
+            DEFAULT_INTERFACE_FONT_SIZE
+        };
+        let environments_view = match self.environments_view.as_str() {
+            "map" | "list" => self.environments_view,
+            _ => "map".to_owned(),
+        };
+        let clamp = |value: u8, min: u8, max: u8, default: u8| {
+            if (min..=max).contains(&value) {
+                value
+            } else {
+                default
+            }
+        };
+        let theme_id = theme::ThemeId::from_pref(&self.theme_id)
+            .as_pref()
+            .to_owned();
+        let appearance_mode = theme::AppearanceMode::from_pref(&self.appearance_mode)
+            .as_pref()
+            .to_owned();
+        let chat_width = match self.chat_width.as_str() {
+            "comfortable" | "wide" | "full" => self.chat_width,
+            _ => "comfortable".to_owned(),
+        };
+        Self {
+            sidebar_width,
+            interface_font_size,
+            environments_view,
+            theme_id,
+            appearance_mode,
+            appearance_contrast: clamp(
+                self.appearance_contrast,
+                theme::MIN_APPEARANCE_CONTRAST,
+                theme::MAX_APPEARANCE_CONTRAST,
+                theme::DEFAULT_APPEARANCE_CONTRAST,
+            ),
+            glass_opacity: clamp(
+                self.glass_opacity,
+                theme::MIN_GLASS_OPACITY,
+                theme::MAX_GLASS_OPACITY,
+                theme::DEFAULT_GLASS_OPACITY,
+            ),
+            font_size_prompt: clamp(self.font_size_prompt, 12, 20, 14),
+            font_size_code: clamp(self.font_size_code, 10, 18, 13),
+            font_size_terminal: clamp(self.font_size_terminal, 8, 20, 12),
+            chat_width,
+            right_panel_width: if self.right_panel_width.is_finite()
+                && (180.0..=480.0).contains(&self.right_panel_width)
+            {
+                self.right_panel_width
+            } else {
+                240.0
+            },
+            language: if self.language.is_empty() {
+                "system".to_owned()
+            } else {
+                self.language
+            },
+            timestamp_format: match self.timestamp_format.as_str() {
+                "locale" | "12-hour" | "24-hour" => self.timestamp_format,
+                _ => "locale".to_owned(),
+            },
+            ..self
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validated_normalizes_out_of_range_values() {
+        let prefs = UiPrefs {
+            sidebar_width: f32::NAN,
+            interface_font_size: 99,
+            environments_view: "unknown".to_owned(),
+            appearance_contrast: 10,
+            glass_opacity: 200,
+            right_panel_width: 999.0,
+            chat_width: "giant".to_owned(),
+            timestamp_format: "weird".to_owned(),
+            language: String::new(),
+            ..UiPrefs::default()
+        }
+        .validated();
+        assert_eq!(prefs.sidebar_width, DEFAULT_SIDEBAR_WIDTH);
+        assert_eq!(prefs.interface_font_size, DEFAULT_INTERFACE_FONT_SIZE);
+        assert_eq!(prefs.environments_view, "map");
+        assert_eq!(
+            prefs.appearance_contrast,
+            theme::DEFAULT_APPEARANCE_CONTRAST
+        );
+        assert_eq!(prefs.glass_opacity, theme::DEFAULT_GLASS_OPACITY);
+        assert_eq!(prefs.right_panel_width, 240.0);
+        assert_eq!(prefs.chat_width, "comfortable");
+        assert_eq!(prefs.timestamp_format, "locale");
+        assert_eq!(prefs.language, "system");
+    }
+}

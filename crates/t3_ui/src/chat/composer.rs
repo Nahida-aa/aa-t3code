@@ -1,8 +1,8 @@
 //! 底部消息输入框与发送按钮。
 
+use crate::theme;
 use rune::tok::{self, type_};
 use rune::{El, TextStyle, Tx, row, text, text_input};
-use t3_ui::theme;
 
 use crate::app::AppState;
 

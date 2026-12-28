@@ -1,9 +1,9 @@
 //! 会话 timeline：t3code `Timeline` 的静态消息区（统计行 + 线程行）。
 
+use crate::theme;
 use rune::tok::{self, type_};
 use rune::{El, col, text};
 use rune_kit::Markdown;
-use t3_ui::theme;
 
 use crate::app::AppState;
 

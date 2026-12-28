@@ -1,10 +1,12 @@
 //! 应用状态与生命周期：`AppState`、连接启动、持久化、shell 投影与 `poll`。
 //!
 //! 纯状态派生（侧边栏宽度限幅、时间格式、线程过滤、项目图标数据）也集中在这里，
-//! 方便单测；渲染与交互在 `crate::view`，设置页在 `crate::settings`。
+//! 方便单测；渲染与交互在 `crate::sidebar` / `crate::chat` / `crate::settings`，
+//! 平台存储由各端 app 实现 [`UiHost`] 注入。
 
 use std::sync::mpsc::Receiver;
 
+use crate::theme;
 use aa_ui_rune::window_buttons;
 use rune::{Cx, El, TextEdit, Tx, col, el, row};
 use t3_client::platform::storage_document::{ConnectionCatalogDocument, StoredTarget};
@@ -15,15 +17,28 @@ use t3_client::{
 use t3_contracts::ShellStreamItem;
 use t3_contracts::settings::ClientSettings;
 use t3_protocol::ws_url;
-use t3_ui::theme;
 
+use crate::prefs::{self, UiPrefs};
+use crate::settings;
 use crate::settings::{ConnectLaunch, EnvironmentsView, ServerInfo, SettingsSection};
-use crate::{environments, prefs, settings};
 
-pub(crate) const WINDOW_W: f32 = 1200.0;
-pub(crate) const WINDOW_H: f32 = 760.0;
+pub const WINDOW_W: f32 = 1200.0;
+pub const WINDOW_H: f32 = 760.0;
 /// 对齐 aacode/zed 的 `TITLE_BAR_MIN_HEIGHT`（1.75×16px），比原来 44px 更紧凑。
-pub(crate) const TITLEBAR_H: f32 = 34.0;
+pub const TITLEBAR_H: f32 = 34.0;
+
+/// 各 Rune GUI 客户端 app 注入的平台存储适配。
+///
+/// 偏好模型/客户端设置的数据结构由共享层定义，具体文件/浏览器存储由各端薄 app 实现；
+/// `t3_ui` 不直接访问桌面路径或文件系统。
+pub trait UiHost: 'static {
+    fn load_prefs(&self) -> UiPrefs;
+    fn save_prefs(&self, prefs: &UiPrefs);
+    fn load_catalog(&self) -> ConnectionCatalogDocument;
+    fn save_catalog(&self, catalog: &ConnectionCatalogDocument);
+    fn load_client_settings(&self) -> ClientSettings;
+    fn save_client_settings(&self, settings: &ClientSettings);
+}
 /// t3code v0.1.18 `threadSidebarWidth.ts`：默认 16rem、最小 13rem、主内容至少 40rem。
 pub(crate) const SIDEBAR_DEFAULT_W: f32 = prefs::DEFAULT_SIDEBAR_WIDTH;
 const SIDEBAR_MIN_WIDTH_REM: f32 = 13.0;
@@ -60,7 +75,8 @@ pub(crate) struct ThreadRow {
     pub(crate) updated_at: String,
 }
 
-pub(crate) struct AppState {
+pub struct AppState {
+    pub(crate) host: Box<dyn UiHost>,
     pub(crate) server_url: String,
     pub(crate) status: String,
     pub(crate) shell: ShellState,
@@ -155,7 +171,7 @@ fn arg_value<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
         .and_then(|a| a.strip_prefix(name))
 }
 
-pub(crate) fn initial() -> AppState {
+pub fn initial(host: Box<dyn UiHost>) -> AppState {
     let args = rune::extra_args();
     let http_origin = arg_value(args, "--server=")
         .map(str::to_owned)
@@ -194,7 +210,7 @@ pub(crate) fn initial() -> AppState {
             None,
         ),
     };
-    base_state(server_url, status, rx, handle, launch)
+    base_state(host, server_url, status, rx, handle, launch)
 }
 
 /// 启动成功时返回实际使用的 `ws_url` 与后台通道；供首次启动和设置页 Connect 重试复用。
@@ -274,6 +290,7 @@ pub(crate) fn set_interface_font_size(s: &mut AppState, size: u8) {
 }
 
 fn base_state(
+    host: Box<dyn UiHost>,
     server_url: String,
     status: String,
     rx: Option<Receiver<ClientEvent>>,
@@ -281,16 +298,17 @@ fn base_state(
     launch: Option<ConnectLaunch>,
 ) -> AppState {
     let prefs = if rune::is_headless() {
-        prefs::UiPrefs::default()
+        UiPrefs::default()
     } else {
-        prefs::load()
+        host.load_prefs()
     };
-    state_from_prefs(prefs, server_url, status, rx, handle, launch)
+    state_from_prefs(prefs, host, server_url, status, rx, handle, launch)
 }
 
 /// 用给定 `UiPrefs` 构造 `AppState`；测试用默认 prefs，不触碰本机持久化文件。
 fn state_from_prefs(
-    prefs: prefs::UiPrefs,
+    prefs: UiPrefs,
+    host: Box<dyn UiHost>,
     server_url: String,
     status: String,
     rx: Option<Receiver<ClientEvent>>,
@@ -298,7 +316,18 @@ fn state_from_prefs(
     launch: Option<ConnectLaunch>,
 ) -> AppState {
     let (settings_open, settings_section, settings_search, server_info) = settings::default_state();
+    let env_catalog = if rune::is_headless() {
+        ConnectionCatalogDocument::default()
+    } else {
+        host.load_catalog()
+    };
+    let env_client_settings = if rune::is_headless() {
+        ClientSettings::default()
+    } else {
+        host.load_client_settings()
+    };
     AppState {
+        host,
         server_url,
         status,
         shell: ShellState::new(),
@@ -349,16 +378,8 @@ fn state_from_prefs(
         local_environment_enabled: prefs.local_environment_enabled,
         local_env_confirm_open: false,
         server_info,
-        env_catalog: if rune::is_headless() {
-            ConnectionCatalogDocument::default()
-        } else {
-            environments::load_catalog()
-        },
-        env_client_settings: if rune::is_headless() {
-            ClientSettings::default()
-        } else {
-            environments::load_client_settings()
-        },
+        env_catalog,
+        env_client_settings,
         env_view: EnvironmentsView::from_pref(&prefs.environments_view),
         env_map_query: TextEdit::default(),
         env_map_selected: None,
@@ -384,19 +405,15 @@ fn state_from_prefs(
 
 /// 把环境目录写到本地配置（headless 验证运行不落盘）。
 pub(crate) fn persist_env_catalog(s: &AppState) {
-    if !rune::is_headless()
-        && let Err(error) = environments::save_catalog(&s.env_catalog)
-    {
-        eprintln!("warn: could not save connection catalog: {error}");
+    if !rune::is_headless() {
+        s.host.save_catalog(&s.env_catalog);
     }
 }
 
 /// 把 client settings 写到本地配置（headless 验证运行不落盘）。
 pub(crate) fn persist_client_settings(s: &AppState) {
-    if !rune::is_headless()
-        && let Err(error) = environments::save_client_settings(&s.env_client_settings)
-    {
-        eprintln!("warn: could not save client settings: {error}");
+    if !rune::is_headless() {
+        s.host.save_client_settings(&s.env_client_settings);
     }
 }
 
@@ -405,7 +422,7 @@ pub(crate) fn persist_ui(s: &AppState) {
     if rune::is_headless() {
         return;
     }
-    prefs::save(&prefs::UiPrefs {
+    s.host.save_prefs(&UiPrefs {
         sidebar_open: s.sidebar_open,
         sidebar_width: s.sidebar_width,
         interface_font_size: s.interface_font_size,
@@ -554,7 +571,7 @@ fn apply_shell_item(s: &mut AppState, item: &ShellStreamItem) -> ShellApply {
     outcome
 }
 
-pub(crate) fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
+pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     let Some(rx) = s.rx.take() else {
         return false;
@@ -684,7 +701,7 @@ pub(crate) fn start_new_thread(s: &mut AppState) {
 /// 根视图：装配侧边栏、主区域（标题栏 + 会话）、右面板与模态层。
 ///
 /// 只读 `AppState`；状态修改全部通过交互回调完成。
-pub(crate) fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
+pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     theme::set_active_fonts(
         &s.font_family_sans,
         &s.font_family_prompt,
@@ -731,9 +748,28 @@ pub(crate) fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         .children(layer)
 }
 
+/// 演示/快照场景：预置两个环境，用于展示多环境下的 Load balancing。
+fn scene_two_environments(s: &mut AppState) {
+    s.env_view = EnvironmentsView::List;
+    s.env_catalog.upsert_target(StoredTarget {
+        environment_id: "env-local".into(),
+        label: "dev".into(),
+        http_base_url: "http://127.0.0.1:13773".into(),
+    });
+    s.env_catalog.upsert_target(StoredTarget {
+        environment_id: "env-remote".into(),
+        label: "staging".into(),
+        http_base_url: "https://staging.example".into(),
+    });
+    s.env_catalog.set_pinned("env-local", true);
+}
+
+pub type UiScene = (&'static str, fn(&mut AppState));
+pub const SCENES: &[UiScene] = &[("two-environments", scene_two_environments)];
+
 static CLOSED_LOAD_BALANCING_SELECT: rune_kit::SelectState = rune_kit::SelectState::new();
 
-impl t3_ui::settings::LoadBalancingHost for AppState {
+impl crate::settings::LoadBalancingHost for AppState {
     fn load_balancing_select_state(&self, environment_id: &str) -> &rune_kit::SelectState {
         self.env_lb_selects
             .get(environment_id)
@@ -755,9 +791,27 @@ mod tests {
     use super::*;
     use t3_contracts::ShellSnapshot;
 
+    struct TestHost;
+
+    impl UiHost for TestHost {
+        fn load_prefs(&self) -> UiPrefs {
+            UiPrefs::default()
+        }
+        fn save_prefs(&self, _: &UiPrefs) {}
+        fn load_catalog(&self) -> ConnectionCatalogDocument {
+            ConnectionCatalogDocument::default()
+        }
+        fn save_catalog(&self, _: &ConnectionCatalogDocument) {}
+        fn load_client_settings(&self) -> ClientSettings {
+            ClientSettings::default()
+        }
+        fn save_client_settings(&self, _: &ClientSettings) {}
+    }
+
     fn empty_state() -> AppState {
         let mut s = state_from_prefs(
-            prefs::UiPrefs::default(),
+            UiPrefs::default(),
+            Box::new(TestHost),
             String::new(),
             String::new(),
             None,

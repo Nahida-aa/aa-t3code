@@ -2,11 +2,11 @@
 #
 # 独立 workspace：Rune 是 pre-release，按 git rev 固定，不并入其他 workspace。
 # 目录分层参考 opencode/packages/desktop 与 aa-audio-edit：
-#   apps/desktop/       Rune 桌面端 AppSpec + 按功能拆分的视图与交互
+#   apps/desktop/       Rune 桌面端薄入口 + 平台存储适配（UiHost）
 #   apps/web/           web 客户端薄入口占位（wasm32，后续开发）
 #   crates/t3_protocol/ WS 帧、effect/rpc JSON 消息、分块与心跳（纯 Rust）
 #   crates/t3_contracts/serde 类型：ServerConfig / ShellStreamItem / ThreadStreamItem 等
-#   crates/t3_ui/       t3code 专属可复用 Rune UI 组件（主题、Settings 原语、项目图标）
+#   crates/t3_ui/       Rune GUI 共享状态/视图/组件（app、sidebar、chat、settings、theme 等）
 #   跨项目通用 Rune 原语（图标、窗口按钮）在 aa_ui_rune（path 依赖）
 [workspace]
 resolver = "3"

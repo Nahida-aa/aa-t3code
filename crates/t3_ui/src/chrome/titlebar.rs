@@ -1,9 +1,9 @@
 //! 标题栏：面包屑、右面板切换与窗口按钮（对齐 aacode `TitleBar` 右槽）。
 
+use crate::theme;
 use aa_ui_rune::{icons, window_buttons};
 use rune::tok::{self, type_};
 use rune::{Cx, El, el, row, text};
-use t3_ui::theme;
 
 use crate::app::{AppState, TITLEBAR_H, persist_ui};
 

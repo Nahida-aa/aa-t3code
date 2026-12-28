@@ -50,9 +50,10 @@ just dev-hot    # rune dev 热更新开发
 | --- | --- |
 | 协议帧 / RPC 编解码 | `crates/t3_protocol`, `crates/t3_contracts` |
 | 连接、订阅状态机、游标、命令 | `crates/t3_client`（纯 Rust，不依赖 Rune；**所有客户端共享**，对应 t3code `packages/client-runtime`） |
-| Rune 状态/生命周期/根视图 | `apps/desktop/src/app.rs`（`main.rs` 仅入口） |
-| Rune 功能模块（按功能建目录） | `apps/desktop/src/settings/`（导航、General、Appearance、Environments 列表/`map` 地图、Sharing & access）、`sidebar/`、`chat/`、`chrome/`；`prefs.rs`、`environments.rs` |
-| Rune GUI 通用可复用 UI（主题/Settings 原语/项目图标） | `crates/t3_ui`（桌面/web/iOS/Android 的 Rune 端共享；CLI 不用 Rune；不放非 Rune 平台耦合逻辑） |
+| Rune GUI 共享状态/生命周期/根视图 | `crates/t3_ui/src/app.rs`（`AppState`、`UiHost`、`poll`、`view`）；平台入口在 `apps/desktop/src/main.rs`（仅组装 `AppSpec`） |
+| Rune GUI 共享功能模块（按功能建目录） | `crates/t3_ui/src/settings/`（导航、General、Appearance、Environments 列表/`map` 地图、Sharing & access）、`sidebar/`、`chat/`、`chrome/`；`prefs.rs`（偏好模型/校验） |
+| Rune GUI 共享组件（主题/Settings 原语/项目图标） | `crates/t3_ui`（桌面/web/iOS/Android 的 Rune 端共享；CLI 不用 Rune；不放非 Rune 平台耦合逻辑） |
+| 各端平台适配（状态路径、文件/浏览器存储、入口） | `apps/desktop/src/{main.rs,host.rs,prefs.rs,environments.rs,state_files.rs,state_paths.rs}`；通过 `t3_ui::app::UiHost` 注入 |
 | 跨项目 Rune 原语（图标、窗口按钮、icon_button） | `aa_ui_rune`（`aa-stack/packages/ui/aa_ui_rune`） |
 | proof / 结构断言 | `scripts/proof/*.json`, `scripts/check_tree.py`, `justfile` |
 | 上游事实与变更日志 | `docs/07-official-client-development.md`（追加日志，不删历史） |

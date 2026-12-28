@@ -1,430 +1,917 @@
-//! t3code Settings 页的可复用视觉原语。
+//! Settings 模态：分组导航、页面分发、弹层与对话框。
 //!
-//! 对齐 t3code `SettingsSection` / `SettingsGroup` / `SettingsRow` / `Switch` /
-//! `FoldedSettingsSection` 的尺寸与层级；只依赖 `Palette` 与宿主状态 `S`，
-//! 不绑定 `AppState` 或任何页面数据。
+//! 子模块按功能拆分：`general` / `appearance` / `environments`（列表与添加表单，含
+//! `map` 子模块的 FleetCanvas 地图）/ `sharing_access`；共享类型与模态壳留在本模块。
+//! 视觉原语在 `primitives`（仍通过 `crate::settings::*` 导出），Load balancing 组件在
+//! `load_balancing`。
 
-use rune::tok::type_;
-use rune::{Color, El, Icon, TextStyle, Tx, col, el, icon, row, text};
-
-use crate::theme::{self, Palette};
-
-use aa_ui_rune::icons;
+mod appearance;
+mod environments;
+mod general;
+mod primitives;
+mod sharing_access;
 
 pub mod load_balancing;
 pub use load_balancing::{
     LoadBalancingEnvironment, LoadBalancingHost, LoadBalancingSettings, LoadPreference,
     summarize_load_preferences,
 };
+pub use primitives::*;
 
-/// t3code Tailwind 字体标度：section 标题 text-base/600、行标题 text-sm/500、
-/// 说明与摘要 text-xs/400、分组标题 text-xs/500。
-pub const SECTION_TITLE: TextStyle = TextStyle::new(16.0, 600.0);
-pub const ROW_TITLE: TextStyle = TextStyle::new(14.0, 500.0);
-pub const ROW_DESC: TextStyle = TextStyle::new(12.0, 400.0);
-pub const GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
+pub(crate) use self::environments::{EnvironmentKind, EnvironmentsView};
 
-pub fn selection_color(p: Palette) -> Color {
-    p.action.alpha(0.45)
+use self::environments::{env_more_menu, local_env_confirm_copy};
+use self::general::display_select_menu;
+
+use rune::tok::type_;
+use rune::{Color, El, TextEdit, TextStyle, Tx, col, el, icon, row, text, text_input};
+use rune_kit::headless;
+
+use crate::theme::color;
+use crate::theme::{self, Palette};
+use aa_ui_rune::icons;
+
+use crate::app::{AppState, persist_ui};
+use t3_contracts::ServerConfig;
+
+/// t3code `WorkspacePageContainer` (`width="readable"` = `max-w-4xl` = 896pt,
+/// `px-5 sm:px-6` = 24pt)：内容区 879pt 下页面宽 831pt，居中留白各 24pt。
+pub(crate) const SETTINGS_PAGE_W: f32 = 831.0;
+
+/// 设置内容区头部 `header h-12 border-b ps-5 pe-2` = 48pt。
+pub(crate) const SETTINGS_HEADER_H: f32 = 48.0;
+
+pub(crate) const NAV_LABEL: TextStyle = TextStyle::new(13.0, 500.0);
+
+pub(crate) const NAV_GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
+
+/// t3code `SettingsSidebarNav`: `w-60` = 15rem = 240pt。
+pub const SETTINGS_NAV_W: f32 = 240.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsSection {
+    General,
+    Appearance,
+    Environments,
+    SharingAccess,
+    Maintenance,
+    Labs,
+    About,
 }
 
-/// t3code `EnvironmentRow` 的通用行壳：
-/// `grid-cols-[auto_minmax(0,1fr)_auto] px-3 sm:px-4 py-2.5 gap-x-3`，
-/// 机器图标 + 名称/副标题 + 右侧操作位。具体操作（Pin/Switch/More 或 Select）由调用方追加。
-pub fn environment_row_shell(
-    key: impl Into<String>,
-    icon: &'static Icon,
-    label: &str,
-    subtitle: &str,
-    enabled: bool,
+impl SettingsSection {
+    fn id(self) -> &'static str {
+        match self {
+            Self::General => "general",
+            Self::Appearance => "appearance",
+            Self::Environments => "connections",
+            Self::SharingAccess => "access",
+            Self::Maintenance => "maintenance",
+            Self::Labs => "labs",
+            Self::About => "about",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::General => "General",
+            Self::Appearance => "Appearance",
+            Self::Environments => "Environments",
+            Self::SharingAccess => "Sharing & access",
+            Self::Maintenance => "Maintenance",
+            Self::Labs => "Labs",
+            Self::About => "About",
+        }
+    }
+
+    fn icon(self) -> &'static rune::Icon {
+        match self {
+            Self::General => &icons::SETTINGS_2,
+            Self::Appearance => &icons::PALETTE,
+            Self::Environments => &icons::SERVER,
+            Self::SharingAccess => &icons::SHIELD_CHECK,
+            Self::Maintenance => &icons::WRENCH,
+            Self::Labs => &icons::FLASK_CONICAL,
+            Self::About => &icons::INFO,
+        }
+    }
+
+    fn search_terms(self) -> &'static str {
+        match self {
+            Self::General => "general sidebar language width show columns layout",
+            Self::Appearance => "appearance theme dark accent color interface",
+            Self::Environments => {
+                "connections environments server url label environment id local environment local-environment restart agents remote"
+            }
+            Self::SharingAccess => {
+                "sharing access clients pairing link approval preview tunnel permissions"
+            }
+            Self::Maintenance => {
+                "diagnostics maintenance status version platform protocol socket hostname cwd workspace client"
+            }
+            Self::Labs => "labs experimental features beta preview flask",
+            Self::About => "about version compatibility runtime release",
+        }
+    }
+}
+
+/// 对齐 v0.1.18 `settingsSearch.ts` `ALL_SETTINGS_NAV_GROUPS`：
+/// Preferences（隐藏标题）→ Connections → More（隐藏标题）。
+pub(crate) const NAV_GROUPS: &[(Option<&str>, &[SettingsSection])] = &[
+    (
+        None,
+        &[SettingsSection::General, SettingsSection::Appearance],
+    ),
+    (
+        Some("Connections"),
+        &[
+            SettingsSection::Environments,
+            SettingsSection::SharingAccess,
+        ],
+    ),
+    (
+        None,
+        &[
+            SettingsSection::Maintenance,
+            SettingsSection::Labs,
+            SettingsSection::About,
+        ],
+    ),
+];
+
+/// 从 config snapshot 汇总出的 server 信息，供 Environments / Diagnostics / About 展示。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ServerInfo {
+    pub label: String,
+    pub environment_id: String,
+    pub server_version: String,
+    pub platform: String,
+    pub orchestration_protocol_version: Option<i64>,
+    pub hostname: String,
+    pub cwd: String,
+    /// `resolveEnvironmentMachineKind(config)`：`settings.environmentIcon` >
+    /// `environment.platform.machine` > `desktop`。
+    pub machine_kind: EnvironmentKind,
+}
+
+#[derive(Clone, Debug)]
+pub enum ConnectLaunch {
+    Ticket { http_origin: String, ticket: String },
+    Token { http_origin: String, token: String },
+}
+
+pub fn open(s: &mut AppState) {
+    s.settings_open = true;
+    s.settings_section = SettingsSection::General;
+    s.settings_search.text.clear();
+    s.local_env_confirm_open = false;
+}
+
+pub fn close(s: &mut AppState) {
+    s.settings_open = false;
+    s.settings_search.text.clear();
+    s.local_env_confirm_open = false;
+}
+
+pub(crate) fn section_matches(section: SettingsSection, query: &str) -> bool {
+    if query.is_empty() {
+        return true;
+    }
+    let haystack = format!(
+        "{} {} {}",
+        section.label(),
+        section.id(),
+        section.search_terms()
+    )
+    .to_lowercase();
+    haystack.contains(query)
+}
+
+pub(crate) fn nav_button(
+    key: String,
+    section: SettingsSection,
+    label: String,
+    selected: bool,
     p: Palette,
 ) -> El {
+    // t3code `SidebarMenuButton` `size="sm"`：h-8、rounded-md、gap-2、px-2，图标 16px。
     row()
-        .key(key.into())
+        .key(key)
         .w_full()
-        .px(16.0)
-        .py(10.0)
-        .gap(12.0)
+        .h(32.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(6.0)
         .items_center()
-        .child(rune::icon(icon, 16.0).color(p.icon_muted))
+        .fill(if selected {
+            p.selected
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover(p.hover)
+        .role("button")
+        .label(label.clone())
+        .on_press(move |s: &mut AppState, _: &mut Tx| {
+            s.settings_section = section;
+        })
+        .child(icon(section.icon(), 16.0).color(p.icon_muted))
         .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(
-                    text(label.to_owned())
-                        .font(theme::ui_font(type_::BODY, false))
-                        .color(p.fg)
-                        .selectable(true)
-                        .selection_color(selection_color(p)),
-                )
-                .child(
-                    text(subtitle.to_owned())
-                        .font(theme::ui_font(type_::LABEL, false))
-                        .color(if enabled { p.muted } else { p.muted.alpha(0.6) })
-                        .selectable(true)
-                        .selection_color(selection_color(p)),
-                ),
+            text(label)
+                .font(theme::ui_font(NAV_LABEL, false))
+                .color(if selected { p.fg } else { p.muted })
+                .selectable(true)
+                .selection_color(selection_color(p)),
         )
 }
 
-/// t3code `SettingsGroup`：`rounded-xl border border-border/60 bg-card/40`，
-/// 行间用 1px `border-border/50` 分隔，而不是每张卡片独立描边。
-pub fn settings_group(key: &str, rows: Vec<El>, p: Palette) -> El {
-    let mut group = col()
-        .key(key)
+/// t3code `SidebarFooter` + `T3ConnectSidebarSignIn`：设置导航底部登录入口。
+pub(crate) fn settings_nav_footer(p: Palette) -> El {
+    row()
+        .key("settings-nav-footer")
         .w_full()
-        .radius(12.0)
-        .border(1.0, p.input)
-        .fill(p.card);
-    for (idx, item) in rows.into_iter().enumerate() {
-        if idx > 0 {
-            group = group.child(el().w_full().h(1.0).fill(p.divider));
-        }
-        group = group.child(item);
-    }
-    group
-}
-
-/// t3code `SettingsSection`：`space-y-2.5` + 16px 半粗标题行 `min-h-7 px-3 sm:px-4`，
-/// 下方是带圆角边框的 `SettingsGroup`。
-pub fn settings_section(
-    key: &'static str,
-    title: &str,
-    header_action: Option<El>,
-    rows: Vec<El>,
-    p: Palette,
-) -> El {
-    settings_section_with_title_action(key, title, None, header_action, rows, p)
-}
-
-/// 对齐 `SettingsSection` 的 `titleAction`（标题右侧，如 Map/List 切换）+ `headerAction`（最右侧）。
-pub fn settings_section_with_title_action(
-    key: &'static str,
-    title: &str,
-    title_action: Option<El>,
-    header_action: Option<El>,
-    rows: Vec<El>,
-    p: Palette,
-) -> El {
-    let mut header = row()
-        .key(format!("{key}-header"))
-        .w_full()
-        .min_h(28.0)
-        .px(16.0)
+        .h(40.0)
+        .px(8.0)
         .gap(8.0)
         .items_center()
+        .border_sides([1.0, 0.0, 0.0, 0.0], p.divider)
+        .role("button")
+        .label("Sign in to T3 Connect")
+        .help("Sign in to T3 Connect")
+        .hover(p.hover)
+        .child(icon(&icons::LOG_IN, 16.0).color(p.icon_muted))
         .child(
-            text(title.to_owned())
-                .font(theme::ui_font(SECTION_TITLE, false))
+            text("Sign in to T3 Connect")
+                .font(theme::ui_font(type_::BODY, false))
+                .color(p.muted)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        )
+}
+
+/// 设置页左侧导航：顶部搜索框 + 分组列表 + 底部登录入口。
+pub(crate) fn settings_nav(s: &AppState, p: Palette) -> El {
+    let query = s.settings_search.text.to_lowercase();
+    // t3code `SettingsSidebarNav`：`SidebarGroup` → `flex flex-col gap-2`；
+    // 分组之间 `gap-4`，每组标题 `text-xs font-medium text-sidebar-muted-foreground/80 px-2`，
+    // 组内菜单 `gap-1`。
+    let mut nav_list = col()
+        .key("settings-nav-list")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .gap(8.0)
+        .px(8.0)
+        .py(8.0);
+
+    let mut search = row()
+        .key("settings-search-row")
+        .w_full()
+        .h(32.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(6.0)
+        .items_center()
+        .fill(p.selected)
+        .child(icon(&icons::SEARCH, 16.0).color(p.icon_muted))
+        .child(
+            text_input(&s.settings_search, TextStyle::new(13.0, 500.0))
+                .key("settings-search")
+                .single_line()
+                .grow(1.0)
+                .min_w(0.0)
                 .color(p.fg)
+                .placeholder("Search", p.icon_muted)
+                .label("Search settings")
+                .on_edit(|s: &mut AppState| &mut s.settings_search),
+        );
+    if !query.is_empty() {
+        search = search.child(
+            row()
+                .key("settings-search-clear")
+                .w(20.0)
+                .h(20.0)
+                .radius(4.0)
+                .center()
+                .hover(p.hover)
+                .role("button")
+                .label("Clear settings search")
+                .on_press(|s: &mut AppState, _: &mut Tx| {
+                    s.settings_search.text.clear();
+                    s.settings_search.set_caret(0);
+                })
+                .child(icon(&icons::X, 12.0).color(p.muted)),
+        );
+    } else {
+        search = search.child(
+            row()
+                .key("settings-search-kbd")
+                .w(16.0)
+                .h(18.0)
+                .radius(4.0)
+                .border(1.0, p.control_border)
+                .center()
+                .child(
+                    text("/".to_owned())
+                        .font(theme::ui_font(type_::LABEL, false))
+                        .color(p.icon_muted),
+                ),
+        );
+    }
+    nav_list = nav_list.child(search);
+
+    let mut found = 0usize;
+    for (group_idx, (heading, sections)) in NAV_GROUPS.iter().enumerate() {
+        let visible: Vec<SettingsSection> = sections
+            .iter()
+            .copied()
+            .filter(|sec| section_matches(*sec, &query))
+            .collect();
+        if visible.is_empty() {
+            continue;
+        }
+        found += visible.len();
+        let mut group = col()
+            .key(format!("settings-nav-group-{group_idx}"))
+            .w_full()
+            .gap(4.0);
+        if let Some(title) = heading {
+            group = group.child(
+                text(*title)
+                    .key(format!("settings-nav-group-{group_idx}-heading"))
+                    .font(theme::ui_font(NAV_GROUP_HEADING, false))
+                    .color(p.muted.alpha(0.8))
+                    .px(8.0)
+                    .selectable(true)
+                    .selection_color(selection_color(p)),
+            );
+        }
+        for section in visible {
+            let selected = s.settings_section == section;
+            group = group.child(nav_button(
+                format!("settings-nav-{}", section.id()),
+                section,
+                section.label().to_owned(),
+                selected,
+                p,
+            ));
+        }
+        nav_list = nav_list.child(group);
+    }
+    if found == 0 {
+        nav_list = nav_list.child(
+            text("No settings found")
+                .key("settings-nav-empty")
+                .font(theme::ui_font(type_::BODY, false))
+                .color(p.muted)
+                .px(8.0)
+                .py(24.0)
                 .selectable(true)
                 .selection_color(selection_color(p)),
         );
-    if let Some(action) = title_action {
-        header = header.child(action);
-    }
-    header = header.child(el().grow(1.0));
-    if let Some(action) = header_action {
-        header = header.child(action);
     }
     col()
-        .key(key)
-        .w_full()
-        .gap(10.0)
-        .child(header)
-        .child(settings_group(&format!("{key}-group"), rows, p))
+        .key("settings-nav")
+        .w(SETTINGS_NAV_W)
+        .h_full()
+        .fill(p.nav)
+        .child(nav_list.scroll(rune::ScrollSpec {
+            stick_bottom: false,
+        }))
+        .child(settings_nav_footer(p))
 }
 
-/// t3code `SettingsRow`：`rounded-xl px-3 sm:px-4 py-3`，
-/// 内部 `grid-cols-[minmax(0,1fr)_auto] gap-8 items-center`，左侧 title + description，右侧 control。
-pub fn settings_row(
-    key: &str,
-    title: &str,
-    description: &str,
-    status: Option<&str>,
-    control: Option<El>,
-    p: Palette,
-) -> El {
-    let mut left = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(4.0)
+/// t3code `glassOpacity` 50..=100（默认 80 → 0.64）映射为模态遮罩不透明度。
+pub(crate) fn glass_scrim_alpha(opacity: u8) -> f32 {
+    (opacity.clamp(theme::MIN_GLASS_OPACITY, theme::MAX_GLASS_OPACITY) as f32 / 80.0) * 0.64
+}
+
+/// t3code `_chat.settings.tsx` 的 48px header：左侧 `SettingsBreadcrumb`，右侧关闭按钮。
+pub(crate) fn settings_header(s: &AppState, p: Palette) -> El {
+    row()
+        .key("settings-header")
+        .w_full()
+        .h(SETTINGS_HEADER_H)
+        .px(20.0)
+        .pr(8.0)
+        .gap(12.0)
+        .items_center()
+        .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
         .child(
-            text(title.to_owned())
+            text("Settings")
+                .font(theme::ui_font(type_::BODY, false))
+                .color(p.muted)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        )
+        .child(
+            text("/")
+                .font(theme::ui_font(type_::BODY, false))
+                .color(p.icon_muted)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        )
+        .child(
+            text(s.settings_section.label().to_owned())
                 .font(theme::ui_font(type_::BODY, false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
         )
-        .child(
-            text(description.to_owned())
-                .font(theme::ui_font(type_::LABEL, false))
-                .color(p.muted)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        );
-    if let Some(status) = status {
-        left = left.child(
-            text(status.to_owned())
-                .font(theme::ui_font(type_::LABEL, false))
-                .color(p.muted)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        );
-    }
-    let mut r = row()
-        .key(key)
-        .w_full()
-        .px(16.0)
-        .py(12.0)
-        .gap(32.0)
-        .items_center()
-        .child(left);
-    if let Some(control) = control {
-        r = r.child(control);
-    }
-    r
-}
-
-/// t3code `SettingsRow` 的只读值展示（title + description + 右侧值）。
-pub fn setting_row(title: &str, description: &str, value: &str, p: Palette) -> El {
-    settings_row(
-        &format!("setting-row-{title}"),
-        title,
-        description,
-        Some(value),
-        None,
-        p,
-    )
-}
-
-/// `SettingsRow` 右侧/标题行操作按钮的统一构造；
-/// `px` 与 `fill` 区分常规按钮与 Environments 的紧凑按钮。
-pub fn styled_action_button<S: 'static>(
-    key: impl Into<String>,
-    label: &'static str,
-    px: f32,
-    fill: Color,
-    p: Palette,
-    handler: impl Fn(&mut S, &mut Tx) + 'static,
-) -> El {
-    row()
-        .key(key.into())
-        .h(28.0)
-        .px(px)
-        .radius(6.0)
-        .center()
-        .fill(fill)
-        .hover(p.hover)
-        .role("button")
-        .label(label)
-        .on_press(handler)
-        .child(
-            text(label)
-                .font(theme::ui_font(type_::LABEL, false))
-                .color(p.fg)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        )
-}
-
-pub fn action_button<S: 'static>(
-    key: impl Into<String>,
-    label: &'static str,
-    p: Palette,
-    handler: impl Fn(&mut S, &mut Tx) + 'static,
-) -> El {
-    styled_action_button(key, label, 12.0, p.card, p, handler)
-}
-
-/// t3code `Switch size="sm"`：30×18 轨道 + 14×14 滑块。
-pub fn switch_el<S: 'static>(
-    key: String,
-    enabled: bool,
-    p: Palette,
-    on_toggle: impl Fn(&mut S, &mut Tx) + 'static,
-) -> El {
-    row()
-        .key(key)
-        .w(30.0)
-        .h(18.0)
-        .radius(9.0)
-        .fill(if enabled { p.accent } else { p.switch_off })
-        .center()
-        .role("button")
-        .label(if enabled { "Switch off" } else { "Switch on" })
-        .on_press(on_toggle)
-        .child(
-            el().w(14.0)
-                .h(14.0)
-                .radius(7.0)
-                .fill(if enabled { p.fg } else { p.muted }),
-        )
-}
-
-/// t3code `Switch` 默认尺寸（桌面 sm 断点）：38×22 轨道 + 18×18 滑块，
-/// `role="switch"` + `aria-checked`。用于 `SettingsRow` 与折叠标题行（环境行用 `size="sm"`）。
-pub fn switch_el_default<S: 'static>(
-    key: String,
-    label: &'static str,
-    enabled: bool,
-    p: Palette,
-    on_toggle: impl Fn(&mut S, &mut Tx) + 'static,
-) -> El {
-    let mut sw = row()
-        .key(key)
-        .w(38.0)
-        .h(22.0)
-        .px(2.0)
-        .radius(11.0)
-        .items_center()
-        .fill(if enabled { p.accent } else { p.switch_off })
-        .role("switch")
-        .checked(enabled)
-        .focusable(true)
-        .label(label)
-        .on_press(on_toggle);
-    if enabled {
-        sw = sw.justify_end();
-    }
-    sw.child(
-        el().w(18.0)
-            .h(18.0)
-            .radius(9.0)
-            .fill(if enabled { p.accent_fg } else { p.muted }),
-    )
-}
-
-/// t3code `FoldedSettingsSection`：`SettingsGroup divided={false}`，折叠行 `min-h-11 px-3 sm:px-4`
-/// 内 chevron 16px + 14px 中等标题 + 摘要，展开内容以 `border-t border-border/50` 分隔。
-pub fn folded_settings_section<S: 'static>(
-    key: &'static str,
-    title: &str,
-    summary: &str,
-    p: Palette,
-    on_toggle: impl Fn(&mut S, &mut Tx) + 'static,
-    control: Option<El>,
-    body: Option<El>,
-) -> El {
-    let open = body.is_some();
-    let chevron = icon(&icons::CHEVRON_RIGHT, 16.0)
-        .color(p.muted)
-        .rotate(if open {
-            std::f32::consts::FRAC_PI_2
-        } else {
-            0.0
-        });
-    let mut header = row()
-        .key(format!("{key}-header"))
-        .w_full()
-        .min_h(44.0)
-        .px(16.0)
-        .gap(8.0)
-        .items_center()
-        .role("button")
-        .label(title.to_owned())
-        .on_press(on_toggle)
-        .child(chevron)
-        .child(
-            text(title.to_owned())
-                .font(theme::ui_font(ROW_TITLE, false))
-                .color(p.fg)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        )
-        .child(
-            text(summary.to_owned())
-                .font(theme::ui_font(ROW_DESC, false))
-                .color(p.muted)
-                .grow(1.0)
-                .min_w(40.0)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        );
-    if let Some(control) = control {
-        header = header.child(control);
-    }
-    let mut group = col()
-        .key(key)
-        .w_full()
-        .radius(12.0)
-        .border(1.0, p.input)
-        .fill(p.card)
-        .child(header);
-    if let Some(body) = body {
-        group = group
-            .child(el().w_full().h(1.0).fill(p.divider))
-            .child(body);
-    }
-    group
-}
-
-/// t3code `WorkspacePageContainer`：`mx-auto flex w-full flex-col gap-8 px-5 sm:px-6 pt-6 pb-12 max-w-4xl`。
-pub fn settings_page_container(key: &'static str, page: El) -> El {
-    row()
-        .key(format!("{key}-wrap"))
-        .w_full()
         .child(el().grow(1.0))
-        .child(page)
-        .child(el().grow(1.0))
-}
-
-/// 自定义整行控件（用于主题卡片与外观模式选择器，占整行宽度）。
-pub fn custom_row(key: &'static str, control: El) -> El {
-    row().key(key).w_full().px(16.0).py(4.0).child(control)
-}
-
-/// t3code 数值步进器（`-` / 数值 readout / `+`），用于对比度、字号等连续设置。
-#[allow(clippy::too_many_arguments)]
-pub fn number_stepper<S: 'static>(
-    key: &'static str,
-    value: u8,
-    min: u8,
-    max: u8,
-    step: u8,
-    suffix: &str,
-    p: Palette,
-    apply: fn(&mut S, u8),
-) -> El {
-    let apply_step = move |s: &mut S, delta: i32| {
-        let next = (value as i32 + delta).clamp(min as i32, max as i32) as u8;
-        apply(s, next);
-    };
-    let dec = apply_step;
-    let inc = apply_step;
-    row()
-        .key(key)
-        .gap(6.0)
-        .items_center()
-        .child(action_button(
-            format!("{key}-dec"),
-            "−",
-            p,
-            move |s: &mut S, _: &mut Tx| dec(s, -(step as i32)),
-        ))
         .child(
             row()
-                .key(format!("{key}-value"))
-                .min_w(56.0)
+                .key("settings-close")
+                .w(28.0)
                 .h(28.0)
-                .px(8.0)
                 .radius(6.0)
                 .center()
-                .fill(p.input)
-                .child(
-                    text(format!("{value}{suffix}"))
-                        .font(theme::ui_font(TextStyle::new(12.0, 500.0), false))
-                        .color(p.fg)
-                        .selectable(true)
-                        .selection_color(selection_color(p)),
-                ),
+                .hover(p.hover)
+                .role("button")
+                .label("关闭设置")
+                .on_press(|s: &mut AppState, _: &mut Tx| close(s))
+                .child(icon(&icons::X, 16.0).color(p.muted)),
         )
-        .child(action_button(
-            format!("{key}-inc"),
-            "+",
-            p,
-            move |s: &mut S, _: &mut Tx| inc(s, step as i32),
-        ))
+}
+
+pub(crate) fn settings_content(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
+    let info = &s.server_info;
+    let mut body = col()
+        .key("settings-content")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .gap(32.0)
+        .py(24.0);
+    match s.settings_section {
+        SettingsSection::General => {
+            body = body.child(general::view(s, p));
+        }
+        SettingsSection::Appearance => {
+            body = body.child(appearance::view(s, p));
+        }
+        SettingsSection::Environments => {
+            body = body.child(environments::view(s, p, overlays));
+        }
+        SettingsSection::SharingAccess => {
+            body = body.child(sharing_access::view(s, p));
+        }
+        SettingsSection::Maintenance => {
+            body = body.child(settings_page_container(
+                "maintenance-page",
+                col()
+                    .key("maintenance-page")
+                    .w(SETTINGS_PAGE_W)
+                    .gap(32.0)
+                    .child(settings_section(
+                        "maintenance-section",
+                        "Diagnostics",
+                        None,
+                        vec![
+                            setting_row(
+                                "Connection status",
+                                &s.status,
+                                if s.rx.is_some() {
+                                    "Connected"
+                                } else {
+                                    "Disconnected"
+                                },
+                                p,
+                            ),
+                            setting_row(
+                                "Server version",
+                                "来自 config snapshot。",
+                                &info.server_version,
+                                p,
+                            ),
+                            setting_row(
+                                "Platform / protocol",
+                                "运行平台与 orchestration protocol 版本。",
+                                &format!(
+                                    "{} · v{}",
+                                    info.platform,
+                                    info.orchestration_protocol_version.unwrap_or(0)
+                                ),
+                                p,
+                            ),
+                            setting_row("Host / cwd", &info.cwd, &info.hostname, p),
+                        ],
+                        p,
+                    )),
+            ));
+        }
+        SettingsSection::Labs => {
+            body = body.child(settings_page_container(
+                "labs-page",
+                col()
+                    .key("labs-page")
+                    .w(SETTINGS_PAGE_W)
+                    .gap(32.0)
+                    .child(settings_section(
+                        "labs-section",
+                        "Labs",
+                        None,
+                        vec![
+                            setting_row(
+                                "Experimental features",
+                                "对齐 t3code /settings/labs：实验性能力开关在此集中展示。",
+                                "Off",
+                                p,
+                            ),
+                            setting_row(
+                                "Projects menu",
+                                "侧边栏 Projects 弹出菜单（多选范围与项目图标）。",
+                                "Enabled",
+                                p,
+                            ),
+                            setting_row(
+                                "Native modal blur",
+                                "AppRouteModal 遮罩模糊，对齐 dialog-backdrop 的 blur(4px)。",
+                                "Enabled",
+                                p,
+                            ),
+                        ],
+                        p,
+                    )),
+            ));
+        }
+        SettingsSection::About => {
+            body = body.child(settings_page_container(
+                "about-page",
+                col()
+                    .key("about-page")
+                    .w(SETTINGS_PAGE_W)
+                    .gap(32.0)
+                    .child(settings_section(
+                        "about-section",
+                        "About",
+                        None,
+                        vec![
+                            setting_row(
+                                "aa-t3code",
+                                "直连 t3code server 的 Rune 原生 GUI 客户端。",
+                                "0.1.0",
+                                p,
+                            ),
+                            setting_row(
+                                "Compatibility target",
+                                "导航分组、侧边栏宽度约束与样式对齐的目标版本。",
+                                "t3code v0.1.18",
+                                p,
+                            ),
+                        ],
+                        p,
+                    )),
+            ));
+        }
+    }
+    body.scroll(rune::ScrollSpec {
+        stick_bottom: false,
+    })
+}
+
+/// t3code `LocalEnvironmentSetting` 的确认弹窗（`AlertDialog`）：
+/// 标题/描述按当前开关状态切换，底部 Cancel + `Restart and turn off/on`。
+/// 确认后更新本机偏好并持久化（headless 不落盘）；当前原生客户端没有 Electron 的
+/// 本地 server 重启流程，因此只切换并保存本地环境开关状态。
+pub(crate) fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
+    if !s.settings_open || !s.local_env_confirm_open {
+        return;
+    }
+    let p = s.theme().palette;
+    let enabled = s.local_environment_enabled;
+    let (title, description, confirm_label) = local_env_confirm_copy(enabled);
+
+    let header = col()
+        .key("local-env-confirm-header")
+        .w_full()
+        .px(24.0)
+        .py(24.0)
+        .gap(8.0)
+        .child(
+            text(title.to_owned())
+                .key("local-env-confirm-title")
+                .font(theme::ui_font(TextStyle::new(20.0, 600.0), false))
+                .color(p.fg)
+                .wrap()
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        )
+        .child(
+            text(description.to_owned())
+                .key("local-env-confirm-description")
+                .font(theme::ui_font(TextStyle::new(14.0, 400.0), false))
+                .color(p.muted)
+                .wrap()
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        );
+
+    let cancel = row()
+        .key("local-env-confirm-cancel")
+        .h(32.0)
+        .px(12.0)
+        .radius(8.0)
+        .center()
+        .border(1.0, p.control_border)
+        .fill(p.selected)
+        .hover(p.hover)
+        .role("button")
+        .label("Cancel")
+        .on_press(|s: &mut AppState, _: &mut Tx| {
+            s.local_env_confirm_open = false;
+        })
+        .child(
+            text("Cancel")
+                .font(theme::ui_font(TextStyle::new(14.0, 500.0), false))
+                .color(p.fg)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        );
+
+    let confirm = row()
+        .key("local-env-confirm-submit")
+        .h(32.0)
+        .px(12.0)
+        .radius(8.0)
+        .center()
+        .border(1.0, if enabled { p.destructive } else { p.accent })
+        .fill(if enabled { p.destructive } else { p.accent })
+        .hover(if enabled { p.destructive } else { p.action })
+        .role("button")
+        .label(confirm_label)
+        .on_press(|s: &mut AppState, _: &mut Tx| {
+            s.local_environment_enabled = !s.local_environment_enabled;
+            s.local_env_confirm_open = false;
+            persist_ui(s);
+        })
+        .child(
+            text(confirm_label.to_owned())
+                .font(theme::ui_font(TextStyle::new(14.0, 500.0), false))
+                .color(p.action_fg)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        );
+
+    let footer = row()
+        .key("local-env-confirm-footer")
+        .w_full()
+        .justify_end()
+        .gap(8.0)
+        .px(24.0)
+        .py(16.0)
+        .border_sides([1.0, 0.0, 0.0, 0.0], p.border)
+        .fill(p.selected)
+        .child(cancel)
+        .child(confirm);
+
+    let panel = col()
+        .key("local-env-confirm-panel")
+        .w(512.0)
+        .radius(16.0)
+        .border_layout()
+        .border(1.0, p.border)
+        .clip_rounded(16.0)
+        .shadow(24.0, 72.0, color("#000000").alpha(0.9))
+        .fill(p.bg)
+        .child(header)
+        .child(footer);
+
+    let scrim = el()
+        .fill(p.bg.alpha(glass_scrim_alpha(s.glass_opacity)))
+        .backdrop_blur(4.0);
+    headless::AlertDialog::new("local-env-confirm")
+        .open(true)
+        .label(title)
+        .description(description)
+        .scrim(scrim)
+        .layer_box(col().padding(16.0).center())
+        .content(panel)
+        .on_close(|s: &mut AppState| {
+            s.local_env_confirm_open = false;
+        })
+        .build(layer);
+}
+
+/// 设置模态对话框（对齐 t3code v0.1.18 `AppRouteModal`）：
+/// 遮罩 + 居中大面板（1200×760 窗口下 1120×680、40pt 外边距），
+/// 面板内为 240pt 导航 + 1px 分割线 + 右侧内容；会话主区域仍在背景中。
+pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
+    let p = s.theme().palette;
+    let mut page_overlays: Vec<El> = Vec::new();
+    let surface = row()
+        .key("settings-view")
+        .w_full()
+        .h_full()
+        .fill(p.bg)
+        .child(settings_nav(s, p))
+        .child(el().key("settings-divider").w(1.0).h_full().fill(p.divider))
+        .child(
+            col()
+                .key("settings-content-area")
+                .grow(1.0)
+                .min_w(0.0)
+                .h_full()
+                .child(settings_header(s, p))
+                .child(settings_content(s, p, &mut page_overlays)),
+        );
+    let panel = col()
+        .key("settings-panel")
+        // 模态打开时焦点落在面板本身而不是搜索框：否则焦点中的 TextEdit 会
+        // 阻止同一模态内静态文本的双击/划词选择（Rune 的 modal focus + selection 交互）。
+        .autofocus()
+        .w(1120.0)
+        .h(680.0)
+        .radius(16.0)
+        // `AppRouteModal`：`sm:rounded-2xl sm:border sm:shadow-2xl/40`。
+        // 暗色 `--border: rgb(255 255 255 / 8%)` 叠在 `#0a0a0a` 上约 `#1b1b1b`；
+        // `shadow-2xl/40` ≈ `0 25px 50px -12px rgb(0 0 0 / 0.4)`。
+        // `border_layout()` 让边框像 CSS border-box 一样占据内容区 1px，避免铺满的
+        // 子元素把边框盖住（此前 `surface` 的 `w_full/h_full` 正好遮住了整圈边框）。
+        .border_layout()
+        .border(1.0, p.border)
+        .clip_rounded(16.0)
+        .shadow(25.0, 50.0, color("#000000").alpha(0.4))
+        .fill(p.bg)
+        .child(surface);
+    // `rune_kit::Dialog` 的默认 scrim 是 `.fill(k.c.scrim)`，没有 backdrop_blur；
+    // 这里改用 `headless::Dialog` 的自定义 scrim 对齐 t3code `dialog-backdrop`：
+    // `color-mix(in srgb, var(--background) 64%, transparent)` + `backdrop-filter: blur(4px)`。
+    let scrim = el()
+        .key("settings-dialog-scrim")
+        .fill(p.bg.alpha(glass_scrim_alpha(s.glass_opacity)))
+        .backdrop_blur(4.0);
+    headless::Dialog::new("settings-dialog")
+        .open(s.settings_open)
+        .modal(true)
+        .click_outside(true)
+        .label("Settings")
+        .scrim(scrim)
+        .layer_box(col().padding(40.0).center())
+        .content(panel)
+        .content_key("settings-panel")
+        .on_close(|s: &mut AppState| close(s))
+        .build(layer);
+    env_more_menu(s, layer);
+    display_select_menu(s, p, layer);
+    layer.extend(page_overlays);
+    local_env_confirm_dialog(s, layer);
+}
+
+/// 初始设置状态（供 `base_state` 构造）。
+pub fn default_state() -> (bool, SettingsSection, TextEdit, ServerInfo) {
+    (
+        false,
+        SettingsSection::General,
+        TextEdit::default(),
+        ServerInfo::default(),
+    )
+}
+
+pub fn apply_config(s: &mut AppState, config: &ServerConfig) {
+    let env = &config.environment;
+    s.server_info = ServerInfo {
+        label: env.label.clone(),
+        environment_id: env.environment_id.clone(),
+        server_version: env.server_version.clone(),
+        platform: env
+            .platform
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| env.platform.to_string()),
+        orchestration_protocol_version: env.orchestration_protocol_version,
+        hostname: config.hostname.clone().unwrap_or_default(),
+        cwd: config.cwd.clone(),
+        machine_kind: resolve_environment_machine_kind(&env.platform, config.settings.as_ref()),
+    };
+}
+
+/// `packages/contracts/src/server.ts:1324 resolveEnvironmentMachineKind`。
+pub(crate) fn resolve_environment_machine_kind(
+    platform: &serde_json::Value,
+    settings: Option<&serde_json::Value>,
+) -> EnvironmentKind {
+    let from = |value: Option<&serde_json::Value>| match value.and_then(|v| v.as_str()) {
+        Some("laptop") => Some(EnvironmentKind::Laptop),
+        Some("desktop") => Some(EnvironmentKind::Desktop),
+        Some("server") => Some(EnvironmentKind::Server),
+        Some("cloud") => Some(EnvironmentKind::Cloud),
+        _ => None,
+    };
+    from(settings.and_then(|s| s.get("environmentIcon")))
+        .or_else(|| from(platform.get("machine")))
+        .unwrap_or(EnvironmentKind::Desktop)
+}
+
+pub(crate) fn info_label(s: &AppState) -> String {
+    if s.server_info.label.is_empty() {
+        "This machine".to_owned()
+    } else {
+        s.server_info.label.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::environments::local_env_description;
+    use super::environments::map::map_route_wire;
+    use super::*;
+
+    #[test]
+    fn settings_nav_matches_t3code_v0_1_18_groups() {
+        assert_eq!(NAV_GROUPS.len(), 3);
+        assert_eq!(NAV_GROUPS[0].0, None);
+        assert_eq!(NAV_GROUPS[1].0, Some("Connections"));
+        assert_eq!(
+            NAV_GROUPS[1].1,
+            &[
+                SettingsSection::Environments,
+                SettingsSection::SharingAccess
+            ]
+        );
+        assert_eq!(NAV_GROUPS[2].0, None);
+        assert_eq!(
+            NAV_GROUPS[2].1,
+            &[
+                SettingsSection::Maintenance,
+                SettingsSection::Labs,
+                SettingsSection::About
+            ]
+        );
+        assert_eq!(SettingsSection::General.icon().name, "lucide-settings-2");
+        assert_eq!(
+            SettingsSection::SharingAccess.icon().name,
+            "lucide-shield-check"
+        );
+        assert_eq!(SettingsSection::Environments.id(), "connections");
+        assert_eq!(SettingsSection::SharingAccess.id(), "access");
+        assert_eq!(SettingsSection::SharingAccess.label(), "Sharing & access");
+    }
+
+    #[test]
+    fn resolve_environment_machine_kind_matches_upstream_precedence() {
+        let platform = serde_json::json!({ "machine": "laptop" });
+        assert_eq!(
+            resolve_environment_machine_kind(&platform, None),
+            EnvironmentKind::Laptop
+        );
+        assert_eq!(
+            resolve_environment_machine_kind(
+                &platform,
+                Some(&serde_json::json!({ "environmentIcon": "cloud" }))
+            ),
+            EnvironmentKind::Cloud
+        );
+        assert_eq!(
+            resolve_environment_machine_kind(&serde_json::json!({}), None),
+            EnvironmentKind::Desktop
+        );
+        assert_eq!(EnvironmentKind::Client.icon().name, "lucide-app-window");
+        assert_eq!(EnvironmentKind::Desktop.icon().name, "lucide-monitor");
+    }
+
+    #[test]
+    fn local_env_copy_matches_t3code_v0_1_18() {
+        assert_eq!(
+            local_env_description(true),
+            "Run agents on this computer. Turn off to use T3 Code only with remote environments."
+        );
+        assert_eq!(
+            local_env_description(false),
+            "Turned off. Agents only run in remote environments."
+        );
+        assert_eq!(
+            local_env_confirm_copy(true),
+            (
+                "Turn off local environment?",
+                "T3 Code will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your projects, history, and remote environments are unaffected.",
+                "Restart and turn off"
+            )
+        );
+        assert_eq!(
+            local_env_confirm_copy(false),
+            (
+                "Turn on local environment?",
+                "T3 Code will restart and start running a server on this computer again.",
+                "Restart and turn on"
+            )
+        );
+    }
+
+    #[test]
+    fn map_route_in_use_wire_matches_route_styles_success() {
+        let (wire, width) = map_route_wire(
+            true,
+            theme::Theme::from_prefs(theme::ThemeId::T3Code, theme::AppearanceMode::Dark, 100)
+                .palette,
+        );
+        assert_eq!(wire.hex(), "#10b981ff");
+        assert!((width - 1.75).abs() < f32::EPSILON);
+        let (idle, idle_width) = map_route_wire(
+            false,
+            theme::Theme::from_prefs(theme::ThemeId::T3Code, theme::AppearanceMode::Dark, 100)
+                .palette,
+        );
+        assert!(idle.a < 1.0);
+        assert!(idle_width < width);
+    }
 }

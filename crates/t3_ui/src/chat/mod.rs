@@ -1,8 +1,8 @@
 //! 聊天主区域：统计行、timeline 与 composer 的组合。
 
+use crate::theme;
 use rune::tok::{self, type_};
 use rune::{El, col, row, text};
-use t3_ui::theme;
 
 use crate::app::AppState;
 

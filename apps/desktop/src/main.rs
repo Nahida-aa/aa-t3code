@@ -1,37 +1,25 @@
-//! aa-t3code —— 直连 t3code server 的 Rune 原生 GUI 客户端。
+//! aa-t3code 桌面端薄入口：声明平台存储模块，组装 Rune `AppSpec` 并注入平台宿主。
 //!
-//! 网络跑在 `t3_client::supervisor` 后台线程，Rune `poll` 只消费 channel 里的
-//! [`t3_client::ClientEvent`] 更新状态与视图，不把网络/状态机写进 view 代码。
-//!
-//! 入口保持极薄：`app.rs` 负责状态/生命周期/根视图派生，各功能模块（`sidebar.rs`、
-//! `chat/mod.rs`、`settings.rs` 等）平铺在 `src/` 下，与 opencode/aacode desktop 的布局一致。
-//! 跨项目 UI 原语在 `aa_ui_rune`，t3code 专属复用组件（主题/Settings 原语/项目图标）在 `t3_ui`。
+//! 共享状态、视图与交互在 `t3_ui::app` / `sidebar` / `chat` / `settings`；本 crate 只保留
+//! 桌面平台适配（状态路径、原子文件读写、`UiHost` 实现）与进程入口。
 
 #![forbid(unsafe_code)]
 
-mod app;
-mod chat;
-mod chrome;
 mod environments;
+mod host;
 mod prefs;
-mod settings;
-mod sidebar;
 mod state_files;
 mod state_paths;
 
 use rune::{App, AppSpec, Titlebar};
+use t3_ui::app;
 
 fn main() {
-    let spec = AppSpec {
-        poll: Some(app::poll),
-        ..AppSpec::new(
-            "aa-t3code",
-            (app::WINDOW_W, app::WINDOW_H),
-            app::initial,
-            app::view,
-        )
-    };
+    let mut spec = AppSpec::without_init("aa-t3code", (app::WINDOW_W, app::WINDOW_H), app::view);
+    spec.poll = Some(app::poll);
+    spec.scenes = app::SCENES;
     App::new(spec)
+        .init(move || app::initial(Box::new(host::DesktopHost)))
         .titlebar(
             Titlebar::new(app::TITLEBAR_H)
                 .controls(false)

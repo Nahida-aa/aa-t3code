@@ -491,3 +491,21 @@
       - proof 更新：`environments` 场景改为点开 select 并选 `Prefer`，check_tree 改验
         `env-load-balancing-row-0`；单测覆盖权重归一、摘要拼接与选项顺序。
       已知差异：上游在环境数 < 2 时隐藏该区块，我们的演示/证明数据只有 1 个环境，暂保留展示待对齐。
+- [x] Rune GUI 共享层迁移 + Load balancing 隐藏对齐（2026-12-29）：
+      - `apps/desktop/src/{app.rs,sidebar,chat,settings,chrome}` 整体迁入 `crates/t3_ui/src/`，
+        `AppState` / `poll` / `view` 与所有页面、视图、组件均由 Rune GUI 端共享；`apps/desktop`
+        收敛为薄入口（`main.rs`、`host.rs`、`prefs.rs`、`environments.rs`、`state_files.rs`、
+        `state_paths.rs`），只保留桌面进程入口与状态文件持久化适配。
+      - 平台存储边界：`t3_ui::app::UiHost`（`load/save_prefs`、`load/save_catalog`、
+        `load/save_client_settings`）由桌面 `DesktopHost` 实现；`UiPrefs` 模型与校验移到
+        `t3_ui::prefs`，桌面 `prefs.rs` 仅负责 `ui.json` 原子读写；`environments.rs` 仅保留
+        catalog / client-settings 文件读写。`view` 不再直接触碰桌面路径或文件系统。
+      - 设置原语保留在 `crates/t3_ui/src/settings/primitives.rs` 并经 `t3_ui::settings::*` 导出；
+        `settings/mod.rs` 为设置模态壳，页面按 `general/appearance/environments/sharing_access`
+        组织，`load_balancing.rs` 组件路径不变。
+      - 对齐上游 `LoadBalancingSettings.tsx`：环境数 < 2 时不渲染该区块（`is_visible` 单测 +
+        proof 默认单环境断言隐藏）；新增 `two-environments` headless 场景与
+        `environments_load_balancing` proof 脚本，保留双环境下的 Switch / Select 交互验证
+        （`just prove` 变为 28 条断言）。
+      - `just check`（t3_ui 22 个单测，含迁移后的 `app` / `prefs` / `settings` 测试）与
+        `just prove`（28 条断言）全部通过。

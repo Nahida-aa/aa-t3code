@@ -2,12 +2,12 @@
 
 pub(crate) mod projects_menu;
 
+use crate::theme;
 use aa_ui_rune::icons;
 use rune::tok::{self, type_};
 use rune::{
     Color, Cx, Drag, El, Phase, TextStyle, Tx, col, el, icon, oklch, row, text, text_input,
 };
-use t3_ui::theme;
 
 use crate::app::{
     AppState, ProjectRow, SIDEBAR_DEFAULT_W, TITLEBAR_H, ThreadRow, clamp_sidebar_width,

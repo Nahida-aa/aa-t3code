@@ -26,26 +26,6 @@
     "key": "env-row-0-pin"
   },
   {
-    "t": 2.2,
-    "type": "tap",
-    "key": "env-load-balancing-header"
-  },
-  {
-    "t": 2.6,
-    "type": "tap",
-    "key": "env-load-balancing-switch"
-  },
-  {
-    "t": 3.0,
-    "type": "tap",
-    "key": "env-load-balancing-select-0-trigger"
-  },
-  {
-    "t": 3.2,
-    "type": "tap",
-    "key": "env-load-balancing-select-0-option-100"
-  },
-  {
     "t": 3.4,
     "type": "tap",
     "key": "env-pr-routing-header"

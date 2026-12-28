@@ -7,7 +7,9 @@
 use rune::{El, Icon, Tx, row, text};
 use rune_kit::{ControlSize, Select, SelectAppearance, SelectOption, SelectState};
 
-use super::{environment_row_shell, folded_settings_section, selection_color, switch_el_default};
+use super::primitives::{
+    environment_row_shell, folded_settings_section, selection_color, switch_el_default,
+};
 use crate::theme::{self, Palette};
 
 /// t3code `LoadBalancingSettings` 的 `preferences`（`value` 即持久化权重）。
@@ -139,6 +141,11 @@ pub struct LoadBalancingSettings<'a> {
 }
 
 impl LoadBalancingSettings<'_> {
+    /// 对齐上游 `if (environments.length < 2) return null`：少于两台环境时不渲染区块。
+    pub fn is_visible(&self) -> bool {
+        self.environments.len() >= 2
+    }
+
     /// 渲染折叠区块，并把展开的偏好下拉 listbox 追加到 `overlays`（由宿主挂到窗口根 layer）。
     pub fn view<S: LoadBalancingHost>(
         &self,
@@ -149,6 +156,9 @@ impl LoadBalancingSettings<'_> {
         on_toggle_open: impl Fn(&mut S, &mut Tx) + 'static,
         on_choose: impl Fn(&mut S, &mut Tx, &str, LoadPreference) + Clone + 'static,
     ) -> El {
+        if !self.is_visible() {
+            return rune::el();
+        }
         let summary = if self.enabled {
             summarize_load_preferences(
                 self.environments
@@ -198,7 +208,7 @@ impl LoadBalancingSettings<'_> {
                     "New threads in shared projects start on the machine with the most free CPU and memory, weighted by each machine's preference."
                         .to_owned(),
                 )
-                .font(theme::ui_font(super::ROW_DESC, false))
+                .font(theme::ui_font(super::primitives::ROW_DESC, false))
                 .color(p.muted)
                 .grow(1.0)
                 .min_w(0.0)
@@ -305,6 +315,60 @@ mod tests {
             Some(LoadPreference::LessOften)
         );
         assert_eq!(LoadPreference::from_option_id("bogus"), None);
+    }
+
+    #[test]
+    fn hidden_until_at_least_two_environments() {
+        let one = [LoadBalancingEnvironment::new(
+            "dev",
+            "dev",
+            "This machine",
+            &aa_ui_rune::icons::MONITOR,
+            50,
+        )];
+        let two = [
+            LoadBalancingEnvironment::new(
+                "dev",
+                "dev",
+                "This machine",
+                &aa_ui_rune::icons::MONITOR,
+                50,
+            ),
+            LoadBalancingEnvironment::new(
+                "prod",
+                "prod",
+                "Remote link",
+                &aa_ui_rune::icons::SERVER,
+                50,
+            ),
+        ];
+        assert!(
+            !LoadBalancingSettings {
+                key: "lb",
+                environments: &[],
+                enabled: true,
+                open: false
+            }
+            .is_visible()
+        );
+        assert!(
+            !LoadBalancingSettings {
+                key: "lb",
+                environments: &one,
+                enabled: true,
+                open: false
+            }
+            .is_visible()
+        );
+        assert!(
+            LoadBalancingSettings {
+                key: "lb",
+                environments: &two,
+                enabled: true,
+                open: false
+            }
+            .is_visible()
+        );
     }
 
     #[test]

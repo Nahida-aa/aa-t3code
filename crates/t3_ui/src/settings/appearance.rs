@@ -4,12 +4,12 @@ use super::SETTINGS_PAGE_W;
 use rune::tok::type_;
 use rune::{El, TextStyle, Tx, col, el, icon, row, text, text_input};
 
-use aa_ui_rune::icons;
-use t3_ui::settings::{
+use crate::settings::{
     action_button, custom_row, number_stepper, selection_color, setting_row,
     settings_page_container, settings_row, settings_section, switch_el_default,
 };
-use t3_ui::theme::{self, Palette};
+use crate::theme::{self, Palette};
+use aa_ui_rune::icons;
 
 use crate::app::{AppState, persist_ui, set_interface_font_size};
 

@@ -25,6 +25,7 @@ def main() -> int:
     labs = "--labs" in sys.argv[1:]
     right_panel = "--right-panel" in sys.argv[1:]
     environments = "--environments" in sys.argv[1:]
+    environments_load_balancing = "--environments-load-balancing" in sys.argv[1:]
     environments_menu = "--environments-menu" in sys.argv[1:]
     env_view_toggle = "--env-view-toggle" in sys.argv[1:]
     env_map_help = "--env-map-help" in sys.argv[1:]
@@ -245,6 +246,7 @@ def main() -> int:
         or min_width
         or labs
         or environments
+        or environments_load_balancing
         or environments_menu
         or env_view_toggle
         or env_map_help
@@ -602,7 +604,7 @@ def main() -> int:
         check("env-map-summary" in by_key, "EnvironmentsMap 默认应显示 FleetSummary")
         check("env-add-action" in by_key, "Environments 标题行缺少 Add environment")
         check("Add environment" in texts, "Environments 缺少 Add environment 文案")
-        check("env-load-balancing" in by_key, "Environments 缺少 Load balancing 折叠项")
+        check("env-load-balancing" not in by_key, "环境数少于 2 时不应显示 Load balancing 折叠项")
         check("env-pr-routing" in by_key, "Environments 缺少 Pull request sharing 折叠项")
         env_page = by_key.get("env-page")
         if env_page:
@@ -774,10 +776,6 @@ def main() -> int:
         # 上游仅在存在 pinned 环境时显示 Pinned / Other environments 分组标题。
         check("env-pinned-heading" not in by_key, "取消 Pinned 后不应显示 Pinned 分组")
         check("env-other-heading" not in by_key, "全未 pinned 时不应显示 Other environments 分组")
-        check("env-load-balancing-body" in by_key, "Load balancing 展开后缺少内容")
-        check("env-load-balancing-switch" in by_key, "Load balancing 缺少自动均衡开关")
-        check("env-load-balancing-row-0" in by_key, "Load balancing 缺少环境偏好行")
-        check("Prefer" in texts, "Load balancing 偏好未从 Normal 切换到 Prefer")
         check("env-pr-routing-body" in by_key, "Pull request sharing 展开后缺少内容")
         check("env-pr-row-0" in by_key, "Pull request sharing 缺少环境行")
         check("Read PRs" in texts, "Pull request sharing 权限未从 Off 切换到 Read PRs")
@@ -786,6 +784,11 @@ def main() -> int:
         check("env-pairing-input" in by_key, "Add Environment 缺少 Pairing code 输入框")
         check("env-add-submit" in by_key, "Add Environment 缺少提交按钮")
         check("settings-connect" in by_key, "Add Environment 对话框缺少 Connect 操作")
+    if environments_load_balancing:
+        check("env-load-balancing-body" in by_key, "Load balancing 展开后缺少内容")
+        check("env-load-balancing-switch" in by_key, "Load balancing 缺少自动均衡开关")
+        check("env-load-balancing-row-0" in by_key, "Load balancing 缺少环境偏好行")
+        check("Prefer" in texts, "Load balancing 偏好未从 Normal 切换到 Prefer")
     if environments_menu:
         check("env-rename-section" in by_key, "More actions → Rename 后未显示重命名区域")
         check("env-rename-input" in by_key, "重命名区域缺少输入框")
@@ -943,6 +946,7 @@ def main() -> int:
             (labs, " + Labs 设置"),
             (right_panel, " + 右面板展开"),
             (environments, " + Environments 交互"),
+            (environments_load_balancing, " + Load balancing 交互"),
             (environments_menu, " + Environments 菜单"),
             (env_view_toggle, " + Map/List 切换"),
             (env_map_help, " + Map 帮助气泡"),

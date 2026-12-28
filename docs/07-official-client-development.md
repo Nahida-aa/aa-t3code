@@ -351,3 +351,17 @@
       驱动输入框字号；`sharedPanelWidth` / `wordWrap` / `separateFonts` 已持久化但
       对应多视图结构在本客户端尚不存在，暂不产生布局差异。
       `just prove` 同步更新默认色断言并新增字体族输入框与 `chat-width` 断言。
+- [x] General → Display 区块与剩余 Appearance 设置完整接线（对齐 t3code v0.1.18
+      [SettingsPanels.tsx:1209](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/SettingsPanels.tsx:1209)、
+      [settingsSearch.ts:946](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/settingsSearch.ts:946)、
+      [TypographySettings.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/TypographySettings.tsx)）：
+      General 页新增 `Display` 区块：`Show usage consumed` 开关、
+      `Language`（System default + `gt.config.json` 的 11 种语言）、
+      `Time format`（System default / 12-hour / 24-hour），均持久化到 `ui.json`。
+      Appearance 的 `Separate fonts` 现在引入四类字体槽位（`Sans` / `Prompt` /
+      `Code` / `Terminal`，经 `theme::FontSlot` + `Family::intern` 应用），
+      Typography 补齐 Prompt / Terminal 字体族输入框；`Shared panel width`
+      通过右面板左缘拖拽 rail（`right-panel-resize`）驱动共享宽度或每线程宽度
+      `per_thread_panel_widths`，双击复位 240pt；`Word wrap` 驱动时间线标签换行
+      （Rune Markdown 内部代码块固定换行，无公开开关）。
+      `just prove` 新增 `--general-display` 段并在 `--settings` 断言 Display 区块三项。

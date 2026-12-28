@@ -48,6 +48,12 @@ const SIDEBAR_BRAND_W: f32 = 171.0;
 const SIDEBAR_COLLAPSE_DRAG_RATIO: f32 = 0.75;
 const POLL_MS: u64 = 100;
 
+fn text_edit_from(text: &str) -> TextEdit {
+    let mut e = TextEdit::default();
+    e.insert(text);
+    e
+}
+
 fn color(hex_value: &str) -> Color {
     rune::hex(hex_value).expect("hard-coded hex color")
 }
@@ -93,13 +99,22 @@ struct AppState {
     font_size_code: u8,
     font_size_terminal: u8,
     font_family_sans: String,
+    font_family_prompt: String,
     font_family_code: String,
+    font_family_terminal: String,
     font_family_sans_edit: TextEdit,
+    font_family_prompt_edit: TextEdit,
     font_family_code_edit: TextEdit,
+    font_family_terminal_edit: TextEdit,
     word_wrap: bool,
     separate_fonts: bool,
     shared_panel_width: bool,
     chat_width: String,
+    right_panel_width: f32,
+    per_thread_panel_widths: std::collections::HashMap<String, f32>,
+    usage_limits_show_used: bool,
+    language: String,
+    timestamp_format: String,
     /// 当前按项目筛选的 project id。
     project_scope: Option<String>,
     /// Projects 按钮的弹出菜单是否打开。
@@ -309,21 +324,22 @@ fn base_state(
         font_size_code: prefs.font_size_code,
         font_size_terminal: prefs.font_size_terminal,
         font_family_sans: prefs.font_family_sans.clone(),
+        font_family_prompt: prefs.font_family_prompt.clone(),
         font_family_code: prefs.font_family_code.clone(),
-        font_family_sans_edit: {
-            let mut e = TextEdit::default();
-            e.insert(&prefs.font_family_sans);
-            e
-        },
-        font_family_code_edit: {
-            let mut e = TextEdit::default();
-            e.insert(&prefs.font_family_code);
-            e
-        },
+        font_family_terminal: prefs.font_family_terminal.clone(),
+        font_family_sans_edit: text_edit_from(&prefs.font_family_sans),
+        font_family_prompt_edit: text_edit_from(&prefs.font_family_prompt),
+        font_family_code_edit: text_edit_from(&prefs.font_family_code),
+        font_family_terminal_edit: text_edit_from(&prefs.font_family_terminal),
         word_wrap: prefs.word_wrap,
         separate_fonts: prefs.separate_fonts,
         shared_panel_width: prefs.shared_panel_width,
         chat_width: prefs.chat_width.clone(),
+        right_panel_width: prefs.right_panel_width,
+        per_thread_panel_widths: std::collections::HashMap::new(),
+        usage_limits_show_used: prefs.usage_limits_show_used,
+        language: prefs.language.clone(),
+        timestamp_format: prefs.timestamp_format.clone(),
         project_scope: None,
         projects_menu_open: false,
         settings_open,
@@ -396,11 +412,17 @@ fn persist_ui(s: &AppState) {
         font_size_code: s.font_size_code,
         font_size_terminal: s.font_size_terminal,
         font_family_sans: s.font_family_sans.clone(),
+        font_family_prompt: s.font_family_prompt.clone(),
         font_family_code: s.font_family_code.clone(),
+        font_family_terminal: s.font_family_terminal.clone(),
         word_wrap: s.word_wrap,
         separate_fonts: s.separate_fonts,
         shared_panel_width: s.shared_panel_width,
         chat_width: s.chat_width.clone(),
+        right_panel_width: s.right_panel_width,
+        usage_limits_show_used: s.usage_limits_show_used,
+        language: s.language.clone(),
+        timestamp_format: s.timestamp_format.clone(),
     });
 }
 
@@ -1235,7 +1257,13 @@ fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
 }
 
 fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
-    theme::set_active_fonts(&s.font_family_sans, &s.font_family_code);
+    theme::set_active_fonts(
+        &s.font_family_sans,
+        &s.font_family_prompt,
+        &s.font_family_code,
+        &s.font_family_terminal,
+        s.separate_fonts,
+    );
     let theme = s.theme();
     let t = theme.tok();
     cx.titlebar_height(TITLEBAR_H);
@@ -1310,6 +1338,15 @@ fn right_panel(s: &AppState, t: &tok::Theme) -> El {
     if !right_controls.is_empty() {
         header = header.children(right_controls).child(el().w(2.0));
     }
+    let panel_w = if s.shared_panel_width {
+        s.right_panel_width
+    } else {
+        s.per_thread_panel_widths
+            .get(s.selected_thread.as_deref().unwrap_or(""))
+            .copied()
+            .unwrap_or(s.right_panel_width)
+    };
+    let st = s.theme().sidebar;
     row()
         .key("right-panel")
         .h_full()
@@ -1317,14 +1354,14 @@ fn right_panel(s: &AppState, t: &tok::Theme) -> El {
             el().key("right-panel-divider")
                 .w(1.0)
                 .h_full()
-                .fill(s.theme().sidebar.border),
+                .fill(st.border),
         )
         .child(
             col()
                 .key("right-panel-body")
-                .w(240.0)
+                .w(panel_w)
                 .h_full()
-                .fill(s.theme().sidebar.bg)
+                .fill(st.bg)
                 .child(header)
                 .child(
                     text("Right panel")
@@ -1332,6 +1369,37 @@ fn right_panel(s: &AppState, t: &tok::Theme) -> El {
                         .color(t.text_secondary)
                         .pl(12.0)
                         .pt(12.0),
+                )
+                .child(
+                    el().key("right-panel-resize")
+                        .pin(Some(0.0), Some(0.0), None, Some(0.0))
+                        .w(4.0)
+                        .h_full()
+                        .fill(Color::TRANSPARENT)
+                        .hover(st.border)
+                        .role("button")
+                        .label("拖动调整右面板宽度")
+                        .on_drag(move |s: &mut AppState, d: &mut Drag, _: &mut Tx| {
+                            let set_w = |s: &mut AppState, w: f32| {
+                                let w = w.clamp(180.0, 480.0);
+                                if s.shared_panel_width {
+                                    s.right_panel_width = w;
+                                } else {
+                                    s.per_thread_panel_widths
+                                        .insert(s.selected_thread.clone().unwrap_or_default(), w);
+                                }
+                            };
+                            match d.phase {
+                                Phase::Down => d.data = panel_w,
+                                Phase::Move => set_w(s, d.data - d.dx),
+                                Phase::Up => {
+                                    if d.clicks == 2 {
+                                        set_w(s, 240.0);
+                                    }
+                                    persist_ui(s);
+                                }
+                            }
+                        }),
                 ),
         )
 }
@@ -1530,13 +1598,22 @@ mod tests {
             font_size_code: 13,
             font_size_terminal: 12,
             font_family_sans: String::new(),
+            font_family_prompt: String::new(),
             font_family_code: String::new(),
+            font_family_terminal: String::new(),
             font_family_sans_edit: TextEdit::default(),
+            font_family_prompt_edit: TextEdit::default(),
             font_family_code_edit: TextEdit::default(),
+            font_family_terminal_edit: TextEdit::default(),
             word_wrap: true,
             separate_fonts: false,
             shared_panel_width: false,
             chat_width: "comfortable".to_owned(),
+            right_panel_width: 240.0,
+            per_thread_panel_widths: std::collections::HashMap::new(),
+            usage_limits_show_used: false,
+            language: "system".to_owned(),
+            timestamp_format: "locale".to_owned(),
             project_scope: None,
             settings_open: false,
             settings_section: SettingsSection::General,

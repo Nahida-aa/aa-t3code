@@ -930,6 +930,176 @@ fn settings_page_container(key: &'static str, page: El) -> El {
         .child(el().grow(1.0))
 }
 
+/// t3code `GeneralSettingsPanel` 的 Sidebar 与 Display 两段
+/// （[SettingsPanels.tsx:1209](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/SettingsPanels.tsx:1209)）。
+fn general_page(s: &AppState, p: Palette) -> El {
+    let sidebar_section = settings_section(
+        "general-section",
+        "Sidebar",
+        None,
+        vec![
+            setting_row(
+                "Sidebar width",
+                "拖动侧边栏右缘调整；双击右缘复位默认宽度。",
+                &format!("{:.0} pt", s.sidebar_width),
+                p,
+            ),
+            settings_row(
+                "settings-sidebar-actions",
+                "Sidebar layout",
+                "快速调整或恢复本机默认布局。",
+                None,
+                Some(
+                    row()
+                        .gap(8.0)
+                        .child(action_button(
+                            "settings-sidebar-narrow",
+                            "− 16pt",
+                            p,
+                            |s: &mut AppState, _: &mut Tx| {
+                                crate::nudge_sidebar_width(s, -16.0);
+                            },
+                        ))
+                        .child(action_button(
+                            "settings-sidebar-wide",
+                            "+ 16pt",
+                            p,
+                            |s: &mut AppState, _: &mut Tx| {
+                                crate::nudge_sidebar_width(s, 16.0);
+                            },
+                        ))
+                        .child(action_button(
+                            "settings-reset-defaults",
+                            "恢复设备默认",
+                            p,
+                            |s: &mut AppState, _: &mut Tx| restore_device_defaults(s),
+                        )),
+                ),
+                p,
+            ),
+            setting_row(
+                "Sidebar visibility",
+                "侧边栏折叠状态会保存在本机。",
+                if s.sidebar_open { "展开" } else { "折叠" },
+                p,
+            ),
+        ],
+        p,
+    );
+
+    // t3code `SUPPORTED_LOCALES` (`apps/web/gt.config.json`) 的原生名称。
+    const LANGUAGE_OPTIONS: &[(&str, &str)] = &[
+        ("system", "System default"),
+        ("en", "English"),
+        ("de", "Deutsch"),
+        ("es", "Español"),
+        ("fr", "Français"),
+        ("ja", "日本語"),
+        ("ko", "한국어"),
+        ("pl", "Polski"),
+        ("pt-BR", "Português (Brasil)"),
+        ("ru", "Русский"),
+        ("sv", "Svenska"),
+        ("zh", "中文"),
+    ];
+    const TIME_FORMAT_OPTIONS: &[(&str, &str)] = &[
+        ("locale", "System default"),
+        ("12-hour", "12-hour"),
+        ("24-hour", "24-hour"),
+    ];
+    let language_label = LANGUAGE_OPTIONS
+        .iter()
+        .find(|(id, _)| *id == s.language)
+        .map(|(_, label)| *label)
+        .unwrap_or("System default");
+    let time_label = TIME_FORMAT_OPTIONS
+        .iter()
+        .find(|(id, _)| *id == s.timestamp_format)
+        .map(|(_, label)| *label)
+        .unwrap_or("System default");
+
+    let display_section = settings_section(
+        "general-display-section",
+        "Display",
+        None,
+        vec![
+            settings_row(
+                "display-usage-consumed",
+                "Show usage consumed",
+                "Fill usage limit bars from 0% to 100% used instead of draining the remaining allowance.",
+                None,
+                Some(switch_el_default(
+                    "display-usage-consumed-switch".to_owned(),
+                    "Show usage consumed",
+                    s.usage_limits_show_used,
+                    p,
+                    |s: &mut AppState, _: &mut Tx| {
+                        s.usage_limits_show_used = !s.usage_limits_show_used;
+                        persist_ui(s);
+                    },
+                )),
+                p,
+            ),
+            settings_row(
+                "display-language",
+                "Language",
+                "System default follows your browser or OS language.",
+                None,
+                Some(action_button(
+                    "display-language-cycle",
+                    language_label,
+                    p,
+                    |s: &mut AppState, _: &mut Tx| {
+                        let idx = LANGUAGE_OPTIONS
+                            .iter()
+                            .position(|(id, _)| *id == s.language)
+                            .unwrap_or(0);
+                        s.language = LANGUAGE_OPTIONS[(idx + 1) % LANGUAGE_OPTIONS.len()]
+                            .0
+                            .to_owned();
+                        persist_ui(s);
+                    },
+                )),
+                p,
+            ),
+            settings_row(
+                "display-time-format",
+                "Time format",
+                "System default follows your browser or OS clock preference.",
+                None,
+                Some(action_button(
+                    "display-time-format-cycle",
+                    time_label,
+                    p,
+                    |s: &mut AppState, _: &mut Tx| {
+                        let idx = TIME_FORMAT_OPTIONS
+                            .iter()
+                            .position(|(id, _)| *id == s.timestamp_format)
+                            .unwrap_or(0);
+                        s.timestamp_format = TIME_FORMAT_OPTIONS
+                            [(idx + 1) % TIME_FORMAT_OPTIONS.len()]
+                        .0
+                        .to_owned();
+                        persist_ui(s);
+                    },
+                )),
+                p,
+            ),
+        ],
+        p,
+    );
+
+    settings_page_container(
+        "general-page",
+        col()
+            .key("general-page")
+            .w(SETTINGS_PAGE_W)
+            .gap(32.0)
+            .child(sidebar_section)
+            .child(display_section),
+    )
+}
+
 /// t3code `AppearanceSettingsPanel` 的三段设置：Colors & themes、Interface、Typography。
 fn appearance_page(s: &AppState, p: Palette) -> El {
     let appearance_mode = s.appearance_mode;
@@ -1123,6 +1293,35 @@ fn appearance_page(s: &AppState, p: Palette) -> El {
         )),
         p,
     );
+    let right_panel_width = settings_row(
+        "appearance-right-panel-width",
+        "Right panel width",
+        "Drag the right panel edge to resize. Double-click resets to 240pt.",
+        None,
+        Some(
+            row()
+                .gap(8.0)
+                .child(action_button(
+                    "appearance-right-panel-narrow",
+                    "− 16pt",
+                    p,
+                    |s: &mut AppState, _: &mut Tx| {
+                        s.right_panel_width = (s.right_panel_width - 16.0).clamp(180.0, 480.0);
+                        persist_ui(s);
+                    },
+                ))
+                .child(action_button(
+                    "appearance-right-panel-wide",
+                    "+ 16pt",
+                    p,
+                    |s: &mut AppState, _: &mut Tx| {
+                        s.right_panel_width = (s.right_panel_width + 16.0).clamp(180.0, 480.0);
+                        persist_ui(s);
+                    },
+                )),
+        ),
+        p,
+    );
     let chat_width = settings_row(
         "appearance-chat-width-row",
         "Chat width",
@@ -1155,6 +1354,7 @@ fn appearance_page(s: &AppState, p: Palette) -> El {
             contrast,
             glass,
             shared_panel,
+            right_panel_width,
             chat_width,
             setting_row(
                 "Minimum sidebar width",
@@ -1232,6 +1432,62 @@ fn appearance_page(s: &AppState, p: Palette) -> El {
                         s.font_family_code = s.font_family_code_edit.text.clone();
                         persist_ui(s);
                         &mut s.font_family_code_edit
+                    }),
+                ),
+                p,
+            ),
+            settings_row(
+                "typography-prompt-family",
+                "Prompt font family",
+                "Only applied when Separate fonts is on; blank keeps the monospace font.",
+                None,
+                Some(
+                    text_input(
+                        &s.font_family_prompt_edit,
+                        crate::theme::ui_font_slot(type_::LABEL, theme::FontSlot::Prompt),
+                    )
+                    .key("typography-prompt-family-input")
+                    .single_line()
+                    .w(208.0)
+                    .h(28.0)
+                    .px(8.0)
+                    .radius(6.0)
+                    .border(1.0, p.control_border)
+                    .color(p.fg)
+                    .placeholder("Same as monospace", p.icon_muted)
+                    .label("Prompt font family")
+                    .on_edit(|s: &mut AppState| {
+                        s.font_family_prompt = s.font_family_prompt_edit.text.clone();
+                        persist_ui(s);
+                        &mut s.font_family_prompt_edit
+                    }),
+                ),
+                p,
+            ),
+            settings_row(
+                "typography-terminal-family",
+                "Terminal font family",
+                "Only applied when Separate fonts is on; blank keeps the monospace font.",
+                None,
+                Some(
+                    text_input(
+                        &s.font_family_terminal_edit,
+                        crate::theme::ui_font_slot(type_::LABEL, theme::FontSlot::Terminal),
+                    )
+                    .key("typography-terminal-family-input")
+                    .single_line()
+                    .w(208.0)
+                    .h(28.0)
+                    .px(8.0)
+                    .radius(6.0)
+                    .border(1.0, p.control_border)
+                    .color(p.fg)
+                    .placeholder("Same as monospace", p.icon_muted)
+                    .label("Terminal font family")
+                    .on_edit(|s: &mut AppState| {
+                        s.font_family_terminal = s.font_family_terminal_edit.text.clone();
+                        persist_ui(s);
+                        &mut s.font_family_terminal_edit
                     }),
                 ),
                 p,
@@ -1432,68 +1688,7 @@ fn settings_content(s: &AppState, p: Palette) -> El {
         .py(24.0);
     match s.settings_section {
         SettingsSection::General => {
-            body = body.child(settings_page_container(
-                "general-page",
-                col()
-                    .key("general-page")
-                    .w(SETTINGS_PAGE_W)
-                    .gap(32.0)
-                    .child(settings_section(
-                        "general-section",
-                        "Sidebar",
-                        None,
-                        vec![
-                            setting_row(
-                                "Sidebar width",
-                                "拖动侧边栏右缘调整；双击右缘复位默认宽度。",
-                                &format!("{:.0} pt", s.sidebar_width),
-                                p,
-                            ),
-                            settings_row(
-                                "settings-sidebar-actions",
-                                "Sidebar layout",
-                                "快速调整或恢复本机默认布局。",
-                                None,
-                                Some(
-                                    row()
-                                        .gap(8.0)
-                                        .child(action_button(
-                                            "settings-sidebar-narrow",
-                                            "− 16pt",
-                                            p,
-                                            |s: &mut AppState, _: &mut Tx| {
-                                                crate::nudge_sidebar_width(s, -16.0);
-                                            },
-                                        ))
-                                        .child(action_button(
-                                            "settings-sidebar-wide",
-                                            "+ 16pt",
-                                            p,
-                                            |s: &mut AppState, _: &mut Tx| {
-                                                crate::nudge_sidebar_width(s, 16.0);
-                                            },
-                                        ))
-                                        .child(action_button(
-                                            "settings-reset-defaults",
-                                            "恢复设备默认",
-                                            p,
-                                            |s: &mut AppState, _: &mut Tx| {
-                                                restore_device_defaults(s)
-                                            },
-                                        )),
-                                ),
-                                p,
-                            ),
-                            setting_row(
-                                "Sidebar visibility",
-                                "侧边栏折叠状态会保存在本机。",
-                                if s.sidebar_open { "展开" } else { "折叠" },
-                                p,
-                            ),
-                        ],
-                        p,
-                    )),
-            ));
+            body = body.child(general_page(s, p));
         }
         SettingsSection::Appearance => {
             body = body.child(appearance_page(s, p));

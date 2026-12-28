@@ -36,6 +36,7 @@ def main() -> int:
     local_env_cancel = "--local-env-cancel" in sys.argv[1:]
     appearance = "--appearance" in sys.argv[1:]
     appearance_theme = "--appearance-theme" in sys.argv[1:]
+    general_display = "--general-display" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -254,6 +255,7 @@ def main() -> int:
         or local_env_cancel
         or appearance
         or appearance_theme
+        or general_display
     )
     if not settings_modes:
         check(stats is not None, "缺少状态统计行")
@@ -409,6 +411,25 @@ def main() -> int:
         if settings:
             check("General" in texts, "设置页未显示 General 标题")
             check("Sidebar width" in texts, "General 设置页缺少侧边栏宽度项")
+            check("general-display-section" in by_key, "General 缺少 Display 区块")
+            for key in [
+                "display-usage-consumed",
+                "display-usage-consumed-switch",
+                "display-language",
+                "display-language-cycle",
+                "display-time-format",
+                "display-time-format-cycle",
+            ]:
+                check(key in by_key, f"General Display 缺少 {key}")
+            for label in [
+                "Display",
+                "Show usage consumed",
+                "Language",
+                "Time format",
+                "System default follows your browser or OS language.",
+                "System default follows your browser or OS clock preference.",
+            ]:
+                check(label in texts, f"General Display 缺少文案 {label}")
     # t3code `EnvironmentsMap.tsx:1075-1109`：画布下方图例与缩放按钮组。
     if settings_nav or env_view_toggle or env_map_help:
         for key in [
@@ -803,6 +824,20 @@ def main() -> int:
             "划词拖选未选中 Environments 的片段 Environ",
         )
 
+    if general_display:
+        check("general-display-section" in by_key, "General 缺少 Display 区块")
+        sw = by_key.get("display-usage-consumed-switch")
+        check(
+            sw is not None and sw.get("fill") == "#346bf1ff",
+            f"Show usage consumed 开关未打开: {sw}",
+        )
+        sw_a11y = a11y_nodes.get("display-usage-consumed-switch")
+        check(
+            sw_a11y is not None and "checked" in (sw_a11y.get("states") or []),
+            "Show usage consumed 缺少 aria-checked=checked",
+        )
+        check("English" in texts, "Language 未切到 English")
+        check("12-hour" in texts, "Time format 未切到 12-hour")
     if appearance or appearance_theme:
         for key in [
             "appearance-colors-section",
@@ -819,6 +854,9 @@ def main() -> int:
             "typography-terminal-font",
             "typography-interface-family-input",
             "typography-code-family-input",
+            "typography-prompt-family-input",
+            "typography-terminal-family-input",
+            "appearance-right-panel-width",
             "chat-width",
         ]:
             check(key in by_key, f"Appearance 缺少 {key}")
@@ -834,6 +872,9 @@ def main() -> int:
             "Separate fonts",
             "Interface font family",
             "Monospace font family",
+            "Prompt font family",
+            "Terminal font family",
+            "Right panel width",
         ]:
             check(label in texts, f"Appearance 缺少文案 {label}")
         for idx, name in enumerate(["T3 Code", "T3 Chat", "Grove", "Ocean", "Ember", "Iris"]):

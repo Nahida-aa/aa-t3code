@@ -40,12 +40,20 @@ pub struct UiPrefs {
     pub font_size_code: u8,
     pub font_size_terminal: u8,
     pub font_family_sans: String,
+    pub font_family_prompt: String,
     pub font_family_code: String,
+    pub font_family_terminal: String,
     pub word_wrap: bool,
     pub separate_fonts: bool,
     pub shared_panel_width: bool,
     /// `chatWidth`：`comfortable` / `wide` / `full`。
     pub chat_width: String,
+    /// 右面板宽度（shared 或当前线程）。
+    pub right_panel_width: f32,
+    /// General → Display：`usageLimitsShowUsed` / `language` / `timestampFormat`。
+    pub usage_limits_show_used: bool,
+    pub language: String,
+    pub timestamp_format: String,
 }
 
 fn default_true() -> bool {
@@ -69,11 +77,17 @@ impl Default for UiPrefs {
             font_size_code: 13,
             font_size_terminal: 12,
             font_family_sans: String::new(),
+            font_family_prompt: String::new(),
             font_family_code: String::new(),
+            font_family_terminal: String::new(),
             word_wrap: true,
             separate_fonts: false,
             shared_panel_width: false,
             chat_width: "comfortable".to_owned(),
+            right_panel_width: 240.0,
+            usage_limits_show_used: false,
+            language: "system".to_owned(),
+            timestamp_format: "locale".to_owned(),
         }
     }
 }
@@ -161,6 +175,22 @@ pub fn load_from(path: &Path) -> Option<UiPrefs> {
         font_size_code: clamp(prefs.font_size_code, 10, 18, 13),
         font_size_terminal: clamp(prefs.font_size_terminal, 8, 20, 12),
         chat_width,
+        right_panel_width: if prefs.right_panel_width.is_finite()
+            && (180.0..=480.0).contains(&prefs.right_panel_width)
+        {
+            prefs.right_panel_width
+        } else {
+            240.0
+        },
+        language: if prefs.language.is_empty() {
+            "system".to_owned()
+        } else {
+            prefs.language
+        },
+        timestamp_format: match prefs.timestamp_format.as_str() {
+            "locale" | "12-hour" | "24-hour" => prefs.timestamp_format,
+            _ => "locale".to_owned(),
+        },
         ..prefs
     })
 }

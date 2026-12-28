@@ -591,14 +591,37 @@ static ACTIVE_FONTS: std::sync::OnceLock<std::sync::RwLock<FontPreferences>> =
 #[derive(Clone, Copy, Default)]
 pub struct FontPreferences {
     pub sans: rune::tok::Family,
-    pub mono: rune::tok::Family,
+    pub prompt: rune::tok::Family,
+    pub code: rune::tok::Family,
+    pub terminal: rune::tok::Family,
 }
 
-pub fn set_active_fonts(sans: &str, code: &str) {
+/// t3code `TypographySection` 的四类字体槽位。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontSlot {
+    Sans,
+    Prompt,
+    Code,
+    Terminal,
+}
+
+/// `separate_fonts` 关闭时 prompt/code/terminal 均跟随统一等宽字体；
+/// 开启时各自可独立设置（空值回退到默认栈）。
+pub fn set_active_fonts(sans: &str, prompt: &str, code: &str, terminal: &str, separate: bool) {
     let family = |name: &str| rune::tok::Family::intern(name);
     let prefs = FontPreferences {
         sans: family(sans),
-        mono: family(code),
+        prompt: if separate && !prompt.trim().is_empty() {
+            family(prompt)
+        } else {
+            family(code)
+        },
+        code: family(code),
+        terminal: if separate && !terminal.trim().is_empty() {
+            family(terminal)
+        } else {
+            family(code)
+        },
     };
     *ACTIVE_FONTS
         .get_or_init(|| std::sync::RwLock::new(FontPreferences::default()))
@@ -608,11 +631,27 @@ pub fn set_active_fonts(sans: &str, code: &str) {
 
 /// 将当前字体族应用到 `TextStyle`，保留调用点的字号与字重。
 pub fn ui_font(style: rune::TextStyle, monospace: bool) -> rune::TextStyle {
+    ui_font_slot(
+        style,
+        if monospace {
+            FontSlot::Code
+        } else {
+            FontSlot::Sans
+        },
+    )
+}
+
+pub fn ui_font_slot(style: rune::TextStyle, slot: FontSlot) -> rune::TextStyle {
     let prefs = ACTIVE_FONTS
         .get()
         .map(|lock| *lock.read().unwrap_or_else(|e| e.into_inner()))
         .unwrap_or_default();
-    let family = if monospace { prefs.mono } else { prefs.sans };
+    let family = match slot {
+        FontSlot::Sans => prefs.sans,
+        FontSlot::Prompt => prefs.prompt,
+        FontSlot::Code => prefs.code,
+        FontSlot::Terminal => prefs.terminal,
+    };
     match family {
         rune::tok::Family::Sans => style,
         other => style.family(other),

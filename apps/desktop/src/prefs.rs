@@ -110,14 +110,28 @@ pub fn load() -> UiPrefs {
 }
 
 pub fn save(prefs: &UiPrefs) {
-    if let Some(path) = state_path() {
-        let _ = save_to(&path, prefs);
+    if let Some(path) = state_path()
+        && let Err(error) = save_to(&path, prefs)
+    {
+        eprintln!(
+            "warn: could not save UI prefs at {}: {error}",
+            path.display()
+        );
     }
 }
 
 pub fn load_from(path: &Path) -> Option<UiPrefs> {
-    let raw = std::fs::read_to_string(path).ok()?;
-    let prefs: UiPrefs = serde_json::from_str(&raw).ok()?;
+    let prefs: UiPrefs = match crate::state_files::load_json(path) {
+        Ok(Some(prefs)) => prefs,
+        Ok(None) => return None,
+        Err(error) => {
+            eprintln!(
+                "warn: could not read UI prefs at {}: {error}",
+                path.display()
+            );
+            return None;
+        }
+    };
     // 旧文件里可能是 NaN/Infinity 之类的非法宽度，回退默认。
     let sidebar_width = if prefs.sidebar_width.is_finite() && prefs.sidebar_width > 0.0 {
         prefs.sidebar_width
@@ -194,13 +208,8 @@ pub fn load_from(path: &Path) -> Option<UiPrefs> {
     })
 }
 
-pub fn save_to(path: &Path, prefs: &UiPrefs) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let bytes = serde_json::to_vec_pretty(prefs)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-    std::fs::write(path, bytes)
+pub fn save_to(path: &Path, prefs: &UiPrefs) -> Result<(), crate::state_files::JsonFileError> {
+    crate::state_files::save_json(path, prefs)
 }
 
 #[cfg(test)]

@@ -16,6 +16,7 @@ mod environments;
 mod prefs;
 mod settings;
 mod sidebar;
+mod state_files;
 mod state_paths;
 
 use rune::{App, AppSpec, Titlebar};

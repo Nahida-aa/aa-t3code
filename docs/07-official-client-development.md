@@ -471,3 +471,9 @@
       可见的 `PaintState::set_suppress_under_punch`），先 pin 最后一个可编译提交，待上游修复后再跟进。
       Rune 桌面端由 `apps/t3code` 改名为 `apps/desktop`（包名 `aa-t3code-desktop`，显示标题仍为
       `aa-t3code`）；新增 `apps/web` 占位包（`aa-t3code-web`，wasm `cdylib` 结构，暂不开发功能）。
+- [x] 桌面端状态文件原子写（2026-12-28）：新增 `apps/desktop/src/state_files.rs`，对齐上游
+      `packages/shared/src/atomicWrite.ts` / `DesktopConnectionCatalogStore.writeDocument`：
+      临时文件 + `sync_all` + rename、Unix `0600` 新文件并保留覆盖文件权限、写 symlink 时写目标、
+      清理临时文件；读取/解码/写入错误显式返回，`prefs.rs`、`environments.rs`、`app.rs` 记录警告
+      并保留启动回退。补单测：round-trip + 换行/临时文件清理、覆盖写、缺失返回 None、损坏 JSON 报错、
+      写入失败保留原文件、权限保留、symlink 保留。

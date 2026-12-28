@@ -38,6 +38,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `settings/environments/mod.rs` | Environments 列表、环境行、添加表单、本机环境开关与确认弹窗（`environments::view`）；`EnvironmentsView` 枚举（`map`/`list` 偏好解析）也归属此模块 | |
 | `settings/environments/map.rs` | Environments 的 `FleetCanvas` 地图视图与连线（`map::view`，作为 `environments` 子模块） | |
 | `settings/sharing_access.rs` | Sharing & access 页 | |
+| `state_files.rs` | 桌面端状态 JSON 读写：临时文件 + fsync + rename 原子写，保留权限/symlink，错误显式返回（对齐上游 `atomicWrite.ts`） | 所有本地 JSON 落盘（prefs/catalog/client-settings）统一走这里；不静默吞写入错误 |
 | `state_paths.rs` | 当前 Rune 桌面端的状态目录解析（对应上游 `DesktopStatePaths.ts`）：`~/.t3/{dev,userdata}`、`T3CODE_HOME`（支持 `~`）、测试覆盖 `AA_T3CODE_STATE` | 桌面端私有平台适配；共享 crate 与其他客户端不依赖此模块；app 内其他模块不自行读 HOME/环境变量 |
 | `prefs.rs` | `UiPrefs` 持久化（状态目录下 `ui.json`） | 有 UI 暂无消费者的字段必须写显式占位注释 |
 | `environments.rs` | `ConnectionCatalogDocument` / `ClientSettings` 文件读写与配对结果入目录 | 路径来自 `crate::state_paths`；文档结构在 `t3_client::platform::storage_document`，`ClientSettings` 契约在 `t3_contracts::settings`，配对流程在 `t3_client::onboarding` |

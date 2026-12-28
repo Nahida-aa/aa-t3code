@@ -12,9 +12,9 @@
 //! 与测试覆盖 `AA_T3CODE_STATE` 的语义对齐 t3code desktop）。
 //! headless（`--tree` / `--snap` / `--script`）不读写，保证 proof 可重复。
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use serde::Serialize;
+use crate::state_files::JsonFileError;
 use t3_client::platform::storage_document::ConnectionCatalogDocument;
 use t3_contracts::settings::ClientSettings;
 
@@ -31,40 +31,51 @@ pub fn client_settings_path() -> Option<PathBuf> {
 }
 
 pub fn load_catalog() -> ConnectionCatalogDocument {
-    catalog_path()
-        .as_deref()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|raw| serde_json::from_str(&raw).ok())
-        .unwrap_or_default()
+    let Some(path) = catalog_path() else {
+        return ConnectionCatalogDocument::default();
+    };
+    match crate::state_files::load_json(&path) {
+        Ok(Some(doc)) => doc,
+        Ok(None) => ConnectionCatalogDocument::default(),
+        Err(error) => {
+            eprintln!(
+                "warn: could not read connection catalog at {}: {error}",
+                path.display()
+            );
+            ConnectionCatalogDocument::default()
+        }
+    }
 }
 
-pub fn save_catalog(doc: &ConnectionCatalogDocument) {
-    if let Some(path) = catalog_path() {
-        write_json(&path, doc);
-    }
+pub fn save_catalog(doc: &ConnectionCatalogDocument) -> Result<(), JsonFileError> {
+    let Some(path) = catalog_path() else {
+        return Ok(());
+    };
+    crate::state_files::save_json(&path, doc)
 }
 
 pub fn load_client_settings() -> ClientSettings {
-    client_settings_path()
-        .as_deref()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|raw| serde_json::from_str(&raw).ok())
-        .unwrap_or_default()
-}
-
-pub fn save_client_settings(settings: &ClientSettings) {
-    if let Some(path) = client_settings_path() {
-        write_json(&path, settings);
+    let Some(path) = client_settings_path() else {
+        return ClientSettings::default();
+    };
+    match crate::state_files::load_json(&path) {
+        Ok(Some(settings)) => settings,
+        Ok(None) => ClientSettings::default(),
+        Err(error) => {
+            eprintln!(
+                "warn: could not read client settings at {}: {error}",
+                path.display()
+            );
+            ClientSettings::default()
+        }
     }
 }
 
-fn write_json<T: Serialize>(path: &Path, value: &T) {
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    if let Ok(bytes) = serde_json::to_vec_pretty(value) {
-        let _ = std::fs::write(path, bytes);
-    }
+pub fn save_client_settings(settings: &ClientSettings) -> Result<(), JsonFileError> {
+    let Some(path) = client_settings_path() else {
+        return Ok(());
+    };
+    crate::state_files::save_json(&path, settings)
 }
 
 pub fn load_preference_label(weight: u16) -> &'static str {
@@ -100,7 +111,7 @@ mod tests {
             http_base_url: "https://host.example".into(),
         });
         doc.set_pinned("env-1", true);
-        write_json(&catalog, &doc);
+        crate::state_files::save_json(&catalog, &doc).unwrap();
         let loaded: ConnectionCatalogDocument =
             serde_json::from_str(&std::fs::read_to_string(&catalog).unwrap()).unwrap();
         assert_eq!(loaded, doc);
@@ -116,7 +127,7 @@ mod tests {
             ..ClientSettings::default()
         };
         settings.set_weight("env-1", 100);
-        write_json(&file, &settings);
+        crate::state_files::save_json(&file, &settings).unwrap();
         let raw = std::fs::read_to_string(&file).unwrap();
         assert!(raw.contains("loadBalancingEnabled"));
         assert!(raw.contains("loadBalancingWeights"));
@@ -127,7 +138,7 @@ mod tests {
         assert_eq!(load_preference_label(100), "Prefer");
     }
 
-    fn catalog_path_for(dir: &Path) -> PathBuf {
+    fn catalog_path_for(dir: &std::path::Path) -> PathBuf {
         dir.join("connection-catalog.json")
     }
 }

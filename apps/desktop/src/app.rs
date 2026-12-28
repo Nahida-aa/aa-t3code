@@ -382,15 +382,19 @@ fn state_from_prefs(
 
 /// 把环境目录写到本地配置（headless 验证运行不落盘）。
 pub(crate) fn persist_env_catalog(s: &AppState) {
-    if !rune::is_headless() {
-        environments::save_catalog(&s.env_catalog);
+    if !rune::is_headless()
+        && let Err(error) = environments::save_catalog(&s.env_catalog)
+    {
+        eprintln!("warn: could not save connection catalog: {error}");
     }
 }
 
 /// 把 client settings 写到本地配置（headless 验证运行不落盘）。
 pub(crate) fn persist_client_settings(s: &AppState) {
-    if !rune::is_headless() {
-        environments::save_client_settings(&s.env_client_settings);
+    if !rune::is_headless()
+        && let Err(error) = environments::save_client_settings(&s.env_client_settings)
+    {
+        eprintln!("warn: could not save client settings: {error}");
     }
 }
 

@@ -2,7 +2,7 @@
 
 use rune::tok::{self, type_};
 use rune::{El, col, text};
-use rune_kit::{Kit, Markdown};
+use rune_kit::Markdown;
 use t3_ui::theme;
 
 use crate::app::AppState;
@@ -23,7 +23,7 @@ pub(crate) fn timeline(s: &AppState, t: &tok::Theme) -> El {
                 .color(t.text_secondary),
         );
     }
-    let kit = Kit::neutral(true);
+    let kit = theme::kit(&s.theme().palette);
     for (idx, item) in s.timeline.items.iter().enumerate() {
         let label = item.item.label().to_owned();
         let md = item.item.markdown();

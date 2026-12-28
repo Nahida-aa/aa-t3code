@@ -6,8 +6,8 @@
 //! 内置主题 `T3 Chat` / `Grove` / `Ocean` / `Ember` / `Iris` 的颜色由
 //! `packages/shared/src/themePalettes.ts` 的 OKLCH 值预先转成 sRGB。
 
-use rune::Color;
-use rune::tok;
+use rune::{Color, tok};
+use rune_kit::{Kit, Radius, StateColors};
 
 /// 解析硬编码 hex 颜色；t3code 调色板是静态常量，格式错误应在测试/启动时立刻暴露。
 pub fn color(hex_value: &str) -> Color {
@@ -673,5 +673,109 @@ pub fn ui_font_slot(style: rune::TextStyle, slot: FontSlot) -> rune::TextStyle {
     match family {
         rune::tok::Family::Sans => style,
         other => style.family(other),
+    }
+}
+
+/// 把 t3code 调色板适配成 `rune-kit` 的语义 token。
+///
+/// rune-kit 的 `Select` / `Combobox` / `Dialog` 等组件统一读取 `Kit`；应用侧不直接
+/// 使用 `Kit::neutral`，而是通过这里获得与当前 t3code 主题一致的组件配色。
+pub fn kit(p: &Palette) -> Kit {
+    let mut k = Kit::neutral(is_dark(p.bg));
+    let state = |fg: Color, accent: Color| StateColors {
+        bg: accent.alpha(0.16),
+        fg,
+        border: fg.alpha(0.35),
+        icon: fg,
+    };
+    k.c.page = p.bg;
+    k.c.bg_base = p.bg;
+    k.c.bg_deep = p.bg;
+    k.c.layer_01 = p.card;
+    k.c.layer_02 = p.card;
+    k.c.layer_03 = p.surface_raised;
+    k.c.layer_04 = p.selected;
+    k.c.bg_inverse = p.fg;
+    k.c.bg_contrast = p.fg;
+    k.c.bg_button_neutral = p.input;
+    k.c.bg_accent = p.accent;
+    k.c.bg_icon_button_contrast = p.fg;
+    k.c.submit_fg = p.action_fg;
+    k.c.submit_icon = p.action_fg;
+    k.c.text_base = p.fg;
+    k.c.text_muted = p.muted;
+    k.c.text_faint = p.muted.alpha(0.8);
+    k.c.text_inverse = p.bg;
+    k.c.text_contrast = p.bg;
+    k.c.text_accent = p.accent;
+    k.c.icon_base = p.fg;
+    k.c.icon_muted = p.icon_muted;
+    k.c.icon_faint = p.icon_muted.alpha(0.7);
+    k.c.icon_inverse = p.bg;
+    k.c.icon_contrast = p.bg;
+    k.c.icon_accent = p.accent;
+    k.c.border_muted = p.border;
+    k.c.border_base = p.border;
+    k.c.border_strong = p.control_border;
+    k.c.border_focus = p.accent;
+    k.c.hover = p.hover;
+    k.c.pressed = p.surface_raised;
+    k.c.scrim = Color::BLACK.alpha(0.3);
+    k.c.knob = p.switch_off;
+    k.c.knob_on = p.action_fg;
+    k.c.success = state(p.success, p.accent_surface);
+    k.c.danger = state(p.destructive, p.destructive);
+    k.c.info = state(p.accent, p.accent_surface);
+    k.c.surface_base = p.card;
+    k.c.surface_weak = p.card;
+    k.c.surface_hover = p.hover;
+    k.c.surface_raised = p.surface_raised;
+    k.c.surface_raised_base = p.surface_raised;
+    k.c.surface_raised_hover = p.hover;
+    k.c.surface_float = p.surface_overlay;
+    k.c.surface_disabled = p.card;
+    k.c.border_weak = p.border;
+    k.c.border_hover = p.control_border;
+    k.c.border_active = p.accent;
+    k.c.border_disabled = p.border;
+    k.c.text_strong = p.fg;
+    k.c.text_weak = p.muted;
+    k.c.text_invert_strong = p.bg;
+    k.c.icon_weaker = p.icon_muted;
+    k.c.std_border = p.control_border;
+    k.c.std_icon = p.icon_muted;
+    k.c.std_icon_invert = p.bg;
+    k.c.std_icon_strong = p.fg;
+    k.c.std_text = p.fg;
+    k.radius = Radius {
+        xs: 2.0,
+        sm: 6.0,
+        md: 8.0,
+        lg: 10.0,
+        xl: 12.0,
+    };
+    k.ty.ui_compact = ui_font(rune::TextStyle::new(13.0, 400.0), false);
+    k.ty.ui = ui_font(rune::TextStyle::new(13.0, 400.0), false);
+    k.ty.ui_medium = ui_font(rune::TextStyle::new(13.0, 500.0), false);
+    k
+}
+
+#[cfg(test)]
+mod kit_tests {
+    use super::*;
+
+    #[test]
+    fn kit_follows_t3code_palette_and_appearance() {
+        let dark = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Dark, 100);
+        let light = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Light, 100);
+        let dark_kit = kit(&dark.palette);
+        let light_kit = kit(&light.palette);
+        assert!(dark_kit.dark);
+        assert!(!light_kit.dark);
+        assert_eq!(dark_kit.c.text_base, dark.palette.fg);
+        assert_eq!(light_kit.c.text_base, light.palette.fg);
+        assert_eq!(dark_kit.c.layer_01, dark.palette.card);
+        assert_eq!(light_kit.c.hover, light.palette.hover);
+        assert_eq!(dark_kit.radius.md, 8.0);
     }
 }

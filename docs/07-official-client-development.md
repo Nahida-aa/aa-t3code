@@ -413,3 +413,11 @@
 - [x] 设置模块命名收尾（2026-12-28）：`settings/sharing.rs` → `settings/sharing_access.rs`
       （与页面 `Sharing & access` 对齐）；`LANGUAGE_OPTIONS` / `TIME_FORMAT_OPTIONS`
       下沉到唯一使用方 `settings/general.rs`。
+- [x] 复用 rune-kit `Select`（2026-12-28）：`t3_ui::theme::kit(&palette)` 把 t3code 调色板适配成
+      `rune_kit::Kit`（应用内不再使用 `Kit::neutral`）；General 的 Language / Time format 从手写
+      `select_trigger` + `PopupList` + `display_select_open` 迁移为 `rune_kit::Select::options`
+      + `SelectState`（`build_trigger` / `build_overlay`，key `display-language` /
+      `display-time-format`）。proof 拆为 `general_display`（关闭菜单后断言开关与选中文本）与
+      `general_select`（打开菜单断言 listbox/option 与 `aria-expanded`），共 27 条。
+      新增 `.agents/rune-kit-components.md` 并在 AGENTS / workflow / conventions / docs/08 固化
+      「先查 rune-kit 再写控件、Kit 必须走主题桥接」的规则。

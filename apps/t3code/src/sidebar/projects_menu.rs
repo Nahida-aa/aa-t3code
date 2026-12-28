@@ -2,7 +2,7 @@
 
 use aa_ui_rune::icons;
 use rune::{Align, Color, El, Side, Tx, el, icon, row, text};
-use rune_kit::{Kit, PopupItem, PopupList};
+use rune_kit::{PopupItem, PopupList};
 
 use crate::app::{AppState, select_project_scope};
 
@@ -69,5 +69,5 @@ pub(crate) fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
             }
         })
         .on_close(|s: &mut AppState| s.projects_menu_open = false)
-        .build(&Kit::neutral(true), layer);
+        .build(&t3_ui::theme::kit(&s.theme().palette), layer);
 }

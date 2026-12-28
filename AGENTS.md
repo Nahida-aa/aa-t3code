@@ -5,6 +5,7 @@
 - `.agents/workflow.md` — 从读代码到提交的工作流原则、验证矩阵、失败处理
 - `.agents/repo-map.md` — 分层/文件地图与每一层该去哪里查上游事实
 - `.agents/conventions.md` — 代码约定与真实踩过的 AI 反模式
+- `.agents/rune-kit-components.md` — rune-kit 已有组件清单、`Kit` 主题桥接与「不要重复造控件」规则
 
 ## 开工前
 
@@ -17,6 +18,7 @@
 
 - **好代码优先于最小 diff**：流程灵活但必须正确；接受并鼓励在需要时做重构级改动（跨文件、跨 crate、调整分层），不要为了少改而保留错误抽象、重复实现或临时补丁。范围由设计正确性决定，不由 diff 大小决定。
 - **先找唯一入口再写第二份**：同类 UI 元素/选项/输入框/路径解析只能有一份构造器。新增或改样式前先 `grep` 所有同类出现位置，抽公共函数再改（详见 docs/08 §1 与 `.agents/conventions.md`）。
+- **写控件前先查 rune-kit**：任何 select / 菜单 / 开关 / 弹层 / 输入框，先查 `.agents/rune-kit-components.md` 与 `rune-kit-core` 导出；能用 rune-kit 的不手写，不把重复实现放进 `t3_ui` 或 `aa_ui_rune`。t3code 组件统一用 `t3_ui::theme::kit(&palette)` 构造 `Kit`；不要写 `Kit::neutral(...)`。
 - **行为改动必须有测试**：每个 bug 修复或行为变化都补针对该场景的测试（优先用真实数据/真实路径复现）；只改实现不加测试视为未完成。
 - **不许为通过验证放宽断言**：proof 的 `check_tree.py` / `scripts/proof/*.json` 是回归保护，不是障碍。修实现或修脚本目标，不放宽期望。
 - **改动可验证**：提交前至少通过 `just check`；涉及 UI / 交互时补跑 `just prove` 并看 `tmp/proof/head.png`；涉及真实 server 协议时跑 `just e2e`（需 `just dev-server` 常开）。

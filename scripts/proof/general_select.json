@@ -1,0 +1,6 @@
+[
+  {"t": 0.50, "type": "wait", "key": "shell-ready", "wait_s": 30.0},
+  {"t": 1.00, "type": "tap", "key": "sidebar-settings"},
+  {"t": 1.40, "type": "scroll", "dx": 0, "dy": -420, "x": 800, "y": 450},
+  {"t": 1.80, "type": "tap", "key": "display-language-trigger"}
+]

@@ -395,50 +395,6 @@ pub(crate) fn settings_nav(s: &AppState, p: Palette) -> El {
         .child(settings_nav_footer(p))
 }
 
-/// t3code `SelectTrigger`（`ui/select.tsx:47`，`w-full sm:w-40` = 160pt，
-/// `min-h-7 rounded-lg border border-input bg-background` + `ChevronDownIcon`）。
-pub(crate) fn select_trigger(
-    key: &'static str,
-    label: &'static str,
-    value: &str,
-    open: bool,
-    p: Palette,
-) -> El {
-    row()
-        .key(key)
-        .w(160.0)
-        .h(28.0)
-        .px(10.0)
-        .gap(8.0)
-        .radius(8.0)
-        .center_y()
-        .fill(p.input.alpha(0.32))
-        .border(1.0, p.input)
-        .hover(p.hover)
-        .role("button")
-        .label(label)
-        .on_press(move |s: &mut AppState, _: &mut Tx| {
-            s.display_select_open = if s.display_select_open == Some(key) {
-                None
-            } else {
-                Some(key)
-            };
-        })
-        .child(
-            text(value.to_owned())
-                .font(theme::ui_font(type_::LABEL, false))
-                .color(p.fg)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        )
-        .child(el().grow(1.0))
-        .child(
-            icon(&icons::CHEVRON_DOWN, 14.0)
-                .color(p.icon_muted)
-                .rotate(if open { std::f32::consts::PI } else { 0.0 }),
-        )
-}
-
 /// t3code `glassOpacity` 50..=100（默认 80 → 0.64）映射为模态遮罩不透明度。
 pub(crate) fn glass_scrim_alpha(opacity: u8) -> f32 {
     (opacity.clamp(theme::MIN_GLASS_OPACITY, theme::MAX_GLASS_OPACITY) as f32 / 80.0) * 0.64
@@ -810,7 +766,7 @@ pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
         .on_close(|s: &mut AppState| close(s))
         .build(layer);
     env_more_menu(s, layer);
-    display_select_menu(s, layer);
+    display_select_menu(s, p, layer);
     local_env_confirm_dialog(s, layer);
 }
 

@@ -37,6 +37,7 @@ def main() -> int:
     appearance = "--appearance" in sys.argv[1:]
     appearance_theme = "--appearance-theme" in sys.argv[1:]
     general_display = "--general-display" in sys.argv[1:]
+    general_select_open = "--general-select-open" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -256,6 +257,7 @@ def main() -> int:
         or appearance
         or appearance_theme
         or general_display
+        or general_select_open
     )
     if not settings_modes:
         check(stats is not None, "缺少状态统计行")
@@ -838,12 +840,6 @@ def main() -> int:
         )
         check("English" in texts, "Language 未切到 English")
         check("12-hour" in texts, "Time format 未切到 12-hour")
-        for key in [
-            "display-language-trigger-menu-content",
-            "display-language-trigger-menu-option-en",
-            "display-language-trigger-menu-option-zh",
-        ]:
-            check(key in by_key, f"Display 下拉菜单缺少 {key}")
         lang_trigger = by_key.get("display-language-trigger")
         time_trigger = by_key.get("display-time-format-trigger")
         check(
@@ -853,6 +849,18 @@ def main() -> int:
         check(
             time_trigger is not None and time_trigger.get("label") == "Timestamp format",
             "Timestamp format 触发器 a11y 标签不正确",
+        )
+    if general_select_open:
+        for key in [
+            "display-language-content",
+            "display-language-option-en",
+            "display-language-option-zh",
+        ]:
+            check(key in by_key, f"Display 下拉菜单缺少 {key}")
+        lang_a11y = a11y_nodes.get("display-language-trigger")
+        check(
+            lang_a11y is not None and "expanded" in (lang_a11y.get("states") or []),
+            "Language 触发器打开后缺少 aria-expanded",
         )
     if appearance or appearance_theme:
         for key in [

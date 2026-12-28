@@ -1,7 +1,8 @@
 # t3_ui —— aa-t3code 项目专属的可复用 Rune UI 组件库。
 #
 # 只放与 t3code 视觉/交互语义绑定、但被 app 内多个视图复用的组件：
-# 主题与调色板、Settings 原语、项目图标等。跨项目通用的原语放 `aa_ui_rune`。
+# 主题与调色板（含 `Palette -> Kit` 适配）、Settings 原语、项目图标等。
+# 通用控件优先用 `rune-kit`；跨项目通用原语放 `aa_ui_rune`。
 [package]
 name = "t3_ui"
 version.workspace = true
@@ -11,4 +12,5 @@ publish.workspace = true
 
 [dependencies]
 rune.workspace = true
+rune-kit.workspace = true
 aa_ui_rune.workspace = true

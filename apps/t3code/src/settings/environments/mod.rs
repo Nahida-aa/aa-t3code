@@ -8,7 +8,7 @@ use super::info_label;
 use super::{EnvironmentsView, SETTINGS_PAGE_W};
 use rune::tok::type_;
 use rune::{Color, El, TextEdit, TextStyle, Tx, col, el, icon, row, text, text_input};
-use rune_kit::{Kit, PopupItem, PopupList};
+use rune_kit::{PopupItem, PopupList};
 
 use aa_ui_rune::icons;
 use t3_ui::settings::{
@@ -215,7 +215,7 @@ pub(crate) fn env_more_menu(s: &AppState, layer: &mut Vec<El>) {
             s.env_routes_open = None;
         })
         .on_close(|s: &mut AppState| s.env_routes_open = None)
-        .build(&Kit::neutral(true), layer);
+        .build(&t3_ui::theme::kit(&s.theme().palette), layer);
 }
 
 pub(crate) fn env_action_button(

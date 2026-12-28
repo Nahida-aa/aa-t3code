@@ -22,12 +22,10 @@ const TIME_FORMAT_OPTIONS: &[(&str, &str)] = &[
     ("24-hour", "24-hour"),
 ];
 
-use super::{SETTINGS_PAGE_W, select_trigger};
-use rune::tok::type_;
-use rune::{El, Tx, col, el, icon, row, text};
-use rune_kit::{Kit, PopupItem, PopupList};
+use super::SETTINGS_PAGE_W;
+use rune::{El, Tx, col, row};
+use rune_kit::{Select, SelectAppearance, SelectOption};
 
-use aa_ui_rune::icons;
 use t3_ui::settings::{
     action_button, setting_row, settings_page_container, settings_row, settings_section,
     switch_el_default,
@@ -36,63 +34,53 @@ use t3_ui::theme::{self, Palette};
 
 use crate::app::{AppState, persist_ui, restore_device_defaults};
 
+fn language_select(s: &AppState) -> Select {
+    Select::options(
+        "display-language",
+        LANGUAGE_OPTIONS
+            .iter()
+            .map(|(id, label)| SelectOption::new(*id, *label)),
+    )
+    .current(Some(s.language.as_str()))
+    .label("Language")
+    .appearance(SelectAppearance::Field)
+    .width(160.0)
+    .open_state(&s.language_select, |s: &mut AppState| {
+        &mut s.language_select
+    })
+    .on_choose(|s: &mut AppState, id: &str, _: &mut Tx| {
+        s.language = id.to_owned();
+        persist_ui(s);
+    })
+}
+
+fn time_format_select(s: &AppState) -> Select {
+    Select::options(
+        "display-time-format",
+        TIME_FORMAT_OPTIONS
+            .iter()
+            .map(|(id, label)| SelectOption::new(*id, *label)),
+    )
+    .current(Some(s.timestamp_format.as_str()))
+    .label("Timestamp format")
+    .appearance(SelectAppearance::Field)
+    .width(160.0)
+    .open_state(&s.time_format_select, |s: &mut AppState| {
+        &mut s.time_format_select
+    })
+    .on_choose(|s: &mut AppState, id: &str, _: &mut Tx| {
+        s.timestamp_format = id.to_owned();
+        crate::app::refresh_shell_rows(s);
+        persist_ui(s);
+    })
+}
+
 /// t3code `SelectPopup` 的 General → Display 下拉项（Language / Time format）。
-pub(crate) fn display_select_menu(s: &AppState, layer: &mut Vec<El>) {
-    let Some(anchor) = s.display_select_open else {
-        return;
-    };
-    let (label, options, current) = match anchor {
-        "display-language-trigger" => ("Language", LANGUAGE_OPTIONS, s.language.as_str()),
-        "display-time-format-trigger" => (
-            "Timestamp format",
-            TIME_FORMAT_OPTIONS,
-            s.timestamp_format.as_str(),
-        ),
-        _ => return,
-    };
-    let items: Vec<PopupItem> = options
-        .iter()
-        .map(|(id, title)| {
-            PopupItem::new(*id, *title)
-                .label_with(
-                    row()
-                        .gap(8.0)
-                        .center_y()
-                        .child(
-                            text(*title)
-                                .font(theme::ui_font(type_::LABEL, false))
-                                .color(s.theme().colors.fg),
-                        )
-                        .child(el().grow(1.0))
-                        .child(
-                            icon(&icons::CHECK, 14.0)
-                                .color(s.theme().colors.fg)
-                                .opacity(if *id == current { 1.0 } else { 0.0 }),
-                        )
-                        .key(format!("{anchor}-option-{id}")),
-                )
-                .selected(*id == current)
-        })
-        .collect();
-    PopupList::<AppState>::new(format!("{anchor}-menu"), anchor)
-        .anchored(anchor, rune::Side::Bottom, rune::Align::End, 4.0)
-        .width(160.0)
-        .max_height(320.0)
-        .open(true)
-        .label(label)
-        .items(items)
-        .on_choose(move |s: &mut AppState, id: &str, _: &mut Tx| {
-            if anchor == "display-language-trigger" {
-                s.language = id.to_owned();
-            } else {
-                s.timestamp_format = id.to_owned();
-                crate::app::refresh_shell_rows(s);
-            }
-            persist_ui(s);
-            s.display_select_open = None;
-        })
-        .on_close(|s: &mut AppState| s.display_select_open = None)
-        .build(&Kit::neutral(true), layer);
+/// 触发器在 `view()` 中挂载，打开后的 listbox 统一挂到窗口根 layer。
+pub(crate) fn display_select_menu(s: &AppState, p: Palette, layer: &mut Vec<El>) {
+    let kit = theme::kit(&p);
+    language_select(s).build_overlay(&kit, layer);
+    time_format_select(s).build_overlay(&kit, layer);
 }
 
 /// t3code `GeneralSettingsPanel` 的 Sidebar 与 Display 两段
@@ -152,17 +140,6 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
         p,
     );
 
-    let language_label = LANGUAGE_OPTIONS
-        .iter()
-        .find(|(id, _)| *id == s.language)
-        .map(|(_, label)| *label)
-        .unwrap_or("System default");
-    let time_label = TIME_FORMAT_OPTIONS
-        .iter()
-        .find(|(id, _)| *id == s.timestamp_format)
-        .map(|(_, label)| *label)
-        .unwrap_or("System default");
-
     let display_section = settings_section(
         "general-display-section",
         "Display",
@@ -190,13 +167,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 "Language",
                 "System default follows your browser or OS language.",
                 None,
-                Some(select_trigger(
-                    "display-language-trigger",
-                    "Language",
-                    language_label,
-                    s.display_select_open == Some("display-language-trigger"),
-                    p,
-                )),
+                Some(language_select(s).build_trigger(&theme::kit(&p))),
                 p,
             ),
             settings_row(
@@ -204,13 +175,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 "Time format",
                 "System default follows your browser or OS clock preference.",
                 None,
-                Some(select_trigger(
-                    "display-time-format-trigger",
-                    "Timestamp format",
-                    time_label,
-                    s.display_select_open == Some("display-time-format-trigger"),
-                    p,
-                )),
+                Some(time_format_select(s).build_trigger(&theme::kit(&p))),
                 p,
             ),
         ],

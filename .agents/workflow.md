@@ -34,8 +34,15 @@
 
 ## 3. 复用检查
 
-写新组件/解析逻辑前 `grep` 同类实现（关键词：key 前缀、函数名、`on_edit`、`setting_row`、`action_button`、`path`、`filter`）。
-发现第二份构造代码时先抽唯一入口再改样式；抽完在 docs/08 的表格登记唯一入口与使用点。
+写新组件/解析逻辑前先做两步：
+
+1. **查上游组件库**：任何交互控件先看 `.agents/rune-kit-components.md` 与
+   `rune-kit-core/src/lib.rs` 导出；能用 `rune_kit::Select` / `Combobox` / `Menu` /
+   `Dialog` / `Switch` 等的不手写，尤其不要手写「触发器 + `PopupList`」代替 `Select`。
+   需要 t3code 配色时用 `t3_ui::theme::kit(&palette)`，不要用 `Kit::neutral`。
+2. **查仓库同类实现**：`grep` 同类实现（关键词：key 前缀、函数名、`on_edit`、
+   `setting_row`、`action_button`、`path`、`filter`）。
+   发现第二份构造代码时先抽唯一入口再改样式；抽完在 docs/08 的表格登记唯一入口与使用点。
 
 ## 4. 重构/实现 + 同步测试
 

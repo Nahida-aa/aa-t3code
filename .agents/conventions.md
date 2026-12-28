@@ -5,7 +5,7 @@
 ## 唯一实现与复用
 
 - **禁止第二份同类构造**：设置按钮走 `styled_action_button`（`action_button` / `env_action_button`），设置行走 `settings_row` / `setting_row`，字体族输入走 `font_family_row`，侧边栏线程过滤走 `thread_visible`，项目图标走 `project_tile_named` / `project_tile_for`，面板切换按钮走 `sidebar_icon_button`，窗口按钮走 `caption_buttons`。
-- **常量只定义一次**：`LANGUAGE_OPTIONS` / `TIME_FORMAT_OPTIONS` 放在 `settings.rs` 模块级，菜单与展示标签共用。
+- **常量只定义一次**：`LANGUAGE_OPTIONS` / `TIME_FORMAT_OPTIONS` 放在唯一使用方 `settings/general.rs`，菜单与展示标签共用。
 - **按 key 字符串分发字段是反模式**：`env_text_field` 曾用 `if key == "env-host-input"` 决定 `on_edit` 写哪个字段（同函数渲染 `env-rename-input` 时还会写错字段）。字段选择器应显式传入（如 `fn(&mut AppState) -> &mut TextEdit`）。
 - **不要把 key 泄漏到静态内存**：`setting_row` 曾用 `Box::leak(format!(...))` 生成 key；`El::key` 接受 `&str`/`String`，直接传临时 `format!` 即可。
 - **过滤逻辑只算一次**：先收集可见行再渲染与判空，不要在两处重复写同一个闭包。
@@ -28,6 +28,8 @@
 
 ## Rune / UI
 
+- **先查 rune-kit，再决定是否手写控件**：`Select`、`Combobox`、`Menu`、`PopupList`、`Dialog`、`Switch` 等已在 rune-kit 提供；不要再手写「触发器 + PopupList」或复制到 `t3_ui` / `aa_ui_rune`（清单与规则见 `.agents/rune-kit-components.md`）。
+- **禁止在应用内硬编码 `Kit::neutral(...)`**：rune-kit 组件统一通过 `t3_ui::theme::kit(&palette)` 得到与当前 t3code 主题一致的 `Kit`（浅色主题/自定义主题才不会错色）。
 - 状态放 `AppState`，`view` 只读；交互通过 `on_press`/`on_drag`/`on_edit` 改 `&mut S`。
 - `.key(..)` 是身份，保持稳定；不要为了好看改 key 名而忘记同步 proof 脚本。
 - 长文本默认不折行：需要 `.wrap()` 且有宽度约束（例如 `word_wrap` 驱动的标签）。
@@ -45,6 +47,7 @@
 ## 提交前自检
 
 - [ ] 没有新增第二份同类构造 / 常量 / 路径解析
+- [ ] 新增交互控件前查过 rune-kit；没有手写重复的 select / 菜单 / 开关，也没有硬编码 `Kit::neutral`
 - [ ] 每个行为改动有对应测试，且测试不是同义反复
 - [ ] `just check` 通过
 - [ ] UI 改动跑了 `just prove`（或如实说明未跑原因）；看过 `tmp/proof/head.png`

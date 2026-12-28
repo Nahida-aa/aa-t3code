@@ -27,7 +27,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `chat/mod.rs` / `chat/timeline.rs` / `chat/composer.rs` | 聊天统计行、timeline、消息输入与发送（`chat_view`） | 只读状态 + 回调修改；不用 `session` 命名避免与 provider session 概念混淆 |
 | `chrome/mod.rs` / `chrome/titlebar.rs` / `chrome/right_panel.rs` | 共享窗口按钮/图标按钮/项目图标；标题栏；右面板 | 共用 `chrome` 内的唯一入口 |
 | `settings/mod.rs` | 设置模态壳：导航、页面分发（含 Maintenance/Labs/About）、select/弹层装配、`build_dialog`、共享类型与常量 | 通用行/按钮/开关走 `t3_ui::settings`；不要按 key 字符串在回调里分发字段 |
-| `settings/general.rs` | General 页与显示下拉菜单 | |
+| `settings/general.rs` | General 页与显示下拉菜单（`rune_kit::Select` + `SelectState`，overlay 挂到窗口根 layer） | 不要手写触发器/PopupList 代替 `Select` |
 | `settings/appearance.rs` | Appearance 页（主题/对比度/Typography） | 字体族行走 `font_family_row` |
 | `settings/environments/mod.rs` | Environments 列表、环境行、添加表单、本机环境开关与确认弹窗（`environments::view`） | |
 | `settings/environments/map.rs` | Environments 的 `FleetCanvas` 地图视图与连线（`map::view`，作为 `environments` 子模块） | |
@@ -39,7 +39,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 
 | 文件 | 职责 |
 | --- | --- |
-| `theme.rs` | 主题调色板、`Theme::tok()`、`AppearanceMode`、字体槽 `FontSlot` / `ui_font` / `set_active_fonts`、`color()` |
+| `theme.rs` | 主题调色板、`Theme::tok()`、`Palette -> rune_kit::Kit` 适配 `kit()`、`AppearanceMode`、字体槽 `FontSlot` / `ui_font` / `set_active_fonts`、`color()` |
 | `settings.rs` | Settings 视觉原语：`settings_group` / `settings_section*` / `settings_row` / `setting_row` / `action_button` / `switch_el*` / `folded_settings_section` / `number_stepper` / `settings_page_container` / `custom_row` |
 | `project_tile.rs` | 项目图标配色与 monogram 算法、`project_tile_named` |
 
@@ -81,3 +81,4 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `docs/01`–`06` | t3code 协议、订阅、命令、认证、落地方案研究笔记 |
 | `docs/07` | 官方开发流程对照 + 本仓库决策/对齐变更日志（每次改动追加） |
 | `docs/08` | UI 对齐评审清单：唯一入口表、上游图标、Rune/React 差异、验证门槛 |
+| `.agents/rune-kit-components.md` | rune-kit 组件清单、`Kit` 主题桥接与「先查组件库再手写」规则 |

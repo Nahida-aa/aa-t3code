@@ -1553,6 +1553,7 @@ version = "0.1.0"
 dependencies = [
  "aa_ui_rune",
  "rune",
+ "rune-kit",
 ]
 
 [[package]]

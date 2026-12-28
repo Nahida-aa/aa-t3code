@@ -18,6 +18,8 @@
 | Typography 字体族行 | `font_family_row`（`FontFamilySlot`） | Interface / Monospace / Prompt / Terminal 四行 |
 | 侧边栏线程过滤 | `thread_visible` | 侧边栏可见计数与线程行列表（同一判断，只算一次） |
 | 状态目录 | `environments::state_dir` / `state_path` | prefs、connection-catalog、client-settings |
+| 交互控件基础语义 | `rune_kit::Select` / `Combobox` / `Menu` / `Dialog` / `Switch` 等 | 先查 `.agents/rune-kit-components.md`；t3code 配色用 `t3_ui::theme::kit(&palette)` |
+| General Display 下拉 | `rune_kit::Select` + `SelectState`（key `display-language` / `display-time-format`） | 触发器 `-trigger`、listbox `-content`、选项 `-option-{id}`；overlay 挂在窗口根 layer |
 
 **踩坑记录**：项目图标先改成 `project_tile`，但线程行仍是早期占位符 `◆`；
 用户指出后才发现两处没同步。两侧面板切换按钮也因分别手写，出现 28×28 与 22×22 不一致。
@@ -45,6 +47,12 @@
 
 **分层路由**：新增可复用组件前先判断归属——与具体 app/t3code 无关的放 `aa_ui_rune`；
 t3code 视觉/语义绑定的放 `crates/t3_ui`；只供单个页面使用的留在 `apps/t3code`。
+但在新建任何交互控件前，必须先查 rune-kit 是否已有（`.agents/rune-kit-components.md`）：
+能用 `rune_kit::Select` / `Combobox` / `Menu` / `Dialog` / `Switch` 等就不手写、也不抽到
+`t3_ui` / `aa_ui_rune`；应用内 `Kit` 一律来自 `t3_ui::theme::kit(&palette)`，禁止
+`Kit::neutral(...)`（浅色主题会错色）。踩坑记录：General 的 Language / Time format 曾手写
+`select_trigger` + `PopupList` + `display_select_open`，实际 rune-kit 已自带完整 `Select`
+（ARIA、键盘、定位、`SelectState`），迁移后删除了这套重复实现。
 
 ## 3. 先读上游源码核实，不靠猜
 
@@ -91,7 +99,7 @@ t3code 视觉/语义绑定的放 `crates/t3_ui`；只供单个页面使用的留
 提交前必须全部通过：
 - `just check`：fmt + clippy `-D warnings` + 单测
 - `just e2e`：真实 server 集成测试（需 `just dev-server` 常开）
-- `just prove`：基础快照 + 26 条 `--script` 的 `--tree` 结构断言（warnings=0）+ `--snap` 外观证据
+- `just prove`：基础快照 + 27 条 `--script` 的 `--tree` 结构断言（warnings=0）+ `--snap` 外观证据
 
 `just prove` 已覆盖的关键回归：
 窗口按钮静止填充透明、折叠侧边栏后三键不消失、`backdropBlur=4`、Labs 与登录入口、

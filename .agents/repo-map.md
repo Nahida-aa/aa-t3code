@@ -35,7 +35,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `settings/environments/map.rs` | Environments 的 `FleetCanvas` 地图视图与连线（`map::view`，作为 `environments` 子模块） | |
 | `settings/sharing_access.rs` | Sharing & access 页 | |
 | `prefs.rs` | `UiPrefs` 持久化（`$AA_T3CODE_STATE/ui.json` 或 XDG） | `AA_T3CODE_STATE` 按目录解释；有 UI 暂无消费者的字段必须写显式占位注释 |
-| `environments.rs` | 本地状态路径、`ConnectionCatalogDocument` / `ClientSettings` 文件读写、配对流程、`state_dir()` | 文档结构与变更逻辑在 `t3_client::platform::storage_document`；与 `prefs.rs` 共用 `state_dir/state_path` |
+| `environments.rs` | 本地状态路径、`ConnectionCatalogDocument` / `ClientSettings` 文件读写、配对流程、`state_dir()` | 文档结构在 `t3_client::platform::storage_document`，`ClientSettings` 契约在 `t3_contracts::settings`；与 `prefs.rs` 共用 `state_dir/state_path` |
 
 ## crates/t3_ui 文件职责（t3code 专属可复用 UI）
 

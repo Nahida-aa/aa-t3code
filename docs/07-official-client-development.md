@@ -433,3 +433,8 @@
       `apps/t3code/src/environments.rs` 移到 `crates/t3_client/src/platform/storage_document.rs`；
       app 的 `environments.rs` 只保留路径解析、文件读写与配对流程，并补充文档默认值、反序列化默认
       字段、重复 upsert 与 PR 权限切换的单测。
+- [x] `ClientSettings` 下沉到契约层（2026-12-28）：对齐 `packages/contracts/src/settings.ts`，
+      把 `ClientSettings` 及权重读写逻辑移到空的 `crates/t3_contracts/src/settings.rs` 并接入
+      `pub mod settings`；serde 改为 `rename_all = "camelCase"`（`loadBalancingEnabled` /
+      `loadBalancingWeights`），补默认值、默认权重移除与 camelCase 解码单测；app 的
+      `environments.rs` 只保留文件读写（含 camelCase 落盘断言）。

@@ -5,6 +5,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod settings;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

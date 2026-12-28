@@ -13,6 +13,7 @@ use t3_client::{
     TimelineState, discover_origin, mint_ws_ticket, spawn_supervisor,
 };
 use t3_contracts::ShellStreamItem;
+use t3_contracts::settings::ClientSettings;
 use t3_protocol::ws_url;
 use t3_ui::theme;
 
@@ -113,7 +114,7 @@ pub(crate) struct AppState {
     pub(crate) server_info: ServerInfo,
     /// t3code `ConnectionCatalogDocument` 与 `ClientSettings` 的本地持久化状态。
     pub(crate) env_catalog: ConnectionCatalogDocument,
-    pub(crate) env_client_settings: environments::ClientSettings,
+    pub(crate) env_client_settings: ClientSettings,
     pub(crate) env_view: EnvironmentsView,
     pub(crate) env_map_query: TextEdit,
     pub(crate) env_map_selected: Option<String>,
@@ -353,7 +354,7 @@ fn state_from_prefs(
             environments::load_catalog()
         },
         env_client_settings: if rune::is_headless() {
-            environments::ClientSettings::default()
+            ClientSettings::default()
         } else {
             environments::load_client_settings()
         },
@@ -740,7 +741,7 @@ mod tests {
         );
         s.window_control_layout = window_buttons::WindowButtonLayout::linux_default();
         s.env_catalog = ConnectionCatalogDocument::default();
-        s.env_client_settings = environments::ClientSettings::default();
+        s.env_client_settings = ClientSettings::default();
         s
     }
 

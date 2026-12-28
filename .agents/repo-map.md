@@ -29,7 +29,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | --- | --- | --- |
 | `main.rs` | 极薄入口：声明平台模块并组装 `AppSpec`（窗口尺寸、`Scenes`、`app::initial`/`poll`/`view`、titlebar） | 不在这里写状态或视图逻辑 |
 | `host.rs` | `DesktopHost` 实现 `t3_ui::app::UiHost`，把偏好/目录/client settings 读写接到桌面文件存储 | 只做平台存储适配；共享视图不含文件系统耦合 |
-| `state_files.rs` | 桌面端状态 JSON 读写：临时文件 + fsync + rename 原子写，保留权限/symlink，错误显式返回（对齐上游 `atomicWrite.ts`） | 所有本地 JSON 落盘（prefs/catalog/client-settings）统一走这里；不静默吞写入错误 |
+| `state_files.rs` | 桌面端状态 JSON 读写：pretty JSON + 显式错误；原子字节写委托 `t3_shared::atomic_write::write_file_atomically`（临时文件 + fsync + rename，保留权限/symlink） | 所有本地 JSON 落盘（prefs/catalog/client-settings）统一走这里；不静默吞写入错误 |
 | `state_paths.rs` | 当前 Rune 桌面端的状态目录解析（对应上游 `DesktopStatePaths.ts`）：`~/.t3/{dev,userdata}`、`T3CODE_HOME`（支持 `~`）、测试覆盖 `AA_T3CODE_STATE` | 桌面端私有平台适配；共享 crate 与其他客户端不依赖此模块；app 内其他模块不自行读 HOME/环境变量 |
 | `prefs.rs` | 桌面端 `UiPrefs` 文件持久化（状态目录下 `ui.json`） | 偏好模型/校验在 `t3_shared::prefs`（`t3_ui::prefs` re-export）；有 UI 暂无消费者的字段必须写显式占位注释 |
 | `environments.rs` | 桌面端 `ConnectionCatalogDocument` / `ClientSettings` 文件读写 | 路径来自 `crate::state_paths`；文档结构在 `t3_client::platform::storage_document`，`ClientSettings` 契约在 `t3_contracts::settings`，配对流在 `t3_client::onboarding` |
@@ -48,8 +48,10 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `settings/load_balancing.rs` | `LoadBalancingSettings` 区块组件 + `LoadPreference` 权重桶归一/摘要、`LoadBalancingHost`（`SelectState` 宿主 trait）；对齐上游 `LoadBalancingSettings.tsx`（环境数 < 2 隐藏） | |
 | `settings/general.rs` | General 页与显示下拉菜单（`rune_kit::Select` + `SelectState`，overlay 挂到窗口根 layer） | 不要手写触发器/PopupList 代替 `Select` |
 | `settings/appearance.rs` | Appearance 页（主题/对比度/Typography） | 字体族行走 `font_family_row` |
-| `settings/environments/mod.rs` | Environments 列表、环境行、添加表单、本机环境开关与确认弹窗（`environments::view`）；`EnvironmentsView` 枚举（`map`/`list` 偏好解析）也归属此模块 | |
-| `settings/environments/map.rs` | Environments 的 `FleetCanvas` 地图视图与连线（`map::view`，作为 `environments` 子模块） | |
+| `settings/environments/mod.rs` | Environments 页面组合（`env-page`）：`This app` 区块 + `Environments` 区块；定义 `EnvironmentsView`（`map`/`list` 偏好解析） | |
+| `settings/environments/this_app.rs` | `This app` 区块：本机环境开关、说明文案与确认弹窗（`local_env_description` / `local_env_confirm_copy` / `confirm_dialog`） | |
+| `settings/environments/environments/mod.rs` | `Environments` 区块：环境列表/行、`EnvironmentKind`、添加/重命名表单、Load balancing、Pull request sharing（`sections`） | |
+| `settings/environments/environments/map.rs` | `Environments` 的 `FleetCanvas` 地图视图与连线（`map::view`，作为 `environments` 子模块） | |
 | `settings/sharing_access.rs` | Sharing & access 页 | |
 | `theme.rs` | Rune 主题渲染：`t3_shared::theme` 的 hex 色板转 `Color`、`Theme::tok()`、`Palette -> rune_kit::Kit` 适配 `kit()`、`preview_colors()`、字体槽 `FontSlot` / `ui_font` / `set_active_fonts`、`color()`；re-export 共享主题偏好类型/常量 |
 | `project_tile.rs` | `project_tile_named`（颜色/算法来自 `t3_shared::project`，并 re-export 其函数与 `PROJECT_ICON_COLORS`） |
@@ -58,6 +60,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 
 | 文件 | 职责 |
 | --- | --- |
+| `atomic_write.rs` | 原子字节写 `write_file_atomically`：临时文件 + fsync + rename、Unix 权限保留、symlink 跟随、失败清理（对齐上游 `atomicWrite.ts`） |
 | `prefs.rs` | `UiPrefs` 模型、默认值、合法范围校验与界面偏好常量（不触碰文件系统） |
 | `theme.rs` | `ThemeId` / `AppearanceMode` / `Appearance`、对比度/玻璃透明度常量与 `ThemePalette` 色板数据（hex 字符串） |
 | `sidebar_width.rs` | 侧边栏默认/最小宽度、视口约束与拖拽折叠判断（t3code `threadSidebarWidth.ts`） |

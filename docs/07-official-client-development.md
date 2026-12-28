@@ -520,3 +520,14 @@
         - `project.rs`：图标配色、`project_monogram`、`project_color_index`（原 `t3_ui/src/project_tile.rs`）。
         - `timestamp.rs`：线程时间格式化 `format_thread_timestamp`（原 `t3_ui/src/app.rs`）。
       - 相关单测随纯逻辑迁入 `t3_shared`；`just check` 与 `just prove`（28 条断言）通过。
+- [x] `t3_shared::atomic_write` 与 Environments 子模块整理（2026-12-29）：
+      - 新增 `crates/t3_shared/src/atomic_write.rs`：通用原子字节写 `write_file_atomically`
+        （临时文件 + fsync + rename、Unix 0600/保留权限、symlink 跟随目标、失败清理与错误返回），
+        低层原子写测试迁入 shared；`apps/desktop/src/state_files.rs` 收敛为 JSON 包装
+        （`load_json` / `save_json` / `JsonFileError`），桌面端依赖 `t3_shared`。
+      - `crates/t3_ui/src/settings/environments/` 拆分为：
+        - `mod.rs`：页面组合（`env-page`）与 `EnvironmentsView`；
+        - `this_app.rs`：`This app` 区块（本机环境开关、说明、确认弹窗从 settings 壳移入）；
+        - `environments/mod.rs`：`Environments` 区块（环境列表/添加/重命名/负载均衡/PR sharing）；
+        - `environments/map.rs`：从原 `environments/map.rs` 迁入 `environments/environments/`。
+      - proof key 与页面结构保持不变；`just check` / `just prove`（28 条断言）通过。

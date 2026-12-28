@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod atomic_write;
 pub mod prefs;
 pub mod project;
 pub mod sidebar_width;

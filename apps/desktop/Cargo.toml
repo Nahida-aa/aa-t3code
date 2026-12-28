@@ -15,4 +15,5 @@ t3_client.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 t3_contracts.workspace = true
+t3_shared.workspace = true
 t3_ui.workspace = true

@@ -27,6 +27,8 @@ def main() -> int:
     environments = "--environments" in sys.argv[1:]
     environments_menu = "--environments-menu" in sys.argv[1:]
     sharing_access = "--sharing-access" in sys.argv[1:]
+    selection = "--selection" in sys.argv[1:]
+    selection_drag = "--selection-drag" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -227,6 +229,8 @@ def main() -> int:
         or environments
         or environments_menu
         or sharing_access
+        or selection
+        or selection_drag
     )
     if not settings_modes:
         check(stats is not None, "缺少状态统计行")
@@ -440,6 +444,26 @@ def main() -> int:
         check("env-rename-section" in by_key, "More actions → Rename 后未显示重命名区域")
         check("env-rename-input" in by_key, "重命名区域缺少输入框")
         check("env-rename-save" in by_key, "重命名区域缺少保存按钮")
+    if selection:
+        selected = [
+            e.get("selected")
+            for e in elements
+            if isinstance(e.get("selected"), str) and e["selected"]
+        ]
+        check(
+            any(s == "Settings" for s in selected),
+            "设置面包屑双击未选中完整单词 Settings",
+        )
+    if selection_drag:
+        selected = [
+            e.get("selected")
+            for e in elements
+            if isinstance(e.get("selected"), str) and e["selected"]
+        ]
+        check(
+            any(s == "Environ" for s in selected),
+            "划词拖选未选中 Environments 的片段 Environ",
+        )
 
     if failures:
         for f in failures:
@@ -463,6 +487,8 @@ def main() -> int:
             (environments, " + Environments 交互"),
             (environments_menu, " + Environments 菜单"),
             (sharing_access, " + Sharing & access"),
+            (selection, " + 双击选词"),
+            (selection_drag, " + 划词拖选"),
         ] if flag),
         "",
     )

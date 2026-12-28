@@ -202,7 +202,23 @@ prove base="":
         --token="$(cat {{token_file}})"
     sleep 3.0
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/sharing_access.json" --sharing-access
-    @echo "proof: head.png + tree.json + interact.json + collapsed.json + filtered.json + resized.json + settings.json + settings_nav.json + settings_close.json + min_width.json + sidebar_search.json + new_thread.json + projects_menu.json + settings_labs.json + right_panel.json + environments.json + environments_menu.json + sharing_access.json"
+    ./target/debug/aa-t3code \
+        --script "{{justfile_directory()}}/scripts/proof/selection.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/selection.json" \
+        --at 10.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    sleep 3.0
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/selection.json" --selection
+    ./target/debug/aa-t3code \
+        --script "{{justfile_directory()}}/scripts/proof/selection_drag.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/selection_drag.json" \
+        --at 10.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    sleep 3.0
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/selection_drag.json" --selection-drag
+    @echo "proof: head.png + tree.json + interact.json + collapsed.json + filtered.json + resized.json + settings.json + settings_nav.json + settings_close.json + min_width.json + sidebar_search.json + new_thread.json + projects_menu.json + settings_labs.json + right_panel.json + environments.json + environments_menu.json + sharing_access.json + selection.json + selection_drag.json"
     if [ -n "{{base}}" ]; then \
         git show "{{base}}:apps/t3code/src/main.rs" > /dev/null; \
         echo "base={{base}} (compare manually with head.png)"; \

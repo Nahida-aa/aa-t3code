@@ -22,6 +22,18 @@ const SETTINGS_PAGE_W: f32 = 831.0;
 /// 设置内容区头部 `header h-12 border-b ps-5 pe-2` = 48pt。
 const SETTINGS_HEADER_H: f32 = 48.0;
 
+/// t3code Tailwind 字体标度：section 标题 text-base/600、行标题 text-sm/500、
+/// 说明与摘要 text-xs/400、分组标题 text-xs/500。
+const SECTION_TITLE: TextStyle = TextStyle::new(16.0, 600.0);
+const ROW_TITLE: TextStyle = TextStyle::new(14.0, 500.0);
+const ROW_DESC: TextStyle = TextStyle::new(12.0, 400.0);
+const GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
+const NAV_LABEL: TextStyle = TextStyle::new(13.0, 500.0);
+const NAV_GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
+fn selection_color() -> Color {
+    color("#3b82f6").alpha(0.45)
+}
+
 /// t3code `SettingsSidebarNav`: `w-60` = 15rem = 240pt。
 pub const SETTINGS_NAV_W: f32 = 240.0;
 
@@ -166,13 +178,11 @@ pub fn open(s: &mut AppState) {
     s.settings_open = true;
     s.settings_section = SettingsSection::General;
     s.settings_search.text.clear();
-    s.settings_search.set_caret(0);
 }
 
 pub fn close(s: &mut AppState) {
     s.settings_open = false;
     s.settings_search.text.clear();
-    s.settings_search.set_caret(0);
 }
 
 fn section_matches(section: SettingsSection, query: &str) -> bool {
@@ -219,9 +229,10 @@ fn nav_button(
         .child(icon(section.icon(), 16.0).color(p.icon_muted))
         .child(
             text(label)
-                .font(type_::BODY)
+                .font(NAV_LABEL)
                 .color(if selected { p.fg } else { p.muted })
-                .selectable(true),
+                .selectable(true)
+                .selection_color(selection_color()),
         )
 }
 
@@ -244,7 +255,8 @@ fn settings_nav_footer(p: Palette) -> El {
             text("Sign in to T3 Connect")
                 .font(type_::BODY)
                 .color(p.muted)
-                .selectable(true),
+                .selectable(true)
+                .selection_color(selection_color()),
         )
 }
 
@@ -334,10 +346,11 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
             group = group.child(
                 text(*title)
                     .key(format!("settings-nav-group-{group_idx}-heading"))
-                    .font(type_::LABEL)
+                    .font(NAV_GROUP_HEADING)
                     .color(p.muted.alpha(0.8))
                     .px(8.0)
-                    .selectable(true),
+                    .selectable(true)
+                    .selection_color(selection_color()),
             );
         }
         for section in visible {
@@ -360,7 +373,8 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
                 .color(p.muted)
                 .px(8.0)
                 .py(24.0)
-                .selectable(true),
+                .selectable(true)
+                .selection_color(selection_color()),
         );
     }
     col()
@@ -368,13 +382,9 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
         .w(SETTINGS_NAV_W)
         .h_full()
         .fill(p.nav)
-        .child(
-            nav_list
-                .scroll(rune::ScrollSpec {
-                    stick_bottom: false,
-                })
-                .selection_group(true),
-        )
+        .child(nav_list.scroll(rune::ScrollSpec {
+            stick_bottom: false,
+        }))
         .child(settings_nav_footer(p))
 }
 
@@ -386,8 +396,7 @@ fn settings_group(key: &str, rows: Vec<El>, p: Palette) -> El {
         .w_full()
         .radius(12.0)
         .border(1.0, color("#262626"))
-        .fill(color("#0d0d0d"))
-        .selection_group(true);
+        .fill(color("#0d0d0d"));
     for (idx, item) in rows.into_iter().enumerate() {
         if idx > 0 {
             group = group.child(el().w_full().h(1.0).fill(p.divider));
@@ -415,9 +424,10 @@ fn settings_section(
         .items_center()
         .child(
             text(title.to_owned())
-                .font(type_::TITLE)
+                .font(SECTION_TITLE)
                 .color(p.fg)
-                .selectable(true),
+                .selectable(true)
+                .selection_color(selection_color()),
         )
         .child(el().grow(1.0));
     if let Some(action) = header_action {
@@ -449,20 +459,23 @@ fn settings_row(
             text(title.to_owned())
                 .font(type_::BODY)
                 .color(p.fg)
-                .selectable(true),
+                .selectable(true)
+                .selection_color(selection_color()),
         )
         .child(
             text(description.to_owned())
                 .font(type_::LABEL)
                 .color(p.muted)
-                .selectable(true),
+                .selectable(true)
+                .selection_color(selection_color()),
         );
     if let Some(status) = status {
         left = left.child(
             text(status.to_owned())
                 .font(type_::LABEL)
                 .color(p.muted)
-                .selectable(true),
+                .selectable(true)
+                .selection_color(selection_color()),
         );
     }
     let mut r = row()
@@ -472,7 +485,6 @@ fn settings_row(
         .py(12.0)
         .gap(32.0)
         .items_center()
-        .selection_group(true)
         .child(left);
     if let Some(control) = control {
         r = r.child(control);
@@ -503,7 +515,13 @@ fn action_button(
         .role("button")
         .label(label)
         .on_press(handler)
-        .child(text(label).font(type_::LABEL).color(p.fg).selectable(true))
+        .child(
+            text(label)
+                .font(type_::LABEL)
+                .color(p.fg)
+                .selectable(true)
+                .selection_color(selection_color()),
+        )
 }
 
 /// t3code `EnvironmentRow`：`grid-cols-[auto_minmax(0,1fr)_auto]`、
@@ -530,6 +548,8 @@ struct EnvironmentRowData<'a> {
     label: &'a str,
     subtitle: &'a str,
     enabled: bool,
+    /// 已保存环境行右侧的 Pin / Switch / More 操作；LB/PR 行只传 Select，不带这组操作。
+    saved_actions: bool,
     pinned: bool,
     active: bool,
 }
@@ -568,6 +588,7 @@ fn environment_row(data: EnvironmentRowData<'_>, p: Palette) -> El {
         label,
         subtitle,
         enabled,
+        saved_actions,
         pinned,
         active,
     } = data;
@@ -585,7 +606,6 @@ fn environment_row(data: EnvironmentRowData<'_>, p: Palette) -> El {
         .py(10.0)
         .gap(12.0)
         .items_center()
-        .selection_group(true)
         .child(icon(kind.icon(), 16.0).color(p.icon_muted))
         .child(
             col()
@@ -596,60 +616,65 @@ fn environment_row(data: EnvironmentRowData<'_>, p: Palette) -> El {
                     text(label.to_owned())
                         .font(type_::BODY)
                         .color(p.fg)
-                        .selectable(true),
+                        .selectable(true)
+                        .selection_color(selection_color()),
                 )
                 .child(
                     text(subtitle.to_owned())
                         .font(type_::LABEL)
                         .color(if enabled { p.muted } else { p.muted.alpha(0.6) })
-                        .selectable(true),
+                        .selectable(true)
+                        .selection_color(selection_color()),
                 ),
-        )
-        .child(
-            row()
-                .key(format!("{key}-pin"))
-                .w(22.0)
-                .h(22.0)
-                .radius(5.0)
-                .center()
-                .hover(p.hover)
-                .role("button")
-                .label(if pinned { "Unpin" } else { "Pin" })
-                .on_press(move |s: &mut AppState, _: &mut Tx| {
-                    s.env_catalog.set_pinned(&env_id_pin, !pinned);
-                    persist_env_catalog(s);
-                })
-                .child(icon(pin_glyph, 14.0).color(pin_color)),
-        )
-        .child(switch_el(
-            format!("{key}-switch"),
-            enabled,
-            p,
-            move |s: &mut AppState, _: &mut Tx| {
-                s.env_catalog.set_enabled(&env_id, !enabled);
-                persist_env_catalog(s);
-            },
-        ))
-        .child(
-            row()
-                .key(format!("{key}-more"))
-                .w(22.0)
-                .h(22.0)
-                .radius(5.0)
-                .center()
-                .hover(p.hover)
-                .role("button")
-                .label("More actions")
-                .on_press(move |s: &mut AppState, _: &mut Tx| {
-                    s.env_routes_open =
-                        if s.env_routes_open.as_ref().map(|(id, _)| id) == Some(&env_id_more) {
-                            None
-                        } else {
-                            Some((env_id_more.clone(), more_anchor.clone()))
-                        };
-                })
-                .child(icon(&icons::ELLIPSIS, 14.0).color(p.icon_muted)),
         );
+    if saved_actions {
+        r = r
+            .child(
+                row()
+                    .key(format!("{key}-pin"))
+                    .w(22.0)
+                    .h(22.0)
+                    .radius(5.0)
+                    .center()
+                    .hover(p.hover)
+                    .role("button")
+                    .label(if pinned { "Unpin" } else { "Pin" })
+                    .on_press(move |s: &mut AppState, _: &mut Tx| {
+                        s.env_catalog.set_pinned(&env_id_pin, !pinned);
+                        persist_env_catalog(s);
+                    })
+                    .child(icon(pin_glyph, 14.0).color(pin_color)),
+            )
+            .child(switch_el(
+                format!("{key}-switch"),
+                enabled,
+                p,
+                move |s: &mut AppState, _: &mut Tx| {
+                    s.env_catalog.set_enabled(&env_id, !enabled);
+                    persist_env_catalog(s);
+                },
+            ))
+            .child(
+                row()
+                    .key(format!("{key}-more"))
+                    .w(22.0)
+                    .h(22.0)
+                    .radius(5.0)
+                    .center()
+                    .hover(p.hover)
+                    .role("button")
+                    .label("More actions")
+                    .on_press(move |s: &mut AppState, _: &mut Tx| {
+                        s.env_routes_open =
+                            if s.env_routes_open.as_ref().map(|(id, _)| id) == Some(&env_id_more) {
+                                None
+                            } else {
+                                Some((env_id_more.clone(), more_anchor.clone()))
+                            };
+                    })
+                    .child(icon(&icons::ELLIPSIS, 14.0).color(p.icon_muted)),
+            );
+    }
     if active {
         r = r.child(
             el().key(active_key)
@@ -718,40 +743,54 @@ fn folded_settings_section(
     summary: &str,
     p: Palette,
     on_toggle: impl Fn(&mut AppState, &mut Tx) + 'static,
+    control: Option<El>,
     body: Option<El>,
 ) -> El {
+    let open = body.is_some();
+    let chevron = icon(&icons::CHEVRON_RIGHT, 16.0)
+        .color(p.muted)
+        .rotate(if open {
+            std::f32::consts::FRAC_PI_2
+        } else {
+            0.0
+        });
+    let mut header = row()
+        .key(format!("{key}-header"))
+        .w_full()
+        .min_h(44.0)
+        .px(16.0)
+        .gap(8.0)
+        .items_center()
+        .role("button")
+        .label(title.to_owned())
+        .on_press(on_toggle)
+        .child(chevron)
+        .child(
+            text(title.to_owned())
+                .font(ROW_TITLE)
+                .color(p.fg)
+                .selectable(true)
+                .selection_color(selection_color()),
+        )
+        .child(
+            text(summary.to_owned())
+                .font(ROW_DESC)
+                .color(p.muted)
+                .grow(1.0)
+                .min_w(40.0)
+                .selectable(true)
+                .selection_color(selection_color()),
+        );
+    if let Some(control) = control {
+        header = header.child(control);
+    }
     let mut group = col()
         .key(key)
         .w_full()
         .radius(12.0)
         .border(1.0, color("#262626"))
         .fill(color("#0d0d0d"))
-        .selection_group(true)
-        .child(
-            row()
-                .key(format!("{key}-header"))
-                .w_full()
-                .h(44.0)
-                .px(16.0)
-                .gap(8.0)
-                .items_center()
-                .role("button")
-                .label(title.to_owned())
-                .on_press(on_toggle)
-                .child(icon(&icons::CHEVRON_RIGHT, 16.0).color(p.muted))
-                .child(
-                    text(title.to_owned())
-                        .font(type_::BODY)
-                        .color(p.fg)
-                        .selectable(true),
-                )
-                .child(
-                    text(summary.to_owned())
-                        .font(type_::LABEL)
-                        .color(p.muted)
-                        .selectable(true),
-                ),
-        );
+        .child(header);
     if let Some(body) = body {
         group = group
             .child(el().w_full().h(1.0).fill(p.divider))
@@ -775,19 +814,22 @@ fn settings_header(s: &AppState, p: Palette) -> El {
             text("Settings")
                 .font(type_::BODY)
                 .color(p.muted)
-                .selectable(true),
+                .selectable(true)
+                .selection_color(selection_color()),
         )
         .child(
             text("/")
                 .font(type_::BODY)
                 .color(p.icon_muted)
-                .selectable(true),
+                .selectable(true)
+                .selection_color(selection_color()),
         )
         .child(
             text(s.settings_section.label().to_owned())
                 .font(type_::BODY)
                 .color(p.fg)
-                .selectable(true),
+                .selectable(true)
+                .selection_color(selection_color()),
         )
         .child(el().grow(1.0))
         .child(
@@ -823,8 +865,7 @@ fn settings_content(s: &AppState, p: Palette) -> El {
         .grow(1.0)
         .min_h(0.0)
         .gap(32.0)
-        .py(24.0)
-        .selection_group(true);
+        .py(24.0);
     match s.settings_section {
         SettingsSection::General => {
             body = body.child(settings_page_container(
@@ -1104,7 +1145,13 @@ fn env_action_button(
         .role("button")
         .label(label)
         .on_press(handler)
-        .child(text(label).font(type_::LABEL).color(p.fg).selectable(true))
+        .child(
+            text(label)
+                .font(type_::LABEL)
+                .color(p.fg)
+                .selectable(true)
+                .selection_color(selection_color()),
+        )
 }
 
 fn env_text_field(
@@ -1122,7 +1169,8 @@ fn env_text_field(
             text(label.to_owned())
                 .font(type_::LABEL)
                 .color(p.muted)
-                .selectable(true),
+                .selectable(true)
+                .selection_color(selection_color()),
         )
         .child(
             row()
@@ -1174,7 +1222,8 @@ fn environments_page(s: &AppState, p: Palette) -> El {
             text("Add environment")
                 .font(type_::LABEL)
                 .color(p.fg)
-                .selectable(true),
+                .selectable(true)
+                .selection_color(selection_color()),
         );
 
     // 对齐 `orderPinnedEnvironmentsFirst`：Pinned 在前，Other environments 在后。
@@ -1233,6 +1282,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                 label: &target.label,
                 subtitle: &subtitle,
                 enabled,
+                saved_actions: true,
                 pinned,
                 active: is_current && connected && enabled,
             },
@@ -1256,6 +1306,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                     "Remote link · Disconnected"
                 },
                 enabled: true,
+                saved_actions: true,
                 pinned: true,
                 active: connected,
             },
@@ -1267,7 +1318,6 @@ fn environments_page(s: &AppState, p: Palette) -> El {
         .key("env-page")
         .w(SETTINGS_PAGE_W)
         .gap(16.0)
-        .selection_group(true)
         .child(settings_section(
             "env-section",
             "Environments",
@@ -1333,7 +1383,8 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                     text(s.env_error.clone())
                         .font(type_::LABEL)
                         .color(color("#f87171"))
-                        .selectable(true),
+                        .selectable(true)
+                        .selection_color(selection_color()),
                 ),
             );
         }
@@ -1394,54 +1445,69 @@ fn environments_page(s: &AppState, p: Palette) -> El {
         ));
     }
 
-    let lb_summary = if s.env_load_balancing_open {
-        if s.env_client_settings.load_balancing_enabled {
-            "On"
-        } else {
-            "Off"
-        }
-    } else if s.env_client_settings.load_balancing_enabled {
-        "On"
-    } else {
-        "Off"
-    };
+    // t3code `LoadBalancingSettings`：折叠标题行右侧常驻 Switch，
+    // 展开后是 12px 说明段 + 每个环境的 `EnvironmentRow`（偏好 Select）。
+    let lb_enabled = s.env_client_settings.load_balancing_enabled;
+    let lb_summary = if lb_enabled { "On" } else { "Off" };
+    let lb_control = switch_el(
+        "env-load-balancing-switch".to_owned(),
+        lb_enabled,
+        p,
+        |s: &mut AppState, _: &mut Tx| {
+            s.env_client_settings.load_balancing_enabled =
+                !s.env_client_settings.load_balancing_enabled;
+            persist_client_settings(s);
+        },
+    );
     let lb_body = if s.env_load_balancing_open {
         let mut lb_rows: Vec<El> = vec![
-            setting_row(
-                "Load balancing",
-                "New threads in shared projects start on the machine with the most free CPU and memory.",
-                lb_summary,
-                p,
-            ),
-            settings_row(
-                "env-load-balancing-toggle",
-                "Automatically balance load",
-                "Use each environment's preference to distribute new threads.",
-                None,
-                Some(switch_el(
-                    "env-load-balancing-switch".to_owned(),
-                    s.env_client_settings.load_balancing_enabled,
-                    p,
-                    |s: &mut AppState, _: &mut Tx| {
-                        s.env_client_settings.load_balancing_enabled =
-                            !s.env_client_settings.load_balancing_enabled;
-                        persist_client_settings(s);
-                    },
-                )),
-                p,
-            ),
+            row()
+                .key("env-load-balancing-description")
+                .w_full()
+                .px(16.0)
+                .py(10.0)
+                .child(
+                    text(
+                        "New threads in shared projects start on the machine with the most free CPU and memory, weighted by each machine's preference."
+                            .to_owned(),
+                    )
+                    .font(ROW_DESC)
+                    .color(p.muted)
+                    .max_w(SETTINGS_PAGE_W - 32.0)
+                    .wrap()
+                    .selectable(true)
+                    .selection_color(selection_color()),
+                ),
         ];
         for (idx, target) in targets.iter().enumerate() {
             let weight = s.env_client_settings.weight_for(&target.environment_id);
             let id = target.environment_id.clone();
-            lb_rows.push(settings_row(
-                &format!("env-lb-row-{idx}"),
-                &target.label,
-                "Load preference",
-                Some(environments::load_preference_label(weight)),
-                Some(env_action_button(
+            lb_rows.push(
+                environment_row(
+                    EnvironmentRowData {
+                        key: format!("env-lb-row-{idx}"),
+                        environment_id: &target.environment_id,
+                        kind: if target.environment_id == current_id {
+                            EnvironmentKind::Laptop
+                        } else {
+                            EnvironmentKind::Server
+                        },
+                        label: &target.label,
+                        subtitle: if target.environment_id == current_id {
+                            "This machine"
+                        } else {
+                            "Remote link"
+                        },
+                        enabled: true,
+                        saved_actions: false,
+                        pinned: false,
+                        active: false,
+                    },
+                    p,
+                )
+                .child(env_action_button(
                     &format!("env-lb-cycle-{idx}"),
-                    "Change",
+                    environments::load_preference_label(weight),
                     p,
                     move |s: &mut AppState, _: &mut Tx| {
                         let current = s.env_client_settings.weight_for(&id);
@@ -1454,16 +1520,15 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                         persist_client_settings(s);
                     },
                 )),
-                p,
-            ));
+            );
         }
-        Some(settings_section(
-            "env-load-balancing-body",
-            "Load balancing",
-            None,
-            lb_rows,
-            p,
-        ))
+        Some(
+            lb_rows
+                .into_iter()
+                .fold(col().key("env-load-balancing-body").w_full(), |c, r| {
+                    c.child(r)
+                }),
+        )
     } else {
         None
     };
@@ -1475,9 +1540,12 @@ fn environments_page(s: &AppState, p: Palette) -> El {
         |s: &mut AppState, _: &mut Tx| {
             s.env_load_balancing_open = !s.env_load_balancing_open;
         },
+        Some(lb_control),
         lb_body,
     ));
 
+    // t3code `PullRequestRoutingSettings`：折叠标题 + 摘要，展开后是说明段 +
+    // 每个环境的 `EnvironmentRow`（权限 Select）。
     let mut pr_summary = "Off".to_owned();
     for target in &targets {
         let perm = s.env_catalog.pr_permission(&target.environment_id);
@@ -1491,12 +1559,25 @@ fn environments_page(s: &AppState, p: Palette) -> El {
         }
     }
     let pr_body = if s.env_pr_routing_open {
-        let mut pr_rows = vec![setting_row(
-            "Pull request sharing",
-            "Machines you trust here can read PR data through each other's source control access.",
-            &pr_summary,
-            p,
-        )];
+        let mut pr_rows: Vec<El> = vec![
+            row()
+                .key("env-pr-routing-description")
+                .w_full()
+                .px(16.0)
+                .py(10.0)
+                .child(
+                    text(
+                        "Machines you trust here can read PR data through each other's source control access. Enable both machines. Read and act may use broader permissions than the machine that owns them. This applies only to this device."
+                            .to_owned(),
+                    )
+                    .font(ROW_DESC)
+                    .color(p.muted)
+                    .max_w(SETTINGS_PAGE_W - 32.0)
+                    .wrap()
+                    .selectable(true)
+                    .selection_color(selection_color()),
+                ),
+        ];
         for (idx, target) in targets.iter().enumerate() {
             let perm = s
                 .env_catalog
@@ -1508,14 +1589,33 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                 "read-write" => "Read and act",
                 _ => "Off",
             };
-            pr_rows.push(settings_row(
-                &format!("env-pr-row-{idx}"),
-                &target.label,
-                "Pull request routing permission",
-                Some(label),
-                Some(env_action_button(
+            let subtitle = if target.environment_id == current_id {
+                "This machine"
+            } else {
+                "Remote link"
+            };
+            pr_rows.push(
+                environment_row(
+                    EnvironmentRowData {
+                        key: format!("env-pr-row-{idx}"),
+                        environment_id: &target.environment_id,
+                        kind: if target.environment_id == current_id {
+                            EnvironmentKind::Laptop
+                        } else {
+                            EnvironmentKind::Server
+                        },
+                        label: &target.label,
+                        subtitle,
+                        enabled: true,
+                        saved_actions: false,
+                        pinned: false,
+                        active: false,
+                    },
+                    p,
+                )
+                .child(env_action_button(
                     &format!("env-pr-cycle-{idx}"),
-                    "Change",
+                    label,
                     p,
                     move |s: &mut AppState, _: &mut Tx| {
                         let next = match s.env_catalog.pr_permission(&id) {
@@ -1527,16 +1627,13 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                         persist_env_catalog(s);
                     },
                 )),
-                p,
-            ));
+            );
         }
-        Some(settings_section(
-            "env-pr-routing-body",
-            "Pull request sharing",
-            None,
-            pr_rows,
-            p,
-        ))
+        Some(
+            pr_rows
+                .into_iter()
+                .fold(col().key("env-pr-routing-body").w_full(), |c, r| c.child(r)),
+        )
     } else {
         None
     };
@@ -1548,6 +1645,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
         |s: &mut AppState, _: &mut Tx| {
             s.env_pr_routing_open = !s.env_pr_routing_open;
         },
+        None,
         pr_body,
     ));
 
@@ -1577,14 +1675,14 @@ fn sharing_access_page(s: &AppState, p: Palette) -> El {
             text("Create link")
                 .font(type_::LABEL)
                 .color(p.fg)
-                .selectable(true),
+                .selectable(true)
+                .selection_color(selection_color()),
         );
 
     let page = col()
         .key("access-page")
         .w(SETTINGS_PAGE_W)
         .gap(32.0)
-        .selection_group(true)
         .child(settings_section(
             "access-clients-section",
             "Clients",
@@ -1661,9 +1759,10 @@ fn env_group_heading(key: &'static str, title: &'static str, p: Palette) -> El {
         .fill(color("#141414"))
         .child(
             text(title.to_owned())
-                .font(type_::LABEL)
+                .font(GROUP_HEADING)
                 .color(p.muted)
-                .selectable(true),
+                .selectable(true)
+                .selection_color(selection_color()),
         )
 }
 fn env_add_dialog_inputs(s: &AppState, p: Palette) -> El {
@@ -1710,6 +1809,9 @@ pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
         );
     let panel = col()
         .key("settings-panel")
+        // 模态打开时焦点落在面板本身而不是搜索框：否则焦点中的 TextEdit 会
+        // 阻止同一模态内静态文本的双击/划词选择（Rune 的 modal focus + selection 交互）。
+        .autofocus()
         .w(1120.0)
         .h(680.0)
         .radius(16.0)

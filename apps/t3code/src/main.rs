@@ -1046,7 +1046,7 @@ fn timeline(s: &AppState, t: &tok::Theme) -> El {
         card = if md.trim().is_empty() {
             card.child(text("—").font(type_::BODY).color(t.text_secondary))
         } else {
-            card.child(Markdown::new(md).build(&kit))
+            card.child(Markdown::new(md).selectable(true).build(&kit))
         };
         col_el = col_el.child(card);
     }

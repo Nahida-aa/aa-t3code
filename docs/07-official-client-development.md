@@ -268,3 +268,19 @@
       页（`ConnectionsSettings.tsx:1761`），故保持原位避免与上游偏离。
       `just prove` 新增 `--sharing-access` 段，并在通用设置断言中校验
       `settings-header`、`settings-search-kbd`、Sharing & access / Maintenance 导航入口。
+- [x] Environments 收尾对齐与设置文本选择修复（对齐 t3code v0.1.18
+      [EnvironmentRow.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/EnvironmentRow.tsx)、
+      [FoldedSettingsSection.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/FoldedSettingsSection.tsx)、
+      [LoadBalancingSettings.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/LoadBalancingSettings.tsx)、
+      [PullRequestRoutingSettings.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/PullRequestRoutingSettings.tsx)）：
+      `environment_row` 抽出纯身份行，`saved_actions` 只给已保存环境行加
+      Pin / Switch / More，LB / PR 展开行仅保留右侧 `Select`（对应上游
+      `EnvironmentRow` 的 `children` 插槽）；折叠标题补充 `ChevronRight` 展开旋转
+      90°、摘要 `grow`、`Load balancing` Switch 位于折叠头右侧控制位；
+      两段折叠说明段以 `max_w(SETTINGS_PAGE_W - 32).wrap()` 在容器内换行，
+      不再溢出右边；设置文字统一起用上游 Tailwind 字体标度与显式选区颜色。
+      设置文本无法双击/划片段的根因是模态打开时焦点自动落到带 `on_edit` 的
+      `settings-search`（Rune modal focus + 聚焦 TextEdit 会阻止同模态内静态文本
+      选择）；在 `settings-panel` 上标记 `.autofocus()` 让焦点落在面板本身，
+      双击选词与拖选片段即恢复（最小 Rune 应用 A/B 复现并验证）。
+      `just prove` 新增 `--selection` 段断言 `Settings` 双击选词与 `Environ` 片段拖选。

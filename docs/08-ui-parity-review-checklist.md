@@ -76,7 +76,7 @@
 提交前必须全部通过：
 - `just check`：fmt + clippy `-D warnings` + 单测
 - `just e2e`：真实 server 集成测试（需 `just dev-server` 常开）
-- `just prove`：14 段 `--tree` 结构断言（warnings=0）+ `--snap` 外观证据
+- `just prove`：19 段 `--tree` 结构断言（warnings=0）+ `--snap` 外观证据
 
 `just prove` 已覆盖的关键回归：
 窗口按钮静止填充透明、折叠侧边栏后三键不消失、`backdropBlur=4`、Labs 与登录入口、

@@ -7,8 +7,8 @@ use t3_ui::theme;
 
 use crate::app::{AppState, TITLEBAR_H, persist_ui};
 
-use crate::chrome::{caption_buttons, sidebar_icon_button};
-use crate::right_panel::right_panel_toggle;
+use super::right_panel::right_panel_toggle;
+use super::{caption_buttons, sidebar_icon_button};
 
 /// 标题栏：参考 aacode `TitleBar` 的右槽（状态文字 → 右面板切换 → 右侧窗口按钮）。
 /// 右面板展开时隐藏右槽与右侧窗口按钮（由右面板 header 接管）。

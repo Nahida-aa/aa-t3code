@@ -1,5 +1,7 @@
 //! 左侧栏：t3code 桌面侧边栏的搜索、项目筛选、线程列表与拖拽宽度。
 
+pub(crate) mod projects_menu;
+
 use aa_ui_rune::icons;
 use rune::tok::{self, type_};
 use rune::{

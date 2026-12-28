@@ -7,7 +7,7 @@ use t3_ui::theme;
 
 use crate::app::{AppState, TITLEBAR_H, persist_ui};
 
-use crate::chrome::{caption_buttons, sidebar_icon_button};
+use super::{caption_buttons, sidebar_icon_button};
 
 /// 与 `sidebar-toggle` 共用 `sidebar_icon_button`，保证尺寸/配色永不漂移。
 pub(crate) fn right_panel_toggle(s: &AppState, _t: &tok::Theme) -> El {

@@ -22,12 +22,16 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | --- | --- | --- |
 | `main.rs` | 极薄入口：声明模块并组装 `AppSpec`（窗口尺寸、`app::initial`、`app::poll`、`app::view`、titlebar） | 不在这里写状态或视图逻辑 |
 | `app.rs` | `AppState`、连接启动/持久化、`poll`、shell 投影、侧边栏宽度/时间格式/线程过滤等纯派生、根视图 `view()` 装配 | 纯状态派生函数可直接单测；视图只读状态 |
-| `sidebar.rs` | 左侧栏搜索、Projects 菜单入口、线程列表、拖拽宽度 rail | 过滤逻辑调用 `app::thread_visible` |
-| `session.rs` / `composer.rs` | 会话统计行、timeline、消息输入与发送 | 只读状态 + 回调修改 |
-| `titlebar.rs` / `right_panel.rs` | 标题栏面包屑/右面板切换/窗口按钮；右面板头与拖拽宽度 | 共用 `chrome.rs` |
-| `chrome.rs` | 共享 chrome：窗口按钮、侧边栏图标按钮、项目图标 | 跨视图复用的唯一入口 |
-| `projects_menu.rs` | Projects 范围弹出菜单 | 与侧边栏 `sidebar-projects` 锚点对应 |
-| `settings.rs` | 设置模态：导航、General / Appearance / Environments / Sharing & access / Maintenance / Labs / About、select 菜单、dialog | 通用行/按钮/开关走 `t3_ui::settings`，字体族行走 `font_family_row`；不要按 key 字符串在回调里分发字段 |
+| `sidebar/mod.rs` | 左侧栏搜索、Projects 菜单入口、线程列表、拖拽宽度 rail | 过滤逻辑调用 `app::thread_visible` |
+| `sidebar/projects_menu.rs` | Projects 范围弹出菜单 | 与侧边栏 `sidebar-projects` 锚点对应 |
+| `session/mod.rs` / `session/timeline.rs` / `session/composer.rs` | 会话统计行、timeline、消息输入与发送 | 只读状态 + 回调修改 |
+| `chrome/mod.rs` / `chrome/titlebar.rs` / `chrome/right_panel.rs` | 共享窗口按钮/图标按钮/项目图标；标题栏；右面板 | 共用 `chrome` 内的唯一入口 |
+| `settings/mod.rs` | 设置模态壳：导航、页面分发（含 Maintenance/Labs/About）、select/弹层装配、`build_dialog`、共享类型与常量 | 通用行/按钮/开关走 `t3_ui::settings`；不要按 key 字符串在回调里分发字段 |
+| `settings/general.rs` | General 页与显示下拉菜单 | |
+| `settings/appearance.rs` | Appearance 页（主题/对比度/Typography） | 字体族行走 `font_family_row` |
+| `settings/environments_page.rs` | Environments 列表、环境行、添加表单、本机环境开关与确认弹窗 | |
+| `settings/environments_map.rs` | Environments 的 `FleetCanvas` 地图视图与连线 | |
+| `settings/sharing.rs` | Sharing & access 页 | |
 | `prefs.rs` | `UiPrefs` 持久化（`$AA_T3CODE_STATE/ui.json` 或 XDG） | `AA_T3CODE_STATE` 按目录解释；有 UI 暂无消费者的字段必须写显式占位注释 |
 | `environments.rs` | `ConnectionCatalogDocument` / `ClientSettings` 持久化、配对流程、`state_dir()` | 与 `prefs.rs` 共用 `state_dir/state_path` |
 

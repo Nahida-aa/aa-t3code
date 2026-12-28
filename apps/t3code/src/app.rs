@@ -688,7 +688,7 @@ pub(crate) fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     // 全高侧边栏（纯黑）+ 右侧主区域（#0a0a0a）：两者背景不同，中间 1px 分割线全高。
     // 设置以模态对话框叠在会话之上（t3code AppRouteModal），会话内容仍在背景中。
     let mut layer = Vec::new();
-    crate::projects_menu::projects_menu(s, &mut layer);
+    crate::sidebar::projects_menu::projects_menu(s, &mut layer);
     if s.settings_open {
         settings::build_dialog(s, &mut layer);
     }
@@ -709,11 +709,11 @@ pub(crate) fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .fill(t.bg)
-                .child(crate::titlebar::titlebar(s, cx, &t))
+                .child(crate::chrome::titlebar::titlebar(s, cx, &t))
                 .child(crate::session::session_view(s, &t)),
         )
         .child(if s.right_panel_open {
-            crate::right_panel::right_panel(s, &t)
+            crate::chrome::right_panel::right_panel(s, &t)
         } else {
             el()
         })

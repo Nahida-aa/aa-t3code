@@ -11,15 +11,11 @@
 
 mod app;
 mod chrome;
-mod composer;
 mod environments;
 mod prefs;
-mod projects_menu;
-mod right_panel;
 mod session;
 mod settings;
 mod sidebar;
-mod titlebar;
 
 use rune::{App, AppSpec, Titlebar};
 

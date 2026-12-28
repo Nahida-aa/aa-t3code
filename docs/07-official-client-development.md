@@ -401,3 +401,8 @@
       其余按功能平铺在 `apps/t3code/src/`：`chrome.rs`、`sidebar.rs`、`session.rs`、`composer.rs`、
       `projects_menu.rs`、`titlebar.rs`、`right_panel.rs`（不造通用的 `view/` 目录）。
       清理了按源码字符串计数（`include_str!("main.rs")`）的脆弱测试。
+- [x] 按功能目录整理模块（2026-12-28）：平铺文件改为 `sidebar/`（`mod.rs` + `projects_menu.rs`）、
+      `session/`（`mod.rs` + `timeline.rs` + `composer.rs`）、`chrome/`（`mod.rs` + `titlebar.rs` +
+      `right_panel.rs`）、`settings/`（`mod.rs` 壳/导航/弹层 + `general.rs` + `appearance.rs` +
+      `environments_page.rs` + `environments_map.rs` + `sharing.rs`）；根视图仍在 `app.rs`，
+      `main.rs` 保持入口；不留通用 `view/` 目录。

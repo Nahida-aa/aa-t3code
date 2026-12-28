@@ -2,7 +2,8 @@
 #
 # 独立 workspace：Rune 是 pre-release，按 git rev 固定，不并入其他 workspace。
 # 目录分层参考 opencode/packages/desktop 与 aa-audio-edit：
-#   apps/t3code/        Rune AppSpec + 按功能拆分的视图与交互
+#   apps/desktop/       Rune 桌面端 AppSpec + 按功能拆分的视图与交互
+#   apps/web/           web 客户端薄入口占位（wasm32，后续开发）
 #   crates/t3_protocol/ WS 帧、effect/rpc JSON 消息、分块与心跳（纯 Rust）
 #   crates/t3_contracts/serde 类型：ServerConfig / ShellStreamItem / ThreadStreamItem 等
 #   crates/t3_ui/       t3code 专属可复用 Rune UI 组件（主题、Settings 原语、项目图标）
@@ -10,7 +11,8 @@
 [workspace]
 resolver = "3"
 members = [
-    "apps/t3code",
+    "apps/desktop",
+    "apps/web",
     "crates/t3_protocol",
     "crates/t3_contracts",
     "crates/t3_client",
@@ -29,9 +31,9 @@ t3_protocol = { path = "crates/t3_protocol" }
 t3_client = { path = "crates/t3_client" }
 t3_ui = { path = "crates/t3_ui" }
 
-# 与 aa-audio-edit 及本地 rune 克隆 HEAD 保持同一 rev。
-rune = { git = "https://github.com/anomalyco/rune", rev = "9041fe22435887699c7633a6704f344622146b48" }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "9041fe22435887699c7633a6704f344622146b48", default-features = false }
+# 与本地 rune 克隆 HEAD 保持同一 rev（aa-audio-edit 仍为旧 rev，跟进时再对齐）。
+rune = { git = "https://github.com/anomalyco/rune", rev = "d04aa428d1ea50281e3973116af439692e8b488f" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "d04aa428d1ea50281e3973116af439692e8b488f", default-features = false }
 
 # 跨 app 复用的 Rune 基础组件（独立 workspace，不污染主 lock）。
 aa_ui_rune = { path = "/home/aa/repos/lib_ls/aa-stack/packages/ui/aa_ui_rune" }

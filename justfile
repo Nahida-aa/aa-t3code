@@ -32,28 +32,28 @@ dev-server: dev-token
 # 单独启动 Rune 客户端（需先在另一个终端执行 just dev-server）
 # 无参数也能启动，但会显示“未提供凭据”，需 --server / --token 才能连上 dev server。
 dev-client: dev-token
-    cargo run -p aa-t3code -- --server=http://127.0.0.1:{{server_port}} --token="$(cat {{token_file}})"
+    cargo run -p aa-t3code-desktop -- --server=http://127.0.0.1:{{server_port}} --token="$(cat {{token_file}})"
 
 # 热更新开发：函数体改动 live patch，结构性改动自动重建重启。
 # 需先在另一个终端执行 just dev-server。
 dev-hot: dev-token
-    cd "{{justfile_directory()}}" && rune dev --manifest-path apps/t3code/Cargo.toml --no-interactive -- --server=http://127.0.0.1:{{server_port}} --token="$(cat {{token_file}})"
+    cd "{{justfile_directory()}}" && rune dev --manifest-path apps/desktop/Cargo.toml --no-interactive -- --server=http://127.0.0.1:{{server_port}} --token="$(cat {{token_file}})"
 
 # 用已有凭据连接指定 server（token 或 wsTicket 二选一）
 connect-token token:
-    cargo run -p aa-t3code -- --server=http://127.0.0.1:{{server_port}} --token="{{token}}"
+    cargo run -p aa-t3code-desktop -- --server=http://127.0.0.1:{{server_port}} --token="{{token}}"
 
 connect-ticket ticket:
-    cargo run -p aa-t3code -- --server=http://127.0.0.1:{{server_port}} --ws-ticket="{{ticket}}"
+    cargo run -p aa-t3code-desktop -- --server=http://127.0.0.1:{{server_port}} --ws-ticket="{{ticket}}"
 
 # 快速静态检查：格式、clippy、编译与单测（不依赖服务端）
 check:
     cargo fmt --all --check
     cargo clippy --workspace --offline --all-targets -- -D warnings
-    cargo test -p t3_protocol -p t3_contracts -p t3_client -p t3_ui -p aa-t3code --offline
+    cargo test -p t3_protocol -p t3_contracts -p t3_client -p t3_ui -p aa-t3code-desktop -p aa-t3code-web --offline
 
 test:
-    cargo test -p t3_protocol -p t3_contracts -p t3_client -p t3_ui -p aa-t3code --offline
+    cargo test -p t3_protocol -p t3_contracts -p t3_client -p t3_ui -p aa-t3code-desktop -p aa-t3code-web --offline
 
 # 端到端换票/订阅/命令验证（需先在另一个终端执行 just dev-server）
 e2e:
@@ -96,8 +96,8 @@ proof_cases := " \
 
 prove base="":
     mkdir -p "{{justfile_directory()}}/tmp/proof"
-    cargo build -p aa-t3code --offline
-    ./target/debug/aa-t3code \
+    cargo build -p aa-t3code-desktop --offline
+    ./target/debug/aa-t3code-desktop \
         --snap "{{justfile_directory()}}/tmp/proof/head.png" \
         --tree "{{justfile_directory()}}/tmp/proof/tree.json" \
         --at 30.0 \
@@ -106,7 +106,7 @@ prove base="":
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/tree.json"
     set -e; for entry in {{proof_cases}}; do \
         script=${entry%%:*}; rest=${entry#*:}; tree=${rest%%:*}; check=${rest#*:}; \
-        ./target/debug/aa-t3code \
+        ./target/debug/aa-t3code-desktop \
             --script "{{justfile_directory()}}/scripts/proof/$script.json" \
             --tree "{{justfile_directory()}}/tmp/proof/$tree.json" \
             --at 30.0 \
@@ -116,6 +116,6 @@ prove base="":
     done
     @echo "proof: head.png + tree.json + 27 条 --script 断言全部通过"
     if [ -n "{{base}}" ]; then \
-        git show "{{base}}:apps/t3code/src/main.rs" > /dev/null; \
+        git show "{{base}}:apps/desktop/src/main.rs" > /dev/null; \
         echo "base={{base}} (compare manually with head.png)"; \
     fi

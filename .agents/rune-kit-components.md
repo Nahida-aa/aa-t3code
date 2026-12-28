@@ -16,7 +16,7 @@
    - `rune-kit`：通用控件与 ARIA/键盘/定位语义；
    - `t3_ui`：t3code 调色板到 `Kit` 的适配（`theme::kit`）、确需自绘的组合布局；
    - `aa_ui_rune`：rune-kit 没有的跨项目原语或资产（如 `window_buttons`、图标）；
-   - `apps/t3code`：页面组合、`AppState` 交互、绑定具体业务。
+   - `apps/desktop`：页面组合、`AppState` 交互、绑定具体业务。
 4. **不要为了「以后可能复用」抄一份到公共 crate**。先查 rune-kit 导出，再决定是否新建。
 5. 若确实 rune-kit 没有、且同时满足「跨项目」或「t3code 多视图复用」，才在对应 crate 新增，
    并在 `docs/08` 的唯一入口表登记；若只有当前页面使用，就留在该功能模块里。

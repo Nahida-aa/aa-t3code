@@ -1,0 +1,12 @@
+[package]
+name = "aa-t3code-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "aa-t3code 的 web 客户端占位包：后续作为 wasm32 Rune 薄入口，当前尚未实现"
+
+[lib]
+name = "aa_t3code_web"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]

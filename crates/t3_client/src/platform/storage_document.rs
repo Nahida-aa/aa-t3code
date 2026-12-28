@@ -2,7 +2,7 @@
 //! `packages/client-runtime/src/platform/storageDocument.ts`。
 //!
 //! 纯数据与文档内变更逻辑，不包含文件 IO 与 Rune 依赖；路径解析与读写留在
-//! `apps/t3code/src/environments.rs`。
+//! `apps/desktop/src/environments.rs`。
 
 use serde::{Deserialize, Serialize};
 

@@ -14,7 +14,7 @@
 - 先判断改动属于哪一层（见 `repo-map.md` 的分层表）：
   - 协议/类型 → `crates/t3_protocol` / `crates/t3_contracts`
   - 连接、订阅、游标、调度 → `crates/t3_client`
-  - 渲染/交互/本地偏好 → `apps/t3code`
+  - 渲染/交互/本地偏好 → `apps/desktop`
 - 涉及 UI 时先读 `docs/08-ui-parity-review-checklist.md`；涉及已有能力时读 `docs/README.md` 找到对应主题文档。
 
 ## 2. 核实事实（不要靠记忆/文档）

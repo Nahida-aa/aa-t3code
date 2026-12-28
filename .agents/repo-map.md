@@ -3,8 +3,9 @@
 ## 分层
 
 ```
-apps/t3code/        Rune 原生桌面客户端（当前已落地；多客户端中的 desktop/runed 端）
-  计划中的 apps/web、apps/mobile、apps/cli 均为客户端，各自提供平台适配
+apps/desktop/        Rune 原生桌面客户端（aa-t3code-desktop；当前已落地）
+apps/web/            web 客户端占位包（aa-t3code-web，wasm cdylib 结构；暂不开发功能）
+  计划中的 apps/ios、apps/android、apps/cli 均为客户端，各自提供平台适配
 crates/t3_client/   所有客户端共享的 Rust 客户端运行时（对应 t3code client-runtime）：auth、连接监管、状态机、投影、命令、onboarding、platform 文档
 crates/t3_contracts/ serde 类型：ServerConfig / ShellStreamItem / ThreadStreamItem / projection / ClientSettings
 crates/t3_protocol/ WS 帧、effect/rpc JSON 消息、分块与心跳
@@ -14,14 +15,14 @@ scripts/            proof 交互脚本与 check_tree.py 结构断言
 docs/               上游源码研究、官方开发流程、UI 对齐评审清单
 ```
 
-约束：**非渲染逻辑一律在 `crates/t3_client`**；`apps/t3code` 的 `view` 只读 `AppState`，网络/状态机在后台线程通过 `Receiver<ClientEvent>` 回传，`poll` 更新状态与视图。
+约束：**非渲染逻辑一律在 `crates/t3_client`**；`apps/desktop` 的 `view` 只读 `AppState`，网络/状态机在后台线程通过 `Receiver<ClientEvent>` 回传，`poll` 更新状态与视图。
 
-**多客户端边界**：共享 crate（`t3_contracts` / `t3_protocol` / `t3_client`）是**所有客户端**的共同基础，不得依赖 Rune、具体 UI 或无条件的桌面文件系统/原生 HTTP；平台能力由各客户端 app 适配。当前 `t3_client` 仍直接依赖原生 `ureq` / `tungstenite`，且 `t3_client::onboarding` 内含 HTTP 调用——接入 web/WASM 前应参考 `opencode-kit` 用 `[target.'cfg(target_arch = "wasm32")'.dependencies]` 或 feature 拆分传输与纯协议/状态。Rune 支持桌面、web(WASM)、iOS、Android，因此 GUI 端可共享 `t3_ui` 与共享视图/状态库；但**每个目标端仍应有独立薄 app 包**（`apps/t3code`、未来 `apps/web`、`apps/ios`、`apps/android`、`apps/cli`）：web 需要 wasm `cdylib` + wasm-bindgen，iOS 需要 `staticlib` + Xcode，Android 需要 `cdylib` + Gradle，CLI 不能依赖 Rune GPU 依赖图。`apps/t3code` 的 `state_paths.rs` 与文件读写是桌面端平台适配，不假定被 web/mobile/CLI 复用；共享 UI/视图从各端 app 提升到库 crate（如 `opencode-desktop` 作为 lib 被 `apps/web` 在 wasm32 依赖）。命名区分只在真实目标边界使用，共享库内靠 `cfg`/feature 处理差异。
+**多客户端边界**：共享 crate（`t3_contracts` / `t3_protocol` / `t3_client`）是**所有客户端**的共同基础，不得依赖 Rune、具体 UI 或无条件的桌面文件系统/原生 HTTP；平台能力由各客户端 app 适配。当前 `t3_client` 仍直接依赖原生 `ureq` / `tungstenite`，且 `t3_client::onboarding` 内含 HTTP 调用——接入 web/WASM 前应参考 `opencode-kit` 用 `[target.'cfg(target_arch = "wasm32")'.dependencies]` 或 feature 拆分传输与纯协议/状态。Rune 支持桌面、web(WASM)、iOS、Android，因此 GUI 端可共享 `t3_ui` 与共享视图/状态库；但**每个目标端仍应有独立薄 app 包**（`apps/desktop`、占位 `apps/web`、未来 `apps/ios`、`apps/android`、`apps/cli`）：web 需要 wasm `cdylib` + wasm-bindgen，iOS 需要 `staticlib` + Xcode，Android 需要 `cdylib` + Gradle，CLI 不能依赖 Rune GPU 依赖图。`apps/desktop` 的 `state_paths.rs` 与文件读写是桌面端平台适配，不假定被 web/mobile/CLI 复用；共享 UI/视图从各端 app 提升到库 crate（如 `opencode-desktop` 作为 lib 被 `apps/web` 在 wasm32 依赖）。命名区分只在真实目标边界使用，共享库内靠 `cfg`/feature 处理差异。
 
-**client-runtime 对应关系**：`crates/t3_client` 就是 t3code `packages/client-runtime` 的 Rust 对应层（纯客户端逻辑、不依赖 Rune）：`auth` ↔ 认证/发现，`connection`/`supervisor` ↔ 连接监管，`state`/`shell`/`timeline` ↔ 领域状态与投影，`commands` ↔ operations；`apps/t3code` 只做渲染与平台交互，对应上游 `apps/web` / `apps/desktop`。
-**UI 组件归属**：跨项目通用 Rune 原语 → `aa_ui_rune`；t3code Rune GUI 视觉/语义绑定但跨视图复用 → `crates/t3_ui`（绑定 Rune/rune-kit，可被桌面/web/iOS/Android 的 Rune 端共享，CLI 不用）；单页面/绑定 `AppState` 的业务视图 → 当前 `apps/t3code`，多端接入时再提升为共享视图库。非渲染逻辑一律放 `t3_client`/`t3_contracts`。
+**client-runtime 对应关系**：`crates/t3_client` 就是 t3code `packages/client-runtime` 的 Rust 对应层（纯客户端逻辑、不依赖 Rune）：`auth` ↔ 认证/发现，`connection`/`supervisor` ↔ 连接监管，`state`/`shell`/`timeline` ↔ 领域状态与投影，`commands` ↔ operations；`apps/desktop` 只做渲染与平台交互，对应上游 `apps/web` / `apps/desktop`。
+**UI 组件归属**：跨项目通用 Rune 原语 → `aa_ui_rune`；t3code Rune GUI 视觉/语义绑定但跨视图复用 → `crates/t3_ui`（绑定 Rune/rune-kit，可被桌面/web/iOS/Android 的 Rune 端共享，CLI 不用）；单页面/绑定 `AppState` 的业务视图 → 当前 `apps/desktop`，多端接入时再提升为共享视图库。非渲染逻辑一律放 `t3_client`/`t3_contracts`。
 
-## apps/t3code 文件职责
+## apps/desktop 文件职责
 
 | 文件 | 职责 | 注意 |
 | --- | --- | --- |
@@ -76,7 +77,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
   - 连接/订阅文档：`docs/internals/09_connection-runtime.md`、`10_web-ui.md`
   - 客户端状态：`packages/client-runtime/src/**`
   - 设置/侧边栏 UI：`apps/web/src/components/settings/**`、`components/sidebar/**`、`index.css`
-- Rune：`/home/aa/repos/ui_ls/learn_ls/rune/`（pin `9041fe22435887699c7633a6704f344622146b48`）
+- Rune：`/home/aa/repos/ui_ls/learn_ls/rune/`（pin `947f29f1830b3cbe9ac3ce450c071ee974880bd3`）
   - 迁移指南：`REACT.md`；元素/拖拽/文本 API：`crates/rune-el/src/**`
   - headless 验证：`crates/rune-headless`、`rune/src/tooling/headless`
 - 本地参考实现：`/home/aa/repos/ide_ls/aacode/`（只读）

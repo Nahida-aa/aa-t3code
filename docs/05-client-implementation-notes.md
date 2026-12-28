@@ -39,7 +39,7 @@
 
 ```
 <repo>/
-  apps/t3code/             # Rune AppSpec + 按功能模块拆的视图与交互
+  apps/desktop/             # Rune AppSpec + 按功能模块拆的视图与交互
   crates/t3_protocol/      # WS 帧、effect/rpc JSON 消息、分块、Ping/Pong、重连监管
   crates/t3_contracts/     # 手写/代码生成的 serde 类型：ServerConfig、ShellStreamItem、
                            # ThreadStreamItem、ThreadProjection、Command、TerminalEvent...
@@ -79,5 +79,5 @@
 4. **server 版本演进**：`ORCHESTRATION_PROTOCOL_VERSION = 2`；
    协议版本与 `ServerConfig.capabilities` 的 opt-in 标记是兼容性的主要抓手。
 5. **Rune rev 统一**：opencode desktop pin `591bc516d500b169855c176a50eab40f38c11dec`，
-   aa-audio-edit 与本地 rune 克隆 HEAD 均为 `9041fe22435887699c7633a6704f344622146b48`；
+   aa-audio-edit 与本地 rune 克隆 HEAD 均为 `d04aa428d1ea50281e3973116af439692e8b488f`；
    Rune 要求所有 rune 系列 crate 使用同一 URL + 同一 rev，新项目建议统一后者并独立 workspace。

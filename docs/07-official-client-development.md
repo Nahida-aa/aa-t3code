@@ -10,7 +10,7 @@
 | Server | `apps/server` | 唯一权威：provider、终端、git、checkpoint、持久化 | 不动，直连 |
 | Contracts | `packages/contracts` | 独立版本化的线协议边界，订阅只发客户端需要的字段 | `crates/t3_contracts` + `crates/t3_protocol` |
 | Client runtime | `packages/client-runtime` | **无 React** 的共享连接与领域状态：auth、supervisor、游标、缓存、投影派生、排序过滤、草稿、命令 | `crates/t3_client`（本仓库的客户端运行时层，与 `client-runtime` 一一对应；目前偏薄，应继续加领域状态） |
-| App / UI | `apps/web`、`apps/desktop`、`apps/mobile`、`apps/mobile-nitro` | 渲染、布局、平台适配、hooks | `apps/t3code`（Rune） |
+| App / UI | `apps/web`、`apps/desktop`、`apps/mobile`、`apps/mobile-nitro` | 渲染、布局、平台适配、hooks | `apps/desktop`（Rune） |
 
 依据 [01_architecture.md](/home/aa/repos/ade_ls/learn_ls/t3code/docs/internals/01_architecture.md)、
 [18_client-parity.md](/home/aa/repos/ade_ls/learn_ls/t3code/docs/internals/18_client-parity.md)：
@@ -84,7 +84,7 @@
 我们之前无条件发 `httpSnapshotFallback: true`，把一次直接快照变成
 `snapshot-required` → HTTP 回退 → 重连，中间态可能返回 `eventLogId=None, threads=[]`。
 现按官方条件修正 `Cursor::subscribe_shell_input`，并在 GUI 侧让空快照不覆盖已渲染列表
-（[apps/t3code/src/app.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/app.rs) 有单测）。
+（[apps/desktop/src/app.rs](/home/aa/repos/ade_ls/aa-t3code/apps/desktop/src/app.rs) 有单测）。
 
 ## 7.4.1 每轮开发的验证流程（固定套路）
 
@@ -136,7 +136,7 @@
       处理 `turn-item.updated` upsert 与真实 `text-delta` 的 UTF-16 offset 追加；`SupervisorState` 分开维护
       shell 游标与线程游标（首次选线程必须取完整快照，切线程重置，重连可用线程游标恢复）。
       GUI 侧删除选中线程时回退到首条并清空时间线，项目改名/删除同步刷新筛选。
-- [x] 本地 UI 偏好持久化（[prefs.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/prefs.rs)）：
+- [x] 本地 UI 偏好持久化（[prefs.rs](/home/aa/repos/ade_ls/aa-t3code/apps/desktop/src/prefs.rs)）：
       侧边栏宽度/折叠状态写入 `$AA_T3CODE_STATE/ui.json`（`AA_T3CODE_STATE` 是状态目录，
       与 environments 的 catalog / client-settings 共用 `environments::state_dir`；未设置时
       `$XDG_CONFIG_HOME/aa-t3code/ui.json`，缺省 `~/.config/aa-t3code/ui.json`），损坏/非法宽度回退默认值；
@@ -163,7 +163,7 @@
       `min × 0.25`（`SIDEBAR_COLLAPSE_DRAG_RATIO=0.75`）时折叠侧边栏。
       侧边栏 toggle 参考 aacode `ThreadsSidebarLeftOpen/Closed`（左侧色块 80% / 10% 不透明），
       展开与折叠状态图标不同（[icons.rs](/home/aa/repos/lib_ls/aa-stack/packages/ui/aa_ui_rune/src/icons.rs)）。
-- [x] 设置模态对话框（[settings.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/settings.rs)）：
+- [x] 设置模态对话框（[settings.rs](/home/aa/repos/ade_ls/aa-t3code/apps/desktop/src/settings.rs)）：
       对齐 t3code v0.1.18 `AppRouteModal` + `SettingsSidebarNav`：全窗口遮罩 + 居中大面板
       （1200×760 窗口下 40pt 边距、1120×680）、左上角关闭按钮与 Esc/点击遮罩关闭，会话主区域在背景中保留；
       面板内为 `w-60`（240pt）分组导航（Preferences → Connections → More，顶部搜索过滤）
@@ -236,7 +236,7 @@
       [storageDocument.ts](/home/aa/repos/ade_ls/learn_ls/t3code/packages/client-runtime/src/platform/storageDocument.ts)、
       [onboarding.ts](/home/aa/repos/ade_ls/learn_ls/t3code/packages/client-runtime/src/connection/onboarding.ts)、
       [clientPersistenceStorage.ts](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/clientPersistenceStorage.ts)）：
-      新增 [environments.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/environments.rs)，
+      新增 [environments.rs](/home/aa/repos/ade_ls/aa-t3code/apps/desktop/src/environments.rs)，
       实现 `ConnectionCatalogDocument`（`schemaVersion=1`、targets、disabled /
       pinned / removed、githubRoutingPermissions）与 `ClientSettings`
       （`loadBalancingEnabled` / `loadBalancingWeights`），存于 `~/.config/aa-t3code/`
@@ -396,9 +396,9 @@
       因此没有合并进 `aa-stack/assets/icons` 根目录，而是独立放在 `aa_ui_rune/assets/icons`。
 - [x] 拆分 `main.rs` 为 entry + `app.rs` + 平铺功能模块（2026-12-28，对齐 opencode/aacode desktop 的
       `main.rs` 极薄入口 + `app.rs` 状态/生命周期模式）：`main.rs` 只声明模块并组装 `AppSpec`；
-      [app.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/app.rs) 承载 `AppState`、连接/持久化、
+      [app.rs](/home/aa/repos/ade_ls/aa-t3code/apps/desktop/src/app.rs) 承载 `AppState`、连接/持久化、
       `poll`、shell 投影、侧边栏宽度/时间格式/线程过滤等纯派生、根视图 `view()` 装配及单测；
-      其余按功能平铺在 `apps/t3code/src/`：`chrome.rs`、`sidebar.rs`、`session.rs`、`composer.rs`、
+      其余按功能平铺在 `apps/desktop/src/`：`chrome.rs`、`sidebar.rs`、`session.rs`、`composer.rs`、
       `projects_menu.rs`、`titlebar.rs`、`right_panel.rs`（不造通用的 `view/` 目录）。
       清理了按源码字符串计数（`include_str!("main.rs")`）的脆弱测试。
 - [x] 按功能目录整理模块（2026-12-28）：平铺文件改为 `sidebar/`（`mod.rs` + `projects_menu.rs`）、
@@ -430,7 +430,7 @@
 - [x] `ConnectionCatalogDocument` 下沉到客户端运行时（2026-12-28）：对齐 t3code
       `packages/client-runtime/src/platform/storageDocument.ts`，把 `StoredTarget` /
       `StoredRoutingPermission` / `ConnectionCatalogDocument` 及其文档变更逻辑从
-      `apps/t3code/src/environments.rs` 移到 `crates/t3_client/src/platform/storage_document.rs`；
+      `apps/desktop/src/environments.rs` 移到 `crates/t3_client/src/platform/storage_document.rs`；
       app 的 `environments.rs` 只保留路径解析、文件读写与配对流程，并补充文档默认值、反序列化默认
       字段、重复 upsert 与 PR 权限切换的单测。
 - [x] `ClientSettings` 下沉到契约层（2026-12-28）：对齐 `packages/contracts/src/settings.ts`，
@@ -439,17 +439,17 @@
       `loadBalancingWeights`），补默认值、默认权重移除与 camelCase 解码单测；app 的
       `environments.rs` 只保留文件读写（含 camelCase 落盘断言）。
 - [x] 配对流程下沉到 `t3_client::onboarding`（2026-12-28）：把 `PairingResult`、
-      `pair_remote_host`、`percent_encode` 从 `apps/t3code/src/environments.rs` 移到
+      `pair_remote_host`、`percent_encode` 从 `apps/desktop/src/environments.rs` 移到
       `crates/t3_client/src/onboarding.rs`（对应 `connection/onboarding.ts`），拆出 host URL
       归一化、descriptor/token 解析和 token-exchange body 纯函数，并补 host/token/descriptor
-      单测；`apps/t3code` 移除已无用的 `ureq` 依赖，仅保留环境目录/设置文件读写。
-- [x] 状态路径对齐上游 `DesktopStatePaths.ts`（2026-12-28）：新增 `apps/t3code/src/state_paths.rs`，
+      单测；`apps/desktop` 移除已无用的 `ureq` 依赖，仅保留环境目录/设置文件读写。
+- [x] 状态路径对齐上游 `DesktopStatePaths.ts`（2026-12-28）：新增 `apps/desktop/src/state_paths.rs`，
       `baseDir = $T3CODE_HOME`（支持 `~`）或 `~/.t3`，`stateDir = baseDir/dev`（未配置
       `T3CODE_HOME` 的 debug 构建）或 `baseDir/userdata`；保留 `AA_T3CODE_STATE` 作为测试/隔离的
       整目录覆盖。`prefs.rs` / `environments.rs` 改为只消费 `state_paths`，补默认目录、`~` 展开、
       显式 `T3CODE_HOME` 不区分 dev 子目录、空值回退与缺失 HOME 的单测。单目标 Rune 应用不引入
       上游桌面的 `Desktop*` 命名前缀。
-- [x] 多客户端路线澄清（2026-12-28）：项目目标不仅包含当前 Rune 桌面端（`apps/t3code`），
+- [x] 多客户端路线澄清（2026-12-28）：项目目标不仅包含当前 Rune 桌面端（`apps/desktop`），
       还要做 web、CLI、移动端客户端，初期先把各客户端做齐。据此修正文档与既定边界：
       `crates/t3_contracts` / `t3_protocol` / `t3_client` 为所有客户端共享层，不得依赖 Rune/桌面
       文件系统；`state_paths.rs`、文件持久化、`t3_ui` 是当前 Rune 桌面端私有适配；`t3_client` 当前
@@ -464,3 +464,10 @@
       target-specific 依赖），共享逻辑与 Rune UI 放库 crate；`apps/web` 可像 opencode 一样在
       wasm32 下依赖桌面 app 的 lib，`apps/cli` 不引入 Rune；`t3_client` 需按 `target_arch = "wasm32"`
       拆分原生 `ureq`/`tungstenite` 与浏览器 fetch/WS（对齐 `opencode-kit` 的 target deps）。
+- [x] Rune pin 升级与桌面端改名 + web 占位（2026-12-28）：Rune rev 升至
+      `d04aa428d1ea50281e3973116af439692e8b488f`（同步 `aa_ui_rune`），纳入 230 个上游提交
+      （Select 指针打开高亮当前项、Markdown inline code/table、a11y、web popup/web-platform-text 等）。
+      注：紧随其后的 `947f29f183` 引入了 Linux 编译回归（`rune-host` 调用仅 windows/wasm/test-helpers
+      可见的 `PaintState::set_suppress_under_punch`），先 pin 最后一个可编译提交，待上游修复后再跟进。
+      Rune 桌面端由 `apps/t3code` 改名为 `apps/desktop`（包名 `aa-t3code-desktop`，显示标题仍为
+      `aa-t3code`）；新增 `apps/web` 占位包（`aa-t3code-web`，wasm `cdylib` 结构，暂不开发功能）。

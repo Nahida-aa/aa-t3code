@@ -1,5 +1,5 @@
 [package]
-name = "aa-t3code"
+name = "aa-t3code-desktop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

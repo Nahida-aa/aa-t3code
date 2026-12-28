@@ -1,6 +1,6 @@
 # UI 对齐评审清单（从实际返工中提炼）
 
-用于 review 任何涉及 `apps/t3code` UI 的改动。每条都对应本仓库真实踩过的坑，
+用于 review 任何涉及 `apps/desktop` UI 的改动。每条都对应本仓库真实踩过的坑，
 不是泛泛的最佳实践。评审时逐条对照 diff 与 `just prove` 结果。
 
 ## 1. 同一概念只能有一份实现
@@ -46,7 +46,7 @@
 `aa_ui_rune/src/icons.rs` 单测已覆盖 lucide 片段的描边属性。
 
 **分层路由**：新增可复用组件前先判断归属——与具体 app/t3code 无关的放 `aa_ui_rune`；
-t3code 视觉/语义绑定的放 `crates/t3_ui`；只供单个页面使用的留在 `apps/t3code`。
+t3code 视觉/语义绑定的放 `crates/t3_ui`；只供单个页面使用的留在 `apps/desktop`。
 但在新建任何交互控件前，必须先查 rune-kit 是否已有（`.agents/rune-kit-components.md`）：
 能用 `rune_kit::Select` / `Combobox` / `Menu` / `Dialog` / `Switch` 等就不手写、也不抽到
 `t3_ui` / `aa_ui_rune`；应用内 `Kit` 一律来自 `t3_ui::theme::kit(&palette)`，禁止

@@ -44,6 +44,7 @@ use t3_ui::theme::{self, Palette};
 
 use crate::app::{AppState, connect, persist_client_settings, persist_env_catalog};
 use crate::environments::{self, LOAD_PREFERENCE_VALUES};
+use t3_client::platform::storage_document::StoredTarget;
 
 /// t3code `EnvironmentRow`：`grid-cols-[auto_minmax(0,1fr)_auto]`、
 /// 机器图标 + 名称/副标题 + 右侧操作（Pin、Switch、更多）。
@@ -536,7 +537,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                     ) {
                         Ok(result) => {
                             let is_first = s.env_catalog.targets.is_empty();
-                            s.env_catalog.upsert_target(environments::StoredTarget {
+                            s.env_catalog.upsert_target(StoredTarget {
                                 environment_id: result.environment_id.clone(),
                                 label: result.label,
                                 http_base_url: result.http_base_url,

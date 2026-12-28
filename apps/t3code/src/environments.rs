@@ -1,8 +1,8 @@
 //! 本地环境目录与客户端设置，对齐 t3code v0.1.18 的持久化结构。
 //!
-//! - `ConnectionCatalogDocument` 对齐 `packages/client-runtime/src/platform/storageDocument.ts`：
-//!   `schemaVersion: 1`、`disabledEnvironmentIds`、`pinnedEnvironmentIds`、
-//!   `removedEnvironmentIds`、`githubRoutingPermissions`、`targets` 等。
+//! - `ConnectionCatalogDocument` 已按上游分层放到
+//!   `t3_client::platform::storage_document`（对应 `packages/client-runtime/src/platform/storageDocument.ts`）；
+//!   这里只负责本机路径、读写与 `ClientSettings`。
 //! - `ClientSettings` 子集对齐 `packages/contracts/src/settings.ts` 的
 //!   `loadBalancingEnabled` / `loadBalancingWeights`，持久化键对齐
 //!   `apps/web/src/clientPersistenceStorage.ts` 的 `t3code:client-settings:v1`。
@@ -16,148 +16,11 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use t3_client::platform::storage_document::ConnectionCatalogDocument;
 
 /// 对齐 t3code `LoadBalancingSettings` 的 `preferences` 顺序：
 /// `Normal` 为默认，点击后依次 `Prefer` → `Less often` → `Manual only`。
 pub const LOAD_PREFERENCE_VALUES: [u16; 4] = [50, 100, 25, 0];
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StoredTarget {
-    pub environment_id: String,
-    #[serde(default)]
-    pub label: String,
-    #[serde(default)]
-    pub http_base_url: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StoredRoutingPermission {
-    pub environment_id: String,
-    pub connection_key: String,
-    pub permission: String,
-}
-
-/// 对齐 t3code `ConnectionCatalogDocument`（只保留本客户端实际读写的字段）。
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ConnectionCatalogDocument {
-    pub schema_version: u8,
-    pub targets: Vec<StoredTarget>,
-    pub disabled_environment_ids: Vec<String>,
-    pub removed_environment_ids: Vec<String>,
-    pub pinned_environment_ids: Vec<String>,
-    pub github_routing_permissions: Vec<StoredRoutingPermission>,
-}
-
-impl Default for ConnectionCatalogDocument {
-    fn default() -> Self {
-        Self {
-            schema_version: 1,
-            targets: Vec::new(),
-            disabled_environment_ids: Vec::new(),
-            removed_environment_ids: Vec::new(),
-            pinned_environment_ids: Vec::new(),
-            github_routing_permissions: Vec::new(),
-        }
-    }
-}
-
-impl ConnectionCatalogDocument {
-    pub fn is_pinned(&self, environment_id: &str) -> bool {
-        self.pinned_environment_ids
-            .iter()
-            .any(|id| id == environment_id)
-    }
-
-    pub fn is_enabled(&self, environment_id: &str) -> bool {
-        !self
-            .disabled_environment_ids
-            .iter()
-            .any(|id| id == environment_id)
-    }
-
-    pub fn set_pinned(&mut self, environment_id: &str, pinned: bool) -> bool {
-        let had = self.is_pinned(environment_id);
-        if had == pinned {
-            return false;
-        }
-        if pinned {
-            self.pinned_environment_ids.push(environment_id.to_owned());
-        } else {
-            self.pinned_environment_ids
-                .retain(|id| id != environment_id);
-        }
-        true
-    }
-
-    pub fn set_enabled(&mut self, environment_id: &str, enabled: bool) -> bool {
-        let had = self.is_enabled(environment_id);
-        if had == enabled {
-            return false;
-        }
-        if enabled {
-            self.disabled_environment_ids
-                .retain(|id| id != environment_id);
-        } else {
-            self.disabled_environment_ids
-                .push(environment_id.to_owned());
-        }
-        true
-    }
-
-    pub fn upsert_target(&mut self, target: StoredTarget) {
-        self.removed_environment_ids
-            .retain(|id| id != &target.environment_id);
-        if let Some(existing) = self
-            .targets
-            .iter_mut()
-            .find(|t| t.environment_id == target.environment_id)
-        {
-            *existing = target;
-        } else {
-            self.targets.push(target);
-        }
-    }
-
-    pub fn remove_target(&mut self, environment_id: &str) {
-        self.targets.retain(|t| t.environment_id != environment_id);
-        self.disabled_environment_ids
-            .retain(|id| id != environment_id);
-        self.pinned_environment_ids
-            .retain(|id| id != environment_id);
-        self.github_routing_permissions
-            .retain(|p| p.environment_id != environment_id);
-        if !self
-            .removed_environment_ids
-            .iter()
-            .any(|id| id == environment_id)
-        {
-            self.removed_environment_ids.push(environment_id.to_owned());
-        }
-    }
-
-    /// 对齐 `pullRequestRoutingPermissionFor`：`off` / `read` / `read-write`。
-    pub fn pr_permission(&self, environment_id: &str) -> &str {
-        self.github_routing_permissions
-            .iter()
-            .find(|p| p.environment_id == environment_id)
-            .map(|p| p.permission.as_str())
-            .unwrap_or("off")
-    }
-
-    pub fn set_pr_permission(&mut self, environment_id: &str, permission: &str) {
-        self.github_routing_permissions
-            .retain(|p| p.environment_id != environment_id);
-        if permission != "off" {
-            self.github_routing_permissions
-                .push(StoredRoutingPermission {
-                    environment_id: environment_id.to_owned(),
-                    connection_key: "pull-request".to_owned(),
-                    permission: permission.to_owned(),
-                });
-        }
-    }
-}
 
 /// 对齐 t3code `ClientSettingsSchema` 中与 Environments 相关的字段。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -360,7 +223,8 @@ mod tests {
     }
 
     #[test]
-    fn catalog_round_trip_and_mutations() {
+    fn catalog_file_round_trips_document() {
+        use t3_client::platform::storage_document::StoredTarget;
         let dir = path("catalog");
         let catalog = catalog_path_for(&dir);
         let mut doc = ConnectionCatalogDocument::default();
@@ -370,18 +234,10 @@ mod tests {
             http_base_url: "https://host.example".into(),
         });
         doc.set_pinned("env-1", true);
-        doc.set_enabled("env-1", false);
-        assert!(doc.is_pinned("env-1"));
-        assert!(!doc.is_enabled("env-1"));
         write_json(&catalog, &doc);
         let loaded: ConnectionCatalogDocument =
             serde_json::from_str(&std::fs::read_to_string(&catalog).unwrap()).unwrap();
         assert_eq!(loaded, doc);
-        let mut doc = loaded;
-        doc.remove_target("env-1");
-        assert!(!doc.is_pinned("env-1"));
-        assert!(doc.is_enabled("env-1"));
-        assert_eq!(doc.removed_environment_ids, vec!["env-1"]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

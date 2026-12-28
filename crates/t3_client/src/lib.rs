@@ -11,6 +11,7 @@
 pub mod auth;
 pub mod commands;
 pub mod connection;
+pub mod platform;
 pub mod shell;
 pub mod state;
 pub mod supervisor;

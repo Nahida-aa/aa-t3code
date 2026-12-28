@@ -7,6 +7,7 @@ use std::sync::mpsc::Receiver;
 
 use aa_ui_rune::window_buttons;
 use rune::{Cx, El, TextEdit, Tx, col, el, row};
+use t3_client::platform::storage_document::{ConnectionCatalogDocument, StoredTarget};
 use t3_client::{
     ClientEvent, Cursor, RpcState, ShellApply, ShellState, SupervisorConfig, SupervisorHandle,
     TimelineState, discover_origin, mint_ws_ticket, spawn_supervisor,
@@ -111,7 +112,7 @@ pub(crate) struct AppState {
     pub(crate) local_env_confirm_open: bool,
     pub(crate) server_info: ServerInfo,
     /// t3code `ConnectionCatalogDocument` 与 `ClientSettings` 的本地持久化状态。
-    pub(crate) env_catalog: environments::ConnectionCatalogDocument,
+    pub(crate) env_catalog: ConnectionCatalogDocument,
     pub(crate) env_client_settings: environments::ClientSettings,
     pub(crate) env_view: EnvironmentsView,
     pub(crate) env_map_query: TextEdit,
@@ -347,7 +348,7 @@ fn state_from_prefs(
         local_env_confirm_open: false,
         server_info,
         env_catalog: if rune::is_headless() {
-            environments::ConnectionCatalogDocument::default()
+            ConnectionCatalogDocument::default()
         } else {
             environments::load_catalog()
         },
@@ -556,7 +557,7 @@ pub(crate) fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
         match event {
             ClientEvent::Config(t3_contracts::ConfigStreamEvent::Snapshot { config, .. }) => {
                 settings::apply_config(s, &config);
-                s.env_catalog.upsert_target(environments::StoredTarget {
+                s.env_catalog.upsert_target(StoredTarget {
                     environment_id: config.environment.environment_id.clone(),
                     label: config.environment.label.clone(),
                     http_base_url: s.server_url.clone(),
@@ -738,7 +739,7 @@ mod tests {
             None,
         );
         s.window_control_layout = window_buttons::WindowButtonLayout::linux_default();
-        s.env_catalog = environments::ConnectionCatalogDocument::default();
+        s.env_catalog = ConnectionCatalogDocument::default();
         s.env_client_settings = environments::ClientSettings::default();
         s
     }

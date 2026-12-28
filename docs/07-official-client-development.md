@@ -427,3 +427,9 @@
       的 Rust 对应层（无 Rune 依赖；`auth`/`connection`/`supervisor`/`state`/`shell`/`timeline`/`commands`）；
       `EnvironmentsView`（`pickedEnvironmentsView` 偏好解析）从 `settings/mod.rs` 移到
       `settings/environments/mod.rs`，由 `settings` 统一 re-export。
+- [x] `ConnectionCatalogDocument` 下沉到客户端运行时（2026-12-28）：对齐 t3code
+      `packages/client-runtime/src/platform/storageDocument.ts`，把 `StoredTarget` /
+      `StoredRoutingPermission` / `ConnectionCatalogDocument` 及其文档变更逻辑从
+      `apps/t3code/src/environments.rs` 移到 `crates/t3_client/src/platform/storage_document.rs`；
+      app 的 `environments.rs` 只保留路径解析、文件读写与配对流程，并补充文档默认值、反序列化默认
+      字段、重复 upsert 与 PR 权限切换的单测。

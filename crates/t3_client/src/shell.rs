@@ -45,7 +45,13 @@ impl ShellState {
             && snapshot.threads.is_empty()
             && snapshot.archived_threads.is_empty()
             && (self.sequence > 0 || !self.threads.is_empty() || !self.projects.is_empty());
-        if empty_transient {
+        // HTTP 回退可能拿回一份早于 WS 快照的响应：无 event_log_id、sequence 不前进、
+        // 且 threads 为空（server 的 shell 事件日志尚未回放完）。不能用它覆盖已有线程。
+        let stale_http_fallback = snapshot.event_log_id.is_none()
+            && self.event_log_id.is_some()
+            && snapshot.snapshot_sequence <= self.sequence
+            && snapshot.threads.is_empty();
+        if empty_transient || stale_http_fallback {
             return ShellApply::Unchanged;
         }
         self.event_log_id = snapshot.event_log_id;
@@ -372,5 +378,26 @@ mod tests {
         );
         assert_eq!(shell.threads.len(), 1);
         assert_eq!(shell.sequence, 10);
+    }
+
+    #[test]
+    fn stale_http_snapshot_without_threads_does_not_wipe_ws_snapshot() {
+        let mut shell = ShellState::new();
+        shell.apply_item(&ShellStreamItem::Snapshot {
+            snapshot: snapshot(1536, &[("t1", "One"), ("t2", "Two")]),
+        });
+        let stale = ShellSnapshot {
+            event_log_id: None,
+            snapshot_sequence: 1536,
+            projects: vec![json!({"id": "p1", "title": "Alpha"})],
+            threads: Vec::new(),
+            archived_threads: Vec::new(),
+        };
+        assert_eq!(
+            shell.apply_item(&ShellStreamItem::Snapshot { snapshot: stale }),
+            ShellApply::Unchanged
+        );
+        assert_eq!(shell.threads.len(), 2);
+        assert_eq!(shell.event_log_id.as_deref(), Some("log-1"));
     }
 }

@@ -28,7 +28,7 @@ use t3_client::{
 use t3_contracts::{ShellSnapshot, ShellStreamItem};
 use t3_protocol::ws_url;
 
-use crate::settings::{ConnectLaunch, ServerInfo, SettingsSection};
+use crate::settings::{ConnectLaunch, EnvironmentsView, ServerInfo, SettingsSection};
 
 const WINDOW_W: f32 = 1200.0;
 const WINDOW_H: f32 = 760.0;
@@ -132,6 +132,9 @@ struct AppState {
     /// t3code `ConnectionCatalogDocument` 与 `ClientSettings` 的本地持久化状态。
     env_catalog: environments::ConnectionCatalogDocument,
     env_client_settings: environments::ClientSettings,
+    env_view: EnvironmentsView,
+    env_map_query: TextEdit,
+    env_map_selected: Option<String>,
     env_add_open: bool,
     env_host: TextEdit,
     env_pairing_code: TextEdit,
@@ -318,6 +321,9 @@ fn base_state(
         } else {
             environments::load_client_settings()
         },
+        env_view: EnvironmentsView::from_pref(&prefs.environments_view),
+        env_map_query: TextEdit::default(),
+        env_map_selected: None,
         env_add_open: false,
         env_host: TextEdit::default(),
         env_pairing_code: TextEdit::default(),
@@ -356,6 +362,7 @@ fn persist_ui(s: &AppState) {
         sidebar_open: s.sidebar_open,
         sidebar_width: s.sidebar_width,
         interface_font_size: s.interface_font_size,
+        environments_view: s.env_view.as_pref().to_owned(),
     });
 }
 
@@ -1064,16 +1071,22 @@ fn session_view(s: &AppState, t: &tok::Theme) -> El {
         .px(12.0)
         .py(10.0)
         .gap(10.0)
-        .child(
-            text(format!(
+        .child({
+            let mut stats = text(format!(
                 "项目 {} · 线程 {} · 时间线 {} 项",
                 s.projects.len(),
                 s.threads.len(),
                 s.timeline.items.len()
             ))
             .font(type_::LABEL)
-            .color(t.text_secondary),
-        )
+            .color(t.text_secondary);
+            // proof 脚本等待 shell 快照真正到达：WS 握手偶发慢时静态 UI 已可见，
+            // 只有拿到线程列表才挂上该 key，避免脚本在空快照上继续点击。
+            if !s.threads.is_empty() {
+                stats = stats.key("shell-ready");
+            }
+            stats
+        })
         .child(
             row()
                 .key("content")
@@ -1424,6 +1437,9 @@ mod tests {
             server_info: ServerInfo::default(),
             env_catalog: environments::ConnectionCatalogDocument::default(),
             env_client_settings: environments::ClientSettings::default(),
+            env_view: EnvironmentsView::default(),
+            env_map_query: TextEdit::default(),
+            env_map_selected: None,
             env_add_open: false,
             env_host: TextEdit::default(),
             env_pairing_code: TextEdit::default(),

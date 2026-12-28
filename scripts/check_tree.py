@@ -26,6 +26,7 @@ def main() -> int:
     right_panel = "--right-panel" in sys.argv[1:]
     environments = "--environments" in sys.argv[1:]
     environments_menu = "--environments-menu" in sys.argv[1:]
+    env_view_toggle = "--env-view-toggle" in sys.argv[1:]
     sharing_access = "--sharing-access" in sys.argv[1:]
     selection = "--selection" in sys.argv[1:]
     selection_drag = "--selection-drag" in sys.argv[1:]
@@ -228,6 +229,7 @@ def main() -> int:
         or labs
         or environments
         or environments_menu
+        or env_view_toggle
         or sharing_access
         or selection
         or selection_drag
@@ -371,19 +373,18 @@ def main() -> int:
         check("settings-nav-connections" in by_key, "设置页导航缺少 Environments 入口")
         check("Environments" in texts, "设置页未切换到 Environments 内容")
         # t3code v0.1.18 ConnectionsSettings 的 Environments 结构：
-        # 标题行 Add environment、分组标题 Pinned、EnvironmentRow、
-        # 折叠的 Load balancing / Pull request sharing。
+        # titleAction = Map/List ToggleGroup、headerAction = Add environment；
+        # 默认 Map 视图（EnvironmentsMap），切到 List 才显示 Pinned / EnvironmentRow。
         check("env-section" in by_key, "Environments 缺少 SettingsSection")
         check("env-section-group" in by_key, "Environments 缺少 SettingsGroup")
+        check("env-view-toggle" in by_key, "Environments 缺少 Map/List 切换")
+        for key in ("env-view-map", "env-view-list"):
+            check(key in by_key, f"Environments 缺少 {key} 切换按钮")
+        check("environments-map" in by_key, "默认应显示 EnvironmentsMap 视图")
+        check("env-map-search" in by_key, "EnvironmentsMap 缺少 Find a machine 搜索框")
+        check("env-map-details" in by_key, "EnvironmentsMap 缺少选中详情栏")
         check("env-add-action" in by_key, "Environments 标题行缺少 Add environment")
         check("Add environment" in texts, "Environments 缺少 Add environment 文案")
-        check("Pinned" in texts, "Environments 缺少 Pinned 分组标题")
-        check("env-row-0" in by_key, "Environments 缺少 EnvironmentRow")
-        for suffix in ("pin", "switch", "more"):
-            check(
-                f"env-row-0-{suffix}" in by_key,
-                f"EnvironmentRow 缺少 {suffix} 操作",
-            )
         check("env-load-balancing" in by_key, "Environments 缺少 Load balancing 折叠项")
         check("env-pr-routing" in by_key, "Environments 缺少 Pull request sharing 折叠项")
         env_page = by_key.get("env-page")
@@ -444,6 +445,11 @@ def main() -> int:
         check("env-rename-section" in by_key, "More actions → Rename 后未显示重命名区域")
         check("env-rename-input" in by_key, "重命名区域缺少输入框")
         check("env-rename-save" in by_key, "重命名区域缺少保存按钮")
+    if env_view_toggle:
+        check("environments-map" in by_key, "切回 Map 后未显示 EnvironmentsMap")
+        check("env-map-wires" in by_key, "EnvironmentsMap 缺少连线画布")
+        check("env-map-search" in by_key, "EnvironmentsMap 缺少 Find a machine 搜索框")
+        check("env-row-0" not in by_key, "Map 视图不应显示 List 行")
     if selection:
         selected = [
             e.get("selected")
@@ -486,6 +492,7 @@ def main() -> int:
             (right_panel, " + 右面板展开"),
             (environments, " + Environments 交互"),
             (environments_menu, " + Environments 菜单"),
+            (env_view_toggle, " + Map/List 切换"),
             (sharing_access, " + Sharing & access"),
             (selection, " + 双击选词"),
             (selection_drag, " + 划词拖选"),

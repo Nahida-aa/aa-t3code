@@ -283,4 +283,19 @@
       `settings-search`（Rune modal focus + 聚焦 TextEdit 会阻止同模态内静态文本
       选择）；在 `settings-panel` 上标记 `.autofocus()` 让焦点落在面板本身，
       双击选词与拖选片段即恢复（最小 Rune 应用 A/B 复现并验证）。
-      `just prove` 新增 `--selection` 段断言 `Settings` 双击选词与 `Environ` 片段拖选。
+      `just prove` 新增 `--selection` / `--selection-drag` 段断言 `Settings` 双击选词与 `Environ` 片段拖选。
+- [x] Environments Map / List 切换（对齐 t3code v0.1.18
+      [ConnectionsSettings.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/ConnectionsSettings.tsx:1635)、
+      [toggle-group.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/ui/toggle-group.tsx)、
+      [EnvironmentsMap.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/EnvironmentsMap.tsx)）：
+      `SettingsSection` 扩展 `titleAction` / `headerAction`，Map 与 List 共用同一个
+      `settings_section_with_title_action` 标题行（`Map` / `List` 分段切换 +
+      `Add environment`）；`titleAction` 按上游 `ToggleGroup variant="segmented"`
+      `bg-input/40 p-0.5`、`h-6 px-2.5 text-xs` 与选中态 `bg-input/72 text-foreground` 实现。
+      默认 Map（`pickedEnvironmentsView ?? "map"`），偏好持久化在 `ui.json`
+      的 `environments_view`；Map 视图提供 `Find a machine` 搜索框、机器连线画布
+      （`Shape::line` + `canvas`）、机器卡片与选中详情栏。参考 Rune 官方
+      [REACT.md](/home/aa/.cargo/git/checkouts/rune-c9b805e9ed8a3730/9041fe2/REACT.md)
+      收敛状态到 `AppState`、保留稳定 `.key(..)`，并据此更新
+      `docs/08-ui-parity-review-checklist.md` §8。`just prove` 新增
+      `--env-view-toggle` 段并改为 20 段。

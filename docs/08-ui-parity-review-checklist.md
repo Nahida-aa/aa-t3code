@@ -13,6 +13,7 @@
 | 项目图标 | `project_tile_named` / `project_tile_for` | Projects 按钮、Projects 菜单、侧边栏线程行 |
 | 面板切换按钮 | `sidebar_icon_button` | `sidebar-toggle`、`sidebar-expand`、`right-panel-toggle` |
 | 窗口三按钮 | `caption_buttons`（内部 `window_buttons::caption_buttons`） | sidebar header、titlebar、右面板 header |
+| 设置区块标题行 | `settings_section_with_title_action` | Environments 的 Map / List 两种视图 |
 
 **踩坑记录**：项目图标先改成 `project_tile`，但线程行仍是早期占位符 `◆`；
 用户指出后才发现两处没同步。两侧面板切换按钮也因分别手写，出现 28×28 与 22×22 不一致。
@@ -52,6 +53,10 @@
   右面板展开时 `hide_right_controls`，切换按钮和右侧窗口按钮移入右面板 header。
 - aacode 窗口按钮默认无背景，hover/press 才出现圆形色块；
   Rune `own_frame` 自带按钮硬编码 `ROUND_ALPHA = 0.1`，故用 `controls(false)` 自绘。
+- `ConnectionsSettings` 的 `Environments` 标题行：`titleAction` = `ToggleGroup`
+  `Map` / `List`（`bg-input/40 p-0.5` + `h-6 px-2.5 text-xs`），`headerAction` =
+  `Add environment`；宽屏默认 Map（`pickedEnvironmentsView ?? "map"`），窄屏强制 List。
+  两种视图共用同一个 `SettingsSection` 标题行，只切换 body。
 
 ## 4. 位置/布局按参考实现的组件结构，而不只是图标形状
 
@@ -76,16 +81,41 @@
 提交前必须全部通过：
 - `just check`：fmt + clippy `-D warnings` + 单测
 - `just e2e`：真实 server 集成测试（需 `just dev-server` 常开）
-- `just prove`：19 段 `--tree` 结构断言（warnings=0）+ `--snap` 外观证据
+- `just prove`：20 段 `--tree` 结构断言（warnings=0）+ `--snap` 外观证据
 
 `just prove` 已覆盖的关键回归：
 窗口按钮静止填充透明、折叠侧边栏后三键不消失、`backdropBlur=4`、Labs 与登录入口、
-Projects 菜单前两项顺序、右面板展开后切换按钮在 header 内、连接/同步状态文案不出现。
+Projects 菜单前两项顺序、右面板展开后切换按钮在 header 内、连接/同步状态文案不出现、
+Map/List 切换与双击/划词片段选择。
 
 结构断言之外，至少看一次 `--snap` 截图：实心图标、按钮消失、错位等视觉问题
 在 `--tree` 的 rect/fill 中不一定能看出来。
 
-## 7. dev server 偶发空快照
+## 7. 空快照 / 陈旧 HTTP 回退快照
 
-`just prove` 偶尔第一段报 `线程列表为空 / 时间线为空`，是本地 dev server 尚未稳定，
-不是代码回归；重跑 `just prove` 即可。不要为绕过它放宽断言。
+`ShellState::apply_snapshot` 必须同时挡住两类快照，否则侧边栏会被清空：
+1. 瞬时全空快照（无 `event_log_id`、seq=0、无项目/线程）；
+2. **陈旧 HTTP 回退快照**：`event_log_id=None`、sequence 不前进、有项目但 `threads=[]`。
+   这是 `snapshot-required` → `GET /api/orchestration/shell` 回退时，server 事件日志
+   尚未回放完造成的；`crates/t3_client/src/shell.rs` 已有单测覆盖。
+
+proof 脚本首条事件统一 `wait` 数据依赖 key `shell-ready`（仅 `threads` 非空时出现），
+`--at 30.0` 与 `wait_s: 30.0` 保证 WS 握手慢时不会在空快照上继续点击。
+若仍偶发失败，重启 `just dev-server` 再跑；不要为绕过它放宽断言。
+
+## 8. Rune 与 React 的差异（参考 Rune `REACT.md`）
+
+Rune 官方迁移指南位于 `rune/REACT.md`（本机 `~/.cargo/git/checkouts/rune-*/REACT.md`）。
+与本项目直接相关的规则：
+
+- 组件 + props → `fn(&S, &mut Cx<S>) -> El`；`useState` → `AppState` 字段 + `on_press`
+  直接改 `&mut S`。所有状态集中在一个 `S`，`view` 只读。
+- `key` 是保留身份的唯一依据（`.key(..)`）；key 漂移会导致滚动/焦点/输入状态丢失，
+  且 Rune 会报 unkeyed sibling shift 警告。
+- `display: none` → `El::hidden(true)` 保留挂载状态；真正卸载会重置滚动/焦点/字段。
+- 文本默认**不折行**，长段落需要 `.wrap()` 且要有宽度约束（如 `.max_w(...)`）。
+- `.grow(1.0)` 的滚动容器必须有界高度祖先 + `.min_h(0.0)`，否则会塌陷。
+- 模态焦点用 `.autofocus()` / `.modal_tx(..)` / `.focus_return(..)` 管理；
+  焦点落在带 `on_edit` 的 `TextEdit` 上会阻止同一模态内静态文本的双击/划词选择。
+- `poll` 仅在可见状态变化时返回 `true`；`wake_after` 轮询会在 `just prove` 日志里
+  产生 idle window 警告（debug 构建提示，非错误）。

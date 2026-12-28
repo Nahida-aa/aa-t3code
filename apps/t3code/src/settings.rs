@@ -4,7 +4,10 @@
 //! 模态遮罩对齐 `dialog-backdrop` 的 64% 暗色 + `blur(4px)`。
 
 use rune::tok::type_;
-use rune::{Color, El, TextEdit, TextStyle, Tx, col, el, icon, row, text, text_input};
+use rune::{
+    Color, El, LineCap, Shape, TextEdit, TextStyle, Tx, canvas, col, el, icon, row, text,
+    text_input,
+};
 use rune_kit::{Kit, PopupItem, PopupList, headless};
 
 use crate::environments::{self, LOAD_PREFERENCE_VALUES};
@@ -32,6 +35,30 @@ const NAV_LABEL: TextStyle = TextStyle::new(13.0, 500.0);
 const NAV_GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
 fn selection_color() -> Color {
     color("#3b82f6").alpha(0.45)
+}
+
+/// t3code `ConnectionsSettings` 的 `pickedEnvironmentsView`（`"map"` / `"list"`）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EnvironmentsView {
+    #[default]
+    Map,
+    List,
+}
+
+impl EnvironmentsView {
+    pub fn from_pref(value: &str) -> Self {
+        match value {
+            "list" => Self::List,
+            _ => Self::Map,
+        }
+    }
+
+    pub fn as_pref(self) -> &'static str {
+        match self {
+            Self::Map => "map",
+            Self::List => "list",
+        }
+    }
 }
 
 /// t3code `SettingsSidebarNav`: `w-60` = 15rem = 240pt。
@@ -415,10 +442,22 @@ fn settings_section(
     rows: Vec<El>,
     p: Palette,
 ) -> El {
+    settings_section_with_title_action(key, title, None, header_action, rows, p)
+}
+
+/// 对齐 `SettingsSection` 的 `titleAction`（标题右侧，如 Map/List 切换）+ `headerAction`（最右侧）。
+fn settings_section_with_title_action(
+    key: &'static str,
+    title: &str,
+    title_action: Option<El>,
+    header_action: Option<El>,
+    rows: Vec<El>,
+    p: Palette,
+) -> El {
     let mut header = row()
         .key(format!("{key}-header"))
         .w_full()
-        .h(28.0)
+        .min_h(28.0)
         .px(16.0)
         .gap(8.0)
         .items_center()
@@ -428,8 +467,11 @@ fn settings_section(
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color()),
-        )
-        .child(el().grow(1.0));
+        );
+    if let Some(action) = title_action {
+        header = header.child(action);
+    }
+    header = header.child(el().grow(1.0));
     if let Some(action) = header_action {
         header = header.child(action);
     }
@@ -1201,6 +1243,258 @@ fn env_text_field(
         )
 }
 
+/// t3code `ToggleGroup variant="segmented" size="segmented"`（Map / List 切换）：
+/// `gap-0.5 rounded-lg bg-input/40 p-0.5`，每个 toggle `h-6 px-2.5 text-xs`，
+/// 选中态 `bg-input/72 text-foreground`。
+fn environments_view_toggle(s: &AppState, p: Palette) -> El {
+    let seg = |key: &'static str, label: &'static str, view: EnvironmentsView| {
+        let active = s.env_view == view;
+        row()
+            .key(key)
+            .h(24.0)
+            .px(10.0)
+            .radius(6.0)
+            .center()
+            .fill(if active {
+                color("#242424")
+            } else {
+                color("#00000000")
+            })
+            .hover(if active {
+                color("#242424")
+            } else {
+                color("#181818")
+            })
+            .role("button")
+            .label(label)
+            .on_press(move |s: &mut AppState, _: &mut Tx| {
+                s.env_view = view;
+                crate::persist_ui(s);
+            })
+            .child(
+                text(label)
+                    .font(ROW_TITLE)
+                    .color(if active { p.fg } else { p.muted })
+                    .selectable(true)
+                    .selection_color(selection_color()),
+            )
+    };
+    row()
+        .key("env-view-toggle")
+        .gap(2.0)
+        .padding(2.0)
+        .radius(8.0)
+        .fill(color("#1b1b1b"))
+        .role("group")
+        .label("Show environments as")
+        .child(seg("env-view-map", "Map", EnvironmentsView::Map))
+        .child(seg("env-view-list", "List", EnvironmentsView::List))
+}
+
+/// t3code `EnvironmentsMap` 的精简节点图：`FleetCanvas` + `FleetDetails` 外观，
+/// 展示本机与已保存环境之间的连线、机器卡片与选中详情。
+fn environments_map(s: &AppState, p: Palette) -> El {
+    let query = s.env_map_query.text.trim().to_lowercase();
+    let current_id = s.server_info.environment_id.clone();
+    let current_label = info_label(s);
+    let mut nodes: Vec<(String, String, String, EnvironmentKind)> = vec![(
+        current_id.clone(),
+        current_label.clone(),
+        "This machine".to_owned(),
+        EnvironmentKind::Laptop,
+    )];
+    for target in &s.env_catalog.targets {
+        if target.environment_id == current_id {
+            continue;
+        }
+        nodes.push((
+            target.environment_id.clone(),
+            target.label.clone(),
+            "Remote link".to_owned(),
+            EnvironmentKind::Server,
+        ));
+    }
+    let matches: Vec<bool> = nodes
+        .iter()
+        .map(|(_, label, _, _)| query.is_empty() || label.to_lowercase().contains(&query))
+        .collect();
+    let selected = s
+        .env_map_selected
+        .as_deref()
+        .unwrap_or(current_id.as_str())
+        .to_owned();
+    let selected_node = nodes
+        .iter()
+        .find(|(id, ..)| *id == selected)
+        .cloned()
+        .unwrap_or_else(|| nodes[0].clone());
+
+    let mut wires = Shape::new();
+    let count = nodes.len();
+    let mid_y = 104.0_f32;
+    let step_x = 200.0_f32;
+    let total_w = (count.max(1) as f32 - 1.0) * step_x + 140.0;
+    let start_x = (SETTINGS_PAGE_W - 32.0 - total_w).max(0.0) / 2.0 + 70.0;
+    for idx in 1..count {
+        let a = start_x + (idx - 1) as f32 * step_x;
+        let b = start_x + idx as f32 * step_x;
+        wires = wires.line(
+            [a, mid_y],
+            [b, mid_y],
+            1.5,
+            LineCap::Round,
+            color("#3a3a3a"),
+        );
+    }
+    let mut cards = Vec::new();
+    for (idx, (id, label, subtitle, kind)) in nodes.iter().enumerate() {
+        let x = start_x + idx as f32 * step_x;
+        let node_id = id.clone();
+        let is_selected = *id == selected;
+        let dimmed = !matches[idx];
+        cards.push(
+            col()
+                .key(format!("env-map-node-{idx}"))
+                .absolute(x - 60.0, mid_y - 34.0)
+                .w(120.0)
+                .h(68.0)
+                .px(10.0)
+                .gap(4.0)
+                .radius(8.0)
+                .center()
+                .border(
+                    1.0,
+                    if is_selected {
+                        p.accent
+                    } else {
+                        color("#2a2a2a")
+                    },
+                )
+                .fill(if is_selected {
+                    color("#141a26")
+                } else {
+                    color("#111111")
+                })
+                .opacity(if dimmed { 0.35 } else { 1.0 })
+                .role("button")
+                .label(label.clone())
+                .on_press(move |s: &mut AppState, _: &mut Tx| {
+                    s.env_map_selected = Some(node_id.clone());
+                })
+                .child(icon(kind.icon(), 16.0).color(p.icon_muted))
+                .child(
+                    text(label.clone())
+                        .font(ROW_TITLE)
+                        .color(p.fg)
+                        .selectable(true)
+                        .selection_color(selection_color()),
+                )
+                .child(
+                    text(subtitle.clone())
+                        .font(ROW_DESC)
+                        .color(p.muted)
+                        .selectable(true)
+                        .selection_color(selection_color()),
+                ),
+        );
+    }
+
+    let toolbar = row()
+        .key("env-map-toolbar")
+        .w_full()
+        .min_h(38.0)
+        .px(12.0)
+        .py(6.0)
+        .gap(12.0)
+        .items_center()
+        .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
+        .fill(color("#0d0d0d"))
+        .child(
+            row()
+                .key("env-map-search-row")
+                .w(192.0)
+                .h(26.0)
+                .px(8.0)
+                .gap(6.0)
+                .radius(6.0)
+                .center()
+                .border(1.0, color("#2a2a2a"))
+                .child(icon(&icons::SEARCH, 14.0).color(p.icon_muted))
+                .child(
+                    text_input(&s.env_map_query, TextStyle::new(12.0, 400.0))
+                        .key("env-map-search")
+                        .single_line()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .color(p.fg)
+                        .placeholder("Find a machine", p.icon_muted)
+                        .label("Find a machine on the map")
+                        .on_edit(|s: &mut AppState| &mut s.env_map_query),
+                ),
+        )
+        .child(
+            text(format!(
+                "{count} {}",
+                if count == 1 { "machine" } else { "machines" }
+            ))
+            .font(ROW_DESC)
+            .color(p.muted)
+            .selectable(true)
+            .selection_color(selection_color()),
+        )
+        .child(el().grow(1.0))
+        .child(
+            text("Map of your machines")
+                .font(ROW_DESC)
+                .color(p.muted)
+                .selectable(true)
+                .selection_color(selection_color()),
+        );
+
+    let canvas = el()
+        .key("env-map-canvas")
+        .w_full()
+        .h(180.0)
+        .fill(color("#0a0a0a"))
+        .child(canvas(wires).key("env-map-wires"))
+        .children(cards);
+
+    let details = row()
+        .key("env-map-details")
+        .w_full()
+        .px(16.0)
+        .py(10.0)
+        .gap(12.0)
+        .items_center()
+        .border_sides([1.0, 0.0, 0.0, 0.0], p.divider)
+        .child(icon(selected_node.3.icon(), 16.0).color(p.icon_muted))
+        .child(
+            col()
+                .gap(2.0)
+                .child(
+                    text(selected_node.1)
+                        .font(ROW_TITLE)
+                        .color(p.fg)
+                        .selectable(true)
+                        .selection_color(selection_color()),
+                )
+                .child(
+                    text(selected_node.2)
+                        .font(ROW_DESC)
+                        .color(p.muted)
+                        .selectable(true)
+                        .selection_color(selection_color()),
+                ),
+        );
+
+    col()
+        .key("environments-map")
+        .w_full()
+        .child(toolbar)
+        .child(canvas)
+        .child(details)
+}
+
 /// t3code `ConnectionsSettings` 的 Environments 视图：`max-w-4xl` 居中页面 +
 /// `SettingsSection("Environments")` + 折叠的 Load balancing / Pull request sharing。
 fn environments_page(s: &AppState, p: Palette) -> El {
@@ -1314,17 +1608,24 @@ fn environments_page(s: &AppState, p: Palette) -> El {
         ));
     }
 
+    // Map 与 List 共用同一个 `SettingsSection` 标题行（titleAction = Map/List，
+    // headerAction = Add environment），只替换 section 的内容体。
+    let env_section = settings_section_with_title_action(
+        "env-section",
+        "Environments",
+        Some(environments_view_toggle(s, p)),
+        Some(add_action),
+        match s.env_view {
+            EnvironmentsView::Map => vec![environments_map(s, p)],
+            EnvironmentsView::List => rows,
+        },
+        p,
+    );
     let mut page = col()
         .key("env-page")
         .w(SETTINGS_PAGE_W)
         .gap(16.0)
-        .child(settings_section(
-            "env-section",
-            "Environments",
-            Some(add_action),
-            rows,
-            p,
-        ));
+        .child(env_section);
 
     if s.env_add_open {
         let mut add_rows = vec![

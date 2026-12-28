@@ -20,6 +20,8 @@ pub struct UiPrefs {
     pub sidebar_open: bool,
     pub sidebar_width: f32,
     pub interface_font_size: u8,
+    /// t3code `pickedEnvironmentsView`：默认 `"map"`（宽屏），可切 `"list"`。
+    pub environments_view: String,
 }
 
 impl Default for UiPrefs {
@@ -28,6 +30,7 @@ impl Default for UiPrefs {
             sidebar_open: true,
             sidebar_width: DEFAULT_SIDEBAR_WIDTH,
             interface_font_size: DEFAULT_INTERFACE_FONT_SIZE,
+            environments_view: "map".to_owned(),
         }
     }
 }
@@ -72,9 +75,14 @@ pub fn load_from(path: &Path) -> Option<UiPrefs> {
     } else {
         DEFAULT_INTERFACE_FONT_SIZE
     };
+    let environments_view = match prefs.environments_view.as_str() {
+        "map" | "list" => prefs.environments_view,
+        _ => "map".to_owned(),
+    };
     Some(UiPrefs {
         sidebar_width,
         interface_font_size,
+        environments_view,
         ..prefs
     })
 }
@@ -107,6 +115,7 @@ mod tests {
             sidebar_open: false,
             sidebar_width: 333.0,
             interface_font_size: 18,
+            environments_view: "list".to_owned(),
         };
         save_to(&path, &prefs).unwrap();
         assert_eq!(load_from(&path), Some(prefs));

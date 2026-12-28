@@ -1,4 +1,13 @@
 [
-  {"t": 0.50, "type": "wait", "key": "sidebar-new-thread", "wait_s": 5.0},
-  {"t": 1.00, "type": "tap", "key": "sidebar-new-thread"}
+  {
+    "t": 0.5,
+    "type": "wait",
+    "key": "shell-ready",
+    "wait_s": 30.0
+  },
+  {
+    "t": 1.0,
+    "type": "tap",
+    "key": "sidebar-new-thread"
+  }
 ]

@@ -20,7 +20,13 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 
 | 文件 | 职责 | 注意 |
 | --- | --- | --- |
-| `main.rs` | AppSpec、`AppState`、`poll`、侧边栏/时间线/标题栏/右面板/Projects 菜单、状态派生 | 纯状态派生函数（`project_rows`、`thread_row`、`thread_visible`、`clamp_sidebar_width`）可直接单测；`view` 不写状态 |
+| `main.rs` | 极薄入口：声明模块并组装 `AppSpec`（窗口尺寸、`app::initial`、`app::poll`、`view::view`、titlebar） | 不在这里写状态或视图逻辑 |
+| `app.rs` | `AppState`、连接启动/持久化、`poll`、shell 投影、侧边栏宽度/时间格式/线程过滤等纯派生 | 纯状态派生函数可直接单测；`view` 不写状态 |
+| `view/mod.rs` | 根视图装配、模态层叠加 | 子模块：`chrome`、`sidebar`、`session`、`composer`、`projects_menu`、`titlebar`、`right_panel` |
+| `view/sidebar.rs` | 左侧栏搜索、Projects 菜单入口、线程列表、拖拽宽度 rail | 过滤逻辑调用 `app::thread_visible` |
+| `view/session.rs` / `view/composer.rs` | 会话统计行、timeline、消息输入与发送 | 只读状态 + 回调修改 |
+| `view/titlebar.rs` / `view/right_panel.rs` | 标题栏面包屑/右面板切换/窗口按钮；右面板头与拖拽宽度 | 共用 `view/chrome` |
+| `view/chrome.rs` | 共享 chrome：窗口按钮、侧边栏图标按钮、项目图标 | 跨视图复用的唯一入口 |
 | `settings.rs` | 设置模态：导航、General / Appearance / Environments / Sharing & access / Maintenance / Labs / About、select 菜单、dialog | 通用行/按钮/开关走 `t3_ui::settings`，字体族行走 `font_family_row`；不要按 key 字符串在回调里分发字段 |
 | `prefs.rs` | `UiPrefs` 持久化（`$AA_T3CODE_STATE/ui.json` 或 XDG） | `AA_T3CODE_STATE` 按目录解释；有 UI 暂无消费者的字段必须写显式占位注释 |
 | `environments.rs` | `ConnectionCatalogDocument` / `ClientSettings` 持久化、配对流程、`state_dir()` | 与 `prefs.rs` 共用 `state_dir/state_path` |

@@ -19,11 +19,13 @@ use t3_ui::settings::{
 };
 use t3_ui::theme::{self, Palette};
 
-use crate::environments::{self, LOAD_PREFERENCE_VALUES};
-use crate::{
-    AppState, color, connect, persist_client_settings, persist_env_catalog, persist_ui,
+use t3_ui::theme::color;
+
+use crate::app::{
+    AppState, connect, persist_client_settings, persist_env_catalog, persist_ui,
     restore_device_defaults, set_interface_font_size,
 };
+use crate::environments::{self, LOAD_PREFERENCE_VALUES};
 use t3_contracts::ServerConfig;
 
 /// t3code `WorkspacePageContainer` (`width="readable"` = `max-w-4xl` = 896pt,
@@ -711,7 +713,7 @@ fn display_select_menu(s: &AppState, layer: &mut Vec<El>) {
                 s.language = id.to_owned();
             } else {
                 s.timestamp_format = id.to_owned();
-                crate::refresh_shell_rows(s);
+                crate::app::refresh_shell_rows(s);
             }
             persist_ui(s);
             s.display_select_open = None;
@@ -795,7 +797,7 @@ fn general_page(s: &AppState, p: Palette) -> El {
                             "− 16pt",
                             p,
                             |s: &mut AppState, _: &mut Tx| {
-                                crate::nudge_sidebar_width(s, -16.0);
+                                crate::app::nudge_sidebar_width(s, -16.0);
                             },
                         ))
                         .child(action_button(
@@ -803,7 +805,7 @@ fn general_page(s: &AppState, p: Palette) -> El {
                             "+ 16pt",
                             p,
                             |s: &mut AppState, _: &mut Tx| {
-                                crate::nudge_sidebar_width(s, 16.0);
+                                crate::app::nudge_sidebar_width(s, 16.0);
                             },
                         ))
                         .child(action_button(
@@ -1262,7 +1264,7 @@ fn appearance_page(s: &AppState, p: Palette) -> El {
                 "t3code resolveThreadSidebarMinimumWidth = max(13rem, 13×fontSizeInterface, ceil(brandWidth))。",
                 &format!(
                     "{:.0} pt",
-                    crate::resolve_sidebar_minimum_width(s.interface_font_size)
+                    crate::app::resolve_sidebar_minimum_width(s.interface_font_size)
                 ),
                 p,
             ),
@@ -1619,7 +1621,7 @@ fn environments_view_toggle(s: &AppState, p: Palette) -> El {
             .label(label)
             .on_press(move |s: &mut AppState, _: &mut Tx| {
                 s.env_view = view;
-                crate::persist_ui(s);
+                crate::app::persist_ui(s);
             })
             .child(
                 text(label)

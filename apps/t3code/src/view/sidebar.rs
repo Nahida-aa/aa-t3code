@@ -1,0 +1,321 @@
+//! 左侧栏：t3code 桌面侧边栏的搜索、项目筛选、线程列表与拖拽宽度。
+
+use aa_ui_rune::icons;
+use rune::tok::{self, type_};
+use rune::{
+    Color, Cx, Drag, El, Phase, TextStyle, Tx, col, el, icon, oklch, row, text, text_input,
+};
+use t3_ui::theme;
+
+use crate::app::{
+    AppState, ProjectRow, SIDEBAR_DEFAULT_W, TITLEBAR_H, ThreadRow, clamp_sidebar_width,
+    persist_ui, should_collapse_on_drag, start_new_thread, thread_visible,
+};
+use crate::settings;
+
+use super::chrome::{caption_buttons, project_tile, project_tile_for, sidebar_icon_button};
+
+fn sidebar_search_row(s: &AppState, st: theme::SidebarStyle) -> El {
+    let query = s.sidebar_search.text.to_lowercase();
+    let mut search = row()
+        .key("sidebar-search")
+        .grow(1.0)
+        .h(32.0)
+        .min_w(0.0)
+        .px(8.0)
+        .gap(6.0)
+        .radius(6.0)
+        .items_center()
+        .fill(Color::TRANSPARENT)
+        .hover(st.hover)
+        .child(icon(&icons::SEARCH, 16.0).color(st.muted))
+        .child(
+            text_input(&s.sidebar_search, TextStyle::new(13.0, 400.0))
+                .key("sidebar-search-input")
+                .single_line()
+                .grow(1.0)
+                .min_w(0.0)
+                .color(st.fg)
+                .placeholder("Search", st.muted)
+                .label("Search threads")
+                .on_edit(|s: &mut AppState| &mut s.sidebar_search),
+        );
+    if !query.is_empty() {
+        search = search.child(
+            row()
+                .key("sidebar-search-clear")
+                .w(20.0)
+                .h(20.0)
+                .radius(4.0)
+                .center()
+                .hover(st.hover)
+                .role("button")
+                .label("清除搜索")
+                .on_press(|s: &mut AppState, _: &mut Tx| {
+                    s.sidebar_search.text.clear();
+                    s.sidebar_search.set_caret(0);
+                })
+                .child(icon(&icons::X, 12.0).color(st.muted)),
+        );
+    }
+
+    let scoped: Vec<&ProjectRow> = match s.project_scope.as_deref() {
+        Some(id) => s.projects.iter().filter(|p| p.id == id).collect(),
+        None => Vec::new(),
+    };
+    let mut projects_btn = row()
+        .key("sidebar-projects")
+        .size(28.0, 28.0)
+        .radius(6.0)
+        .center()
+        .hover(st.hover)
+        .press(st.active)
+        .role("button")
+        .label("Projects")
+        .help("Projects")
+        .on_press(|s: &mut AppState, _: &mut Tx| {
+            s.projects_menu_open = !s.projects_menu_open;
+        });
+    if scoped.len() > 1 {
+        // t3code：多选项目时最多展示两个重叠的项目图标（`-ml-1 rounded-[25%] ring-sidebar`）。
+        projects_btn = projects_btn
+            .child(project_tile(scoped[0], 16.0))
+            .child(project_tile(scoped[1], 16.0));
+    } else if let Some(project) = scoped.first() {
+        projects_btn = projects_btn.child(project_tile(project, 16.0));
+    } else {
+        projects_btn = projects_btn.child(icon(&icons::LIST_FILTER, 16.0).color(st.muted));
+    }
+    if !scoped.is_empty() {
+        // t3code：筛选生效时右上角显示告警圆点。
+        projects_btn = projects_btn.child(
+            el().key("sidebar-projects-dot")
+                .pin(Some(20.0), Some(3.0), None, None)
+                .size(6.0, 6.0)
+                .radius(3.0)
+                .fill(oklch(0.75, 0.14, 75.0)),
+        );
+    }
+
+    let new_thread_btn = row()
+        .key("sidebar-new-thread")
+        .size(28.0, 28.0)
+        .radius(6.0)
+        .center()
+        .hover(st.hover)
+        .press(st.active)
+        .role("button")
+        .label("New Thread")
+        .help("新建会话")
+        .on_press(|s: &mut AppState, _: &mut Tx| start_new_thread(s))
+        .child(icon(&icons::SQUARE_PEN, 16.0).color(st.muted));
+
+    row()
+        .key("sidebar-search-row")
+        .w_full()
+        .h(32.0)
+        .px(8.0)
+        .gap(4.0)
+        .items_center()
+        .child(search)
+        .child(projects_btn)
+        .child(new_thread_btn)
+}
+
+/// 左侧栏：对齐 t3code 桌面侧边栏——
+/// 纯黑背景、独立于主画布的 1px 全高分割线、固定顶部 chrome 与底部 footer，
+/// 仅项目/线程列表滚动；右缘 rail 可拖拽宽度（双击复位、拖过阈值折叠）。
+pub(super) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
+    let viewport_w = cx.window_size().0;
+    let width = clamp_sidebar_width(s.sidebar_width, viewport_w, s.interface_font_size);
+    let st = s.theme().sidebar;
+    let panel_w = (width - 1.0).max(0.0);
+    let mut panel = col()
+        .key("sidebar")
+        .w(panel_w)
+        .h_full()
+        .fill(st.bg)
+        .gap(0.0);
+
+    let mut header = row()
+        .key("sidebar-topbar")
+        .w_full()
+        .h(TITLEBAR_H)
+        .pl(8.0)
+        .pr(8.0)
+        .gap(6.0)
+        .items_center()
+        .fill(st.bg)
+        .window_drag();
+    // 左侧窗口按钮按系统布局插入（aacode 由 sidebar_header 画该侧按钮）。
+    let left_controls = caption_buttons(s, t, false);
+    if !left_controls.is_empty() {
+        header = header.children(left_controls).child(el().w(2.0));
+    }
+    header = header
+        .child(sidebar_icon_button(
+            "sidebar-toggle",
+            &icons::SIDEBAR_LEFT_OPEN,
+            "折叠侧边栏",
+            "折叠侧边栏",
+            st,
+            |s, _| {
+                s.sidebar_open = false;
+                persist_ui(s);
+            },
+        ))
+        .child(el().grow(1.0));
+    panel = panel.child(header).child(sidebar_search_row(s, st));
+
+    let query = s.sidebar_search.text.to_lowercase();
+    let mut body = col().w_full().grow(1.0).min_h(0.0).px(8.0).py(6.0).gap(4.0);
+    let visible_threads: Vec<&ThreadRow> = s
+        .threads
+        .iter()
+        .filter(|t| thread_visible(s, t, &query))
+        .collect();
+    if visible_threads.is_empty() {
+        body = body.child(
+            text("还没有线程")
+                .font(theme::ui_font(type_::BODY, false))
+                .color(st.muted),
+        );
+    }
+    for row_data in visible_threads {
+        let selected = s.selected_thread.as_deref() == Some(row_data.id.as_str());
+        let id = row_data.id.clone();
+        // t3code 默认三行布局（threadRowLayout.ts:79）：
+        // top = 项目图标 + 项目名 + 时间；middle = 标题；bottom = 状态 + provider。
+        let status_color = match row_data.status.as_str() {
+            "failed" | "error" => oklch(0.65, 0.19, 25.0),
+            "running" | "active" => oklch(0.74, 0.16, 145.0),
+            _ => st.muted,
+        };
+        body = body.child(
+            col()
+                .key(format!("thread-{}", row_data.id))
+                .w_full()
+                .px(8.0)
+                .py(6.0)
+                .gap(2.0)
+                .radius(5.0)
+                .fill(if selected {
+                    st.selected
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(st.hover)
+                .press(st.active)
+                .on_press(move |s: &mut AppState, _: &mut Tx| {
+                    s.selected_thread = Some(id.clone());
+                    s.timeline.clear();
+                    if let Some(handle) = &s.handle {
+                        handle.select_thread(Some(id.clone()));
+                    }
+                })
+                .child(
+                    row()
+                        .w_full()
+                        .gap(4.0)
+                        .items_center()
+                        .child(project_tile_for(
+                            s,
+                            &row_data.project_id,
+                            &row_data.project_title,
+                            16.0,
+                        ))
+                        .child(
+                            text(row_data.project_title.clone())
+                                .font(theme::ui_font(type_::LABEL, false))
+                                .color(st.muted),
+                        )
+                        .child(el().grow(1.0))
+                        .child(
+                            text(row_data.updated_at.clone())
+                                .font(theme::ui_font(type_::LABEL, false))
+                                .color(st.muted),
+                        ),
+                )
+                .child(
+                    text(row_data.title.clone())
+                        .font(theme::ui_font(type_::BODY, false))
+                        .color(st.fg),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .gap(6.0)
+                        .items_center()
+                        .child(
+                            text(row_data.status.clone())
+                                .font(theme::ui_font(type_::LABEL, false))
+                                .color(status_color),
+                        )
+                        .child(
+                            text(row_data.provider.clone())
+                                .font(theme::ui_font(type_::LABEL, false))
+                                .color(st.muted),
+                        ),
+                ),
+        );
+    }
+    panel = panel.child(body.scroll(rune::ScrollSpec {
+        stick_bottom: false,
+    }));
+
+    let footer = row()
+        .key("sidebar-footer")
+        .w_full()
+        .px(8.0)
+        .pt(4.0)
+        .pb(8.0)
+        .gap(4.0)
+        .items_center()
+        .fill(st.bg)
+        .child(sidebar_icon_button(
+            "sidebar-settings",
+            &icons::SETTINGS,
+            "设置",
+            "打开设置",
+            st,
+            |s: &mut AppState, _: &mut Tx| settings::open(s),
+        ));
+    panel = panel.child(footer);
+
+    // 1px 分隔线属于布局；4px 拖拽 rail 绝对定位压在分隔线上（默认透明，悬停高亮）。
+    let divider = el().key("sidebar-divider").w(1.0).h_full().fill(st.border);
+    let handle = el()
+        .key("sidebar-resize")
+        .pin(Some(width - 4.0), Some(0.0), None, Some(0.0))
+        .w(4.0)
+        .fill(Color::TRANSPARENT)
+        .hover(st.border)
+        .role("button")
+        .label("拖动调整侧边栏宽度")
+        .on_drag(move |s: &mut AppState, d: &mut Drag, _: &mut Tx| {
+            match d.phase {
+                Phase::Down => d.data = s.sidebar_width,
+                Phase::Move => {
+                    // 渲染宽度限幅；原始宽度保存在 d.data + d.dx，供拖过阈值折叠判断。
+                    s.sidebar_width =
+                        clamp_sidebar_width(d.data + d.dx, viewport_w, s.interface_font_size);
+                }
+                Phase::Up => {
+                    // 双击复位宽度（aacode SidebarResetWidth）；拖动过 4pt 不会计为双击。
+                    if d.clicks == 2 {
+                        s.sidebar_width = SIDEBAR_DEFAULT_W;
+                    } else if should_collapse_on_drag(d.data + d.dx, s.interface_font_size) {
+                        s.sidebar_open = false;
+                    }
+                    persist_ui(s);
+                }
+            }
+        });
+    row()
+        .w(width)
+        .h_full()
+        .gap(0.0)
+        .child(panel)
+        .child(divider)
+        .child(handle)
+}

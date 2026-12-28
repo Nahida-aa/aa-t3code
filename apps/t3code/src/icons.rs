@@ -45,8 +45,10 @@ aacode_icon!(WINDOW_MAXIMIZE, "generic_maximize");
 aacode_icon!(WINDOW_CLOSE, "generic_close");
 
 lucide_icon!(SETTINGS, "settings");
+lucide_icon!(SETTINGS_2, "settings-2");
 lucide_icon!(PALETTE, "palette");
 lucide_icon!(SERVER, "server");
+lucide_icon!(SHIELD_CHECK, "shield-check");
 lucide_icon!(WRENCH, "wrench");
 lucide_icon!(INFO, "info");
 lucide_icon!(SEARCH, "search");
@@ -103,6 +105,8 @@ mod tests {
             SQUARE_PEN.body,
             LIST_FILTER.body,
             SETTINGS.body,
+            SETTINGS_2.body,
+            SHIELD_CHECK.body,
             FOLDER_PLUS.body,
             FOLDER.body,
             PLUS.body,

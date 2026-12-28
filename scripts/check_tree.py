@@ -26,6 +26,7 @@ def main() -> int:
     right_panel = "--right-panel" in sys.argv[1:]
     environments = "--environments" in sys.argv[1:]
     environments_menu = "--environments-menu" in sys.argv[1:]
+    sharing_access = "--sharing-access" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -218,9 +219,18 @@ def main() -> int:
     labels: list[str] = []
     walk(a11y, labels)
     stats = next((s for s in labels if "项目" in s and "线程" in s), None)
-    if not (settings or settings_nav or min_width or labs or environments or environments_menu):
+    settings_modes = (
+        settings
+        or settings_nav
+        or min_width
+        or labs
+        or environments
+        or environments_menu
+        or sharing_access
+    )
+    if not settings_modes:
         check(stats is not None, "缺少状态统计行")
-    if stats and not new_thread and not (settings or settings_nav or min_width or labs or environments or environments_menu):
+    if stats and not new_thread and not settings_modes:
         m = re.search(r"线程 (\d+) · 时间线 (\d+) 项", stats)
         check(m is not None, f"状态统计格式异常: {stats}")
         if m:
@@ -291,6 +301,10 @@ def main() -> int:
                 f"设置模态遮罩缺少 blur(4px): {scrim.get('backdropBlur')}",
             )
         check("settings-nav-labs" in by_key, "设置页导航缺少 Labs 入口")
+        check("settings-nav-access" in by_key, "设置页导航缺少 Sharing & access 入口")
+        check("settings-nav-maintenance" in by_key, "设置页导航缺少 Maintenance 入口")
+        check("settings-header" in by_key, "设置页缺少 48px SettingsBreadcrumb 头部")
+        check("settings-search-kbd" in by_key, "设置页搜索框缺少 / 快捷键提示")
         check("settings-nav-footer" in by_key, "设置页导航底部缺少 T3 Connect 登录入口")
         check("Sign in to T3 Connect" in texts, "设置页导航底部缺少登录文案")
         if dialog:
@@ -303,12 +317,21 @@ def main() -> int:
             )
         check("settings-nav" in by_key, "设置页缺少左侧导航")
         check("settings-search" in by_key, "设置页缺少搜索框")
-        check("settings-content" in by_key, "设置页缺少右侧内容区")
+        check("settings-content-area" in by_key, "设置页缺少右侧内容区")
+        check("settings-content" in by_key, "设置页缺少滚动内容区")
+        check("settings-header" in by_key, "设置模态缺少关闭按钮所在头部")
         check("settings-close" in by_key, "设置模态缺少关闭按钮")
         check("sidebar-settings" in by_key, "设置模态打开时侧边栏被隐藏")
         nav = by_key.get("settings-nav")
         divider = by_key.get("settings-divider")
-        content = by_key.get("settings-content")
+        content = by_key.get("settings-content-area")
+        header = by_key.get("settings-header")
+        if header:
+            check(
+                abs(header["rect"][1] - 40.0) < 0.01
+                and abs(header["rect"][3] - 48.0) < 0.01,
+                f"设置页头部不是 48pt 高: {header['rect']}",
+            )
         if nav:
             check(
                 abs(nav["rect"][2] - 240.0) < 0.01
@@ -373,6 +396,23 @@ def main() -> int:
                     <= content["rect"][0] + content["rect"][2] + 0.01,
                     f"Environments 页面超出内容区: {env_page['rect']} vs {content['rect']}",
                 )
+    if sharing_access:
+        check("Sharing & access" in texts, "Sharing & access 页面未显示面包屑标题")
+        check("access-clients-section" in by_key, "Sharing & access 缺少 Clients 区块")
+        check("access-settings-section" in by_key, "Sharing & access 缺少 Settings 区块")
+        check("access-create-link" in by_key, "Clients 标题行缺少 Create link 操作")
+        check("Require device approval" in texts, "Sharing & access 缺少设备审批设置")
+        check("Preview tunnel" in texts, "Sharing & access 缺少预览隧道设置")
+        access_page = by_key.get("access-page")
+        content = by_key.get("settings-content")
+        if access_page and content:
+            check(
+                abs(access_page["rect"][2] - 831.0) < 1.0
+                and access_page["rect"][0] >= content["rect"][0]
+                and access_page["rect"][0] + access_page["rect"][2]
+                <= content["rect"][0] + content["rect"][2] + 0.01,
+                f"Sharing & access 页面宽度/位置异常: {access_page['rect']} vs {content['rect']}",
+            )
     if settings_close:
         check(settings_view is None, "点击关闭后仍停留在设置模态")
         check("settings-panel" not in by_key, "点击关闭后模态面板未消失")
@@ -422,6 +462,7 @@ def main() -> int:
             (right_panel, " + 右面板展开"),
             (environments, " + Environments 交互"),
             (environments_menu, " + Environments 菜单"),
+            (sharing_access, " + Sharing & access"),
         ] if flag),
         "",
     )

@@ -245,3 +245,26 @@
       Less often / Manual only），`Pull request sharing` 支持逐环境权限
       （Off / Read PRs / Read and act）；`just prove` 新增 `--environments` 与
       `--environments-menu` 两段，覆盖交互与弹出菜单。
+- [x] 设置界面组件与导航严格对齐 t3code v0.1.18
+      （[settingsSearch.ts](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/settingsSearch.ts)、
+      [SettingsSidebarNav.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/SettingsSidebarNav.tsx)、
+      [_chat.settings.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/routes/_chat.settings.tsx)、
+      [SettingsBreadcrumb.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/SettingsBreadcrumb.tsx)、
+      [AccessClientsSettings.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/AccessClientsSettings.tsx)、
+      [AccessSettingsSection.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/AccessSettingsSection.tsx)）：
+      导航按 `Preferences`（隐藏标题：General、Appearance）→ `Connections`
+      （Environments、Sharing & access）→ `More`（隐藏标题：Maintenance、Labs、About）排列，
+      图标为精确上游 SVG（`settings-2`、`shield-check`、`server`、`wrench`、
+      `flask-conical`、`info`），搜索框 32pt 高 + `/` 快捷键提示；
+      将原来塞在滚动内容里的 `Settings / 标题 + 关闭按钮` 提到内容区上方的
+      48pt `header`（对齐 `SettingsBreadcrumb` + `AppRouteModalClose`）；
+      所有设置页统一经 `settings_page_container`（`max-w-4xl` + `px-6 pt-6` 留白，
+      内容宽 831pt 居中），`SettingsSection` 标题行 `min-h-7 px-4`、
+      `SettingsRow` `py-3 gap-8`、`EnvironmentRow` 名称/副标题分两行、
+      `FoldedSettingsSection` 改为单个带圆角边框的容器 + 内部分隔线；
+      新增 `SettingsSection::SharingAccess`（`/settings/access`）页面，
+      呈现 `Clients` + `Settings` 两节，设备审批、预览隧道等访问相关设置不再混入主区；
+      按上游源码核实 `Pull request sharing` 在 v0.1.18 确实仍位于 `Environments`
+      页（`ConnectionsSettings.tsx:1761`），故保持原位避免与上游偏离。
+      `just prove` 新增 `--sharing-access` 段，并在通用设置断言中校验
+      `settings-header`、`settings-search-kbd`、Sharing & access / Maintenance 导航入口。

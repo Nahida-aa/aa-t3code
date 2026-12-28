@@ -7,6 +7,8 @@
   {"t": 2.60, "type": "tap", "key": "env-load-balancing-switch"},
   {"t": 3.00, "type": "tap", "key": "env-lb-cycle-0"},
   {"t": 3.40, "type": "tap", "key": "env-pr-routing-header"},
-  {"t": 3.80, "type": "tap", "key": "env-pr-cycle-0"},
-  {"t": 4.20, "type": "tap", "key": "env-add-action"}
+  {"t": 3.60, "type": "scroll", "dx": 0, "dy": -300, "x": 800, "y": 450},
+  {"t": 4.00, "type": "tap", "key": "env-pr-cycle-0"},
+  {"t": 4.20, "type": "scroll", "dx": 0, "dy": 400, "x": 800, "y": 450},
+  {"t": 4.60, "type": "tap", "key": "env-add-action"}
 ]

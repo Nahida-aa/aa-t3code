@@ -1,6 +1,28 @@
 //! Settings → General：侧边栏/显示/时间格式设置。
 
-use super::{LANGUAGE_OPTIONS, SETTINGS_PAGE_W, TIME_FORMAT_OPTIONS, select_trigger};
+/// t3code `SUPPORTED_LOCALES` (`apps/web/gt.config.json`) 的原生名称。
+const LANGUAGE_OPTIONS: &[(&str, &str)] = &[
+    ("system", "System default"),
+    ("en", "English"),
+    ("de", "Deutsch"),
+    ("es", "Español"),
+    ("fr", "Français"),
+    ("ja", "日本語"),
+    ("ko", "한국어"),
+    ("pl", "Polski"),
+    ("pt-BR", "Português (Brasil)"),
+    ("ru", "Русский"),
+    ("sv", "Svenska"),
+    ("zh", "中文"),
+];
+
+const TIME_FORMAT_OPTIONS: &[(&str, &str)] = &[
+    ("locale", "System default"),
+    ("12-hour", "12-hour"),
+    ("24-hour", "24-hour"),
+];
+
+use super::{SETTINGS_PAGE_W, select_trigger};
 use rune::tok::type_;
 use rune::{El, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, PopupItem, PopupList};

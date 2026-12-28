@@ -410,3 +410,6 @@
       避免与 t3code provider session / RPC session 概念歧义；`settings/environments_page.rs` 与
       `settings/environments_map.rs` 合并为嵌套目录 `settings/environments/{mod.rs,map.rs}`，
       `map` 作为 `environments` 子模块；settings 页面入口统一为模块内 `view()`，去掉 `_page` 后缀。
+- [x] 设置模块命名收尾（2026-12-28）：`settings/sharing.rs` → `settings/sharing_access.rs`
+      （与页面 `Sharing & access` 对齐）；`LANGUAGE_OPTIONS` / `TIME_FORMAT_OPTIONS`
+      下沉到唯一使用方 `settings/general.rs`。

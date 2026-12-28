@@ -31,7 +31,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `settings/appearance.rs` | Appearance 页（主题/对比度/Typography） | 字体族行走 `font_family_row` |
 | `settings/environments/mod.rs` | Environments 列表、环境行、添加表单、本机环境开关与确认弹窗（`environments::view`） | |
 | `settings/environments/map.rs` | Environments 的 `FleetCanvas` 地图视图与连线（`map::view`，作为 `environments` 子模块） | |
-| `settings/sharing.rs` | Sharing & access 页 | |
+| `settings/sharing_access.rs` | Sharing & access 页 | |
 | `prefs.rs` | `UiPrefs` 持久化（`$AA_T3CODE_STATE/ui.json` 或 XDG） | `AA_T3CODE_STATE` 按目录解释；有 UI 暂无消费者的字段必须写显式占位注释 |
 | `environments.rs` | `ConnectionCatalogDocument` / `ClientSettings` 持久化、配对流程、`state_dir()` | 与 `prefs.rs` 共用 `state_dir/state_path` |
 

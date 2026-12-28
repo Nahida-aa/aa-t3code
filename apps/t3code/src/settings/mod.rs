@@ -6,7 +6,7 @@
 mod appearance;
 mod environments;
 mod general;
-mod sharing;
+mod sharing_access;
 
 pub(crate) use self::environments::EnvironmentKind;
 
@@ -35,28 +35,6 @@ pub(crate) const SETTINGS_HEADER_H: f32 = 48.0;
 pub(crate) const NAV_LABEL: TextStyle = TextStyle::new(13.0, 500.0);
 
 pub(crate) const NAV_GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
-
-/// t3code `SUPPORTED_LOCALES` (`apps/web/gt.config.json`) 的原生名称。
-pub(crate) const LANGUAGE_OPTIONS: &[(&str, &str)] = &[
-    ("system", "System default"),
-    ("en", "English"),
-    ("de", "Deutsch"),
-    ("es", "Español"),
-    ("fr", "Français"),
-    ("ja", "日本語"),
-    ("ko", "한국어"),
-    ("pl", "Polski"),
-    ("pt-BR", "Português (Brasil)"),
-    ("ru", "Русский"),
-    ("sv", "Svenska"),
-    ("zh", "中文"),
-];
-
-pub(crate) const TIME_FORMAT_OPTIONS: &[(&str, &str)] = &[
-    ("locale", "System default"),
-    ("12-hour", "12-hour"),
-    ("24-hour", "24-hour"),
-];
 
 /// t3code `SettingsSidebarNav`: `w-60` = 15rem = 240pt。
 pub const SETTINGS_NAV_W: f32 = 240.0;
@@ -534,7 +512,7 @@ pub(crate) fn settings_content(s: &AppState, p: Palette) -> El {
             body = body.child(environments::view(s, p));
         }
         SettingsSection::SharingAccess => {
-            body = body.child(sharing::view(s, p));
+            body = body.child(sharing_access::view(s, p));
         }
         SettingsSection::Maintenance => {
             body = body.child(settings_page_container(

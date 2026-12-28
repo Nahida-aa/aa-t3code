@@ -443,3 +443,9 @@
       `crates/t3_client/src/onboarding.rs`（对应 `connection/onboarding.ts`），拆出 host URL
       归一化、descriptor/token 解析和 token-exchange body 纯函数，并补 host/token/descriptor
       单测；`apps/t3code` 移除已无用的 `ureq` 依赖，仅保留环境目录/设置文件读写。
+- [x] 状态路径对齐上游 `DesktopStatePaths.ts`（2026-12-28）：新增 `apps/t3code/src/state_paths.rs`，
+      `baseDir = $T3CODE_HOME`（支持 `~`）或 `~/.t3`，`stateDir = baseDir/dev`（未配置
+      `T3CODE_HOME` 的 debug 构建）或 `baseDir/userdata`；保留 `AA_T3CODE_STATE` 作为测试/隔离的
+      整目录覆盖。`prefs.rs` / `environments.rs` 改为只消费 `state_paths`，补默认目录、`~` 展开、
+      显式 `T3CODE_HOME` 不区分 dev 子目录、空值回退与缺失 HOME 的单测。单目标 Rune 应用不引入
+      上游桌面的 `Desktop*` 命名前缀。

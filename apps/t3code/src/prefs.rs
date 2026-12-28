@@ -1,8 +1,8 @@
 //! 本地 UI 偏好持久化（侧边栏宽度 / 折叠状态 / 设置页偏好）。
 //!
-//! 路径：`$AA_T3CODE_STATE/ui.json`（`AA_T3CODE_STATE` 是状态目录，与
-//! `environments::state_dir()` 共用语义）；否则 `$XDG_CONFIG_HOME/aa-t3code/ui.json`
-//! （缺省 `~/.config/aa-t3code/ui.json`）。文件损坏或缺失时回退默认值。
+//! 路径：`crate::state_paths::state_dir()` 下的 `ui.json`，与 catalog / client-settings
+//! 共用同一套状态目录规则（默认 `~/.t3/{dev,userdata}`，支持 `T3CODE_HOME` 与
+//! 测试覆盖 `AA_T3CODE_STATE`）。文件损坏或缺失时回退默认值。
 //! headless（`--tree` / `--snap` / `--script`）运行不读写，保证 proof 可重复。
 
 use std::path::{Path, PathBuf};
@@ -97,9 +97,9 @@ impl Default for UiPrefs {
     }
 }
 
-/// 持久化文件路径；无 HOME/XDG 环境时为 `None`（此时不持久化）。
+/// 持久化文件路径；无状态目录时为 `None`（此时不持久化）。
 pub fn state_path() -> Option<PathBuf> {
-    crate::environments::state_path("ui.json")
+    crate::state_paths::state_path(crate::state_paths::UI_PREFS_FILE_NAME)
 }
 
 pub fn load() -> UiPrefs {

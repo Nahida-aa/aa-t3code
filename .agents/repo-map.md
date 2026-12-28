@@ -34,8 +34,9 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `settings/environments/mod.rs` | Environments 列表、环境行、添加表单、本机环境开关与确认弹窗（`environments::view`）；`EnvironmentsView` 枚举（`map`/`list` 偏好解析）也归属此模块 | |
 | `settings/environments/map.rs` | Environments 的 `FleetCanvas` 地图视图与连线（`map::view`，作为 `environments` 子模块） | |
 | `settings/sharing_access.rs` | Sharing & access 页 | |
-| `prefs.rs` | `UiPrefs` 持久化（`$AA_T3CODE_STATE/ui.json` 或 XDG） | `AA_T3CODE_STATE` 按目录解释；有 UI 暂无消费者的字段必须写显式占位注释 |
-| `environments.rs` | 本地状态路径、`ConnectionCatalogDocument` / `ClientSettings` 文件读写、`state_dir()` | 文档结构在 `t3_client::platform::storage_document`，`ClientSettings` 契约在 `t3_contracts::settings`，配对流程在 `t3_client::onboarding`；与 `prefs.rs` 共用 `state_dir/state_path` |
+| `state_paths.rs` | 状态目录解析（对应上游 `DesktopStatePaths.ts`）：`~/.t3/{dev,userdata}`、`T3CODE_HOME`（支持 `~`）、测试覆盖 `AA_T3CODE_STATE` | 单目标 Rune 应用不加 `Desktop*` 前缀；其他模块不自行读 HOME/环境变量 |
+| `prefs.rs` | `UiPrefs` 持久化（状态目录下 `ui.json`） | 有 UI 暂无消费者的字段必须写显式占位注释 |
+| `environments.rs` | `ConnectionCatalogDocument` / `ClientSettings` 文件读写与配对结果入目录 | 路径来自 `crate::state_paths`；文档结构在 `t3_client::platform::storage_document`，`ClientSettings` 契约在 `t3_contracts::settings`，配对流程在 `t3_client::onboarding` |
 
 ## crates/t3_ui 文件职责（t3code 专属可复用 UI）
 

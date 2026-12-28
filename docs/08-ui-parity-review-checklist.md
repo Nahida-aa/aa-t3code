@@ -17,7 +17,7 @@
 | 设置操作按钮 | `t3_ui::settings::styled_action_button`（`action_button` / `env_action_button`） | SettingsRow 操作、Environments 行内按钮 |
 | Typography 字体族行 | `font_family_row`（`FontFamilySlot`） | Interface / Monospace / Prompt / Terminal 四行 |
 | 侧边栏线程过滤 | `thread_visible` | 侧边栏可见计数与线程行列表（同一判断，只算一次） |
-| 状态目录 | `environments::state_dir` / `state_path` | prefs、connection-catalog、client-settings |
+| 状态目录 | `state_paths::state_dir` / `state_path`（对齐 `DesktopStatePaths.ts`） | prefs、connection-catalog、client-settings |
 | 交互控件基础语义 | `rune_kit::Select` / `Combobox` / `Menu` / `Dialog` / `Switch` 等 | 先查 `.agents/rune-kit-components.md`；t3code 配色用 `t3_ui::theme::kit(&palette)` |
 | General Display 下拉 | `rune_kit::Select` + `SelectState`（key `display-language` / `display-time-format`） | 触发器 `-trigger`、listbox `-content`、选项 `-option-{id}`；overlay 挂在窗口根 layer |
 

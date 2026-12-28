@@ -3,12 +3,10 @@
 //! - `ConnectionCatalogDocument` 已按上游分层放到
 //!   `t3_client::platform::storage_document`（对应 `packages/client-runtime/src/platform/storageDocument.ts`），
 //!   `ClientSettings` 放到 `t3_contracts::settings`（对应 `packages/contracts/src/settings.ts`）；
-//!   这里只负责本机路径、文件读写与配对流程。
+//!   配对流程移到 `t3_client::onboarding`（对应 `packages/client-runtime/src/connection/onboarding.ts`），
+//!   这里只负责本机路径与文件读写。
 //! - `ClientSettings` 持久化键对齐 `apps/web/src/clientPersistenceStorage.ts` 的
 //!   `t3code:client-settings:v1`。
-//! - 配对流程对齐 `packages/client-runtime/src/connection/onboarding.ts`：
-//!   `GET /.well-known/t3/environment` 获取 descriptor，
-//!   `POST /oauth/token` 用 `environment-bootstrap` 兑换 bearer token。
 //!
 //! 路径：`$AA_T3CODE_STATE`（状态目录）或 `$XDG_CONFIG_HOME/aa-t3code/`（缺省 `~/.config/aa-t3code/`）。
 //! headless（`--tree` / `--snap` / `--script`）不读写，保证 proof 可重复。
@@ -100,91 +98,6 @@ pub fn load_preference_label(weight: u16) -> &'static str {
     }
 }
 
-/// 配对结果：descriptor 与 bearer token，对齐 `preparePairingRegistration`。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PairingResult {
-    pub environment_id: String,
-    pub label: String,
-    pub http_base_url: String,
-    pub token: String,
-}
-
-/// 对齐 `resolveRemotePairingTarget` + `fetchRemoteEnvironmentDescriptor` +
-/// `bootstrapRemoteBearerSession`：host 可以是 URL 或裸主机名（默认 https）。
-pub fn pair_remote_host(host: &str, pairing_code: &str) -> Result<PairingResult, String> {
-    let host = host.trim();
-    let code = pairing_code.trim();
-    if host.is_empty() || code.is_empty() {
-        return Err("Host and pairing code are required.".to_owned());
-    }
-    let http_base_url = if host.starts_with("http://") || host.starts_with("https://") {
-        host.trim_end_matches('/').to_owned()
-    } else {
-        format!("https://{}", host.trim_end_matches('/'))
-    };
-    let descriptor_url = format!("{http_base_url}/.well-known/t3/environment");
-    let descriptor_raw = ureq::get(&descriptor_url)
-        .call()
-        .map_err(|e| format!("Could not reach {host}: {e}"))?
-        .body_mut()
-        .read_to_string()
-        .map_err(|e| format!("Invalid environment descriptor: {e}"))?;
-    let descriptor_json: serde_json::Value = serde_json::from_str(&descriptor_raw)
-        .map_err(|e| format!("Invalid environment descriptor: {e}"))?;
-    let environment_id = descriptor_json
-        .get("environmentId")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| "Environment descriptor missing environmentId.".to_owned())?
-        .to_owned();
-    let label = descriptor_json
-        .get("label")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or(host)
-        .to_owned();
-
-    let token_url = format!("{http_base_url}/oauth/token");
-    let body = format!(
-        "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange\
-         &subject_token={}&subject_token_type=urn%3At3%3Aparams%3Aoauth%3Atoken-type%3Aenvironment-bootstrap\
-         &requested_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token\
-         &client_label=aa-t3code",
-        percent_encode(code)
-    );
-    let token_raw = ureq::post(&token_url)
-        .header("Content-Type", "application/x-www-form-urlencoded")
-        .send(body)
-        .map_err(|e| format!("Pairing code rejected: {e}"))?
-        .body_mut()
-        .read_to_string()
-        .map_err(|e| format!("Invalid token response: {e}"))?;
-    let token_json: serde_json::Value =
-        serde_json::from_str(&token_raw).map_err(|e| format!("Invalid token response: {e}"))?;
-    let token = token_json
-        .get("access_token")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| "Token response missing access_token.".to_owned())?
-        .to_owned();
-    Ok(PairingResult {
-        environment_id,
-        label,
-        http_base_url,
-        token,
-    })
-}
-
-fn percent_encode(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for byte in input.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(byte as char)
-            }
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,11 +147,6 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(load_preference_label(0), "Manual only");
         assert_eq!(load_preference_label(100), "Prefer");
-    }
-
-    #[test]
-    fn pairing_code_is_percent_encoded() {
-        assert_eq!(percent_encode("A B+C&d"), "A%20B%2BC%26d");
     }
 
     #[test]

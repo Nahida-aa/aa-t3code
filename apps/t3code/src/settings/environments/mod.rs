@@ -531,7 +531,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                     "env-add-submit",
                     "Add environment",
                     p,
-                    |s: &mut AppState, _: &mut Tx| match environments::pair_remote_host(
+                    |s: &mut AppState, _: &mut Tx| match t3_client::onboarding::pair_remote_host(
                         &s.env_host.text,
                         &s.env_pairing_code.text,
                     ) {

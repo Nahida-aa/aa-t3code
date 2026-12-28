@@ -15,7 +15,6 @@ dependencies = [
  "t3_contracts",
  "t3_protocol",
  "t3_ui",
- "ureq",
 ]
 
 [[package]]

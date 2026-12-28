@@ -19,4 +19,3 @@ serde_json.workspace = true
 t3_contracts.workspace = true
 t3_protocol.workspace = true
 t3_ui.workspace = true
-ureq = { version = "3.4", default-features = false, features = ["rustls"] }

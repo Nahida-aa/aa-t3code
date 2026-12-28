@@ -438,3 +438,8 @@
       `pub mod settings`；serde 改为 `rename_all = "camelCase"`（`loadBalancingEnabled` /
       `loadBalancingWeights`），补默认值、默认权重移除与 camelCase 解码单测；app 的
       `environments.rs` 只保留文件读写（含 camelCase 落盘断言）。
+- [x] 配对流程下沉到 `t3_client::onboarding`（2026-12-28）：把 `PairingResult`、
+      `pair_remote_host`、`percent_encode` 从 `apps/t3code/src/environments.rs` 移到
+      `crates/t3_client/src/onboarding.rs`（对应 `connection/onboarding.ts`），拆出 host URL
+      归一化、descriptor/token 解析和 token-exchange body 纯函数，并补 host/token/descriptor
+      单测；`apps/t3code` 移除已无用的 `ureq` 依赖，仅保留环境目录/设置文件读写。

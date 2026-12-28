@@ -11,6 +11,7 @@
 pub mod auth;
 pub mod commands;
 pub mod connection;
+pub mod onboarding;
 pub mod platform;
 pub mod shell;
 pub mod state;
@@ -21,6 +22,7 @@ pub use auth::{
     AuthError, SessionCredentials, discover_origin, fetch_http_shell_snapshot, mint_ws_ticket,
 };
 pub use connection::{ClientEvent, Connection, ConnectionError, Cursor, RpcState};
+pub use onboarding::{PairingResult, pair_remote_host};
 pub use shell::{ShellApply, ShellState};
 pub use state::{Action, SupervisorState};
 pub use supervisor::{

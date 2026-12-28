@@ -35,7 +35,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `settings/environments/map.rs` | Environments 的 `FleetCanvas` 地图视图与连线（`map::view`，作为 `environments` 子模块） | |
 | `settings/sharing_access.rs` | Sharing & access 页 | |
 | `prefs.rs` | `UiPrefs` 持久化（`$AA_T3CODE_STATE/ui.json` 或 XDG） | `AA_T3CODE_STATE` 按目录解释；有 UI 暂无消费者的字段必须写显式占位注释 |
-| `environments.rs` | 本地状态路径、`ConnectionCatalogDocument` / `ClientSettings` 文件读写、配对流程、`state_dir()` | 文档结构在 `t3_client::platform::storage_document`，`ClientSettings` 契约在 `t3_contracts::settings`；与 `prefs.rs` 共用 `state_dir/state_path` |
+| `environments.rs` | 本地状态路径、`ConnectionCatalogDocument` / `ClientSettings` 文件读写、`state_dir()` | 文档结构在 `t3_client::platform::storage_document`，`ClientSettings` 契约在 `t3_contracts::settings`，配对流程在 `t3_client::onboarding`；与 `prefs.rs` 共用 `state_dir/state_path` |
 
 ## crates/t3_ui 文件职责（t3code 专属可复用 UI）
 
@@ -64,6 +64,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `shell.rs` / `timeline.rs` | 领域投影：shell 项目/线程、线程时间线（含 text-delta UTF-16 偏移） |
 | `commands.rs` | 命令 payload 构造（幂等 `commandId` / `messageId`） |
 | `platform/storage_document.rs` | `ConnectionCatalogDocument`、`StoredTarget`、`StoredRoutingPermission` 与文档内变更逻辑（对应 t3code `client-runtime/src/platform/storageDocument.ts`） |
+| `onboarding.rs` | 远程环境配对：host 归一化、descriptor 拉取、「token-exchange」兑换 bearer token（对应 `client-runtime/src/connection/onboarding.ts`） |
 
 ## 上游/参考位置（只读）
 

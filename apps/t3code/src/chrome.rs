@@ -10,7 +10,7 @@ use crate::app::{AppState, ProjectRow};
 
 /// 侧边栏底部的图标按钮（与 t3code SidebarUtilityItem 同构）；
 /// 基础交互复用 `aa_ui_rune::icon_button_with_palette`，只传入 t3code 侧边栏色板。
-pub(super) fn sidebar_icon_button(
+pub(crate) fn sidebar_icon_button(
     key: &'static str,
     glyph: &'static rune::Icon,
     label: &'static str,
@@ -37,7 +37,7 @@ pub(super) fn sidebar_icon_button(
 }
 
 /// 窗口按钮统一入口：sidebar header、titlebar、右面板 header 共用同一套配色与布局。
-pub(super) fn caption_buttons(s: &AppState, t: &tok::Theme, side: bool) -> Vec<El> {
+pub(crate) fn caption_buttons(s: &AppState, t: &tok::Theme, side: bool) -> Vec<El> {
     let st = s.theme().sidebar;
     window_buttons::caption_buttons::<AppState>(
         s.window_control_layout,
@@ -49,7 +49,7 @@ pub(super) fn caption_buttons(s: &AppState, t: &tok::Theme, side: bool) -> Vec<E
 }
 
 /// 按项目 id 查项目行，取不到时用线程携带的项目名兜底，保证图标与项目列表一致。
-pub(super) fn project_tile_for(
+pub(crate) fn project_tile_for(
     s: &AppState,
     project_id: &str,
     fallback_name: &str,
@@ -64,6 +64,6 @@ pub(super) fn project_tile_for(
     project_tile_named(name, size)
 }
 
-pub(super) fn project_tile(project: &ProjectRow, size: f32) -> El {
+pub(crate) fn project_tile(project: &ProjectRow, size: f32) -> El {
     project_tile_named(&project.title, size)
 }

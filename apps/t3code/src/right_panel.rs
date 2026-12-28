@@ -7,10 +7,10 @@ use t3_ui::theme;
 
 use crate::app::{AppState, TITLEBAR_H, persist_ui};
 
-use super::chrome::{caption_buttons, sidebar_icon_button};
+use crate::chrome::{caption_buttons, sidebar_icon_button};
 
 /// 与 `sidebar-toggle` 共用 `sidebar_icon_button`，保证尺寸/配色永不漂移。
-pub(super) fn right_panel_toggle(s: &AppState, _t: &tok::Theme) -> El {
+pub(crate) fn right_panel_toggle(s: &AppState, _t: &tok::Theme) -> El {
     let glyph = if s.right_panel_open {
         &icons::SIDEBAR_RIGHT_OPEN
     } else {
@@ -28,7 +28,7 @@ pub(super) fn right_panel_toggle(s: &AppState, _t: &tok::Theme) -> El {
 
 /// aacode `RightSidebar`：展开后右侧切换按钮与右侧窗口按钮移入面板 header，
 /// 标题栏隐藏右侧窗口按钮（`hide_right_controls`）。
-pub(super) fn right_panel(s: &AppState, t: &tok::Theme) -> El {
+pub(crate) fn right_panel(s: &AppState, t: &tok::Theme) -> El {
     let mut header = row()
         .key("right-panel-header")
         .w_full()

@@ -394,9 +394,10 @@
       `icon_button_with_palette`，t3code `sidebar_icon_button` 改为复用该入口。
       说明：t3code 的 36 个 SVG 与 `aa-stack/assets/icons` 中 17 个同名但属不同套（lucide 24pt vs aacode 16pt），
       因此没有合并进 `aa-stack/assets/icons` 根目录，而是独立放在 `aa_ui_rune/assets/icons`。
-- [x] 拆分 `main.rs` 为 entry + `app.rs` + `view/`（2026-12-28，对齐 opencode/aacode desktop 的
+- [x] 拆分 `main.rs` 为 entry + `app.rs` + 平铺功能模块（2026-12-28，对齐 opencode/aacode desktop 的
       `main.rs` 极薄入口 + `app.rs` 状态/生命周期模式）：`main.rs` 只声明模块并组装 `AppSpec`；
       [app.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/app.rs) 承载 `AppState`、连接/持久化、
-      `poll`、shell 投影与侧边栏宽度/时间格式/线程过滤等纯派生及单测；`view/` 拆成
-      `mod.rs`、`chrome.rs`、`sidebar.rs`、`session.rs`、`composer.rs`、`projects_menu.rs`、
-      `titlebar.rs`、`right_panel.rs`。清理了按源码字符串计数（`include_str!("main.rs")`）的脆弱测试。
+      `poll`、shell 投影、侧边栏宽度/时间格式/线程过滤等纯派生、根视图 `view()` 装配及单测；
+      其余按功能平铺在 `apps/t3code/src/`：`chrome.rs`、`sidebar.rs`、`session.rs`、`composer.rs`、
+      `projects_menu.rs`、`titlebar.rs`、`right_panel.rs`（不造通用的 `view/` 目录）。
+      清理了按源码字符串计数（`include_str!("main.rs")`）的脆弱测试。

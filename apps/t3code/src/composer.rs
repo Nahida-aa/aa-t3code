@@ -6,7 +6,7 @@ use t3_ui::theme;
 
 use crate::app::AppState;
 
-pub(super) fn composer(s: &AppState, t: &tok::Theme) -> El {
+pub(crate) fn composer(s: &AppState, t: &tok::Theme) -> El {
     let input = text_input(
         &s.composer,
         theme::ui_font_slot(

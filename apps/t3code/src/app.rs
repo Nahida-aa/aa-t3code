@@ -6,7 +6,7 @@
 use std::sync::mpsc::Receiver;
 
 use aa_ui_rune::window_buttons;
-use rune::{TextEdit, Tx};
+use rune::{Cx, El, TextEdit, Tx, col, el, row};
 use t3_client::{
     ClientEvent, Cursor, RpcState, ShellApply, ShellState, SupervisorConfig, SupervisorHandle,
     TimelineState, discover_origin, mint_ws_ticket, spawn_supervisor,
@@ -668,6 +668,56 @@ pub(crate) fn start_new_thread(s: &mut AppState) {
     s.composer.text.clear();
     s.composer.set_caret(0);
     s.status = "新会话草稿（等待模型选择）".to_owned();
+}
+
+/// 根视图：装配侧边栏、主区域（标题栏 + 会话）、右面板与模态层。
+///
+/// 只读 `AppState`；状态修改全部通过交互回调完成。
+pub(crate) fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
+    theme::set_active_fonts(
+        &s.font_family_sans,
+        &s.font_family_prompt,
+        &s.font_family_code,
+        &s.font_family_terminal,
+        s.separate_fonts,
+    );
+    let theme = s.theme();
+    let t = theme.tok();
+    cx.titlebar_height(TITLEBAR_H);
+
+    // 全高侧边栏（纯黑）+ 右侧主区域（#0a0a0a）：两者背景不同，中间 1px 分割线全高。
+    // 设置以模态对话框叠在会话之上（t3code AppRouteModal），会话内容仍在背景中。
+    let mut layer = Vec::new();
+    crate::projects_menu::projects_menu(s, &mut layer);
+    if s.settings_open {
+        settings::build_dialog(s, &mut layer);
+    }
+    row()
+        .key("root")
+        .w_full()
+        .h_full()
+        .fill(t.bg)
+        .child(if s.sidebar_open {
+            crate::sidebar::sidebar(s, cx, &t)
+        } else {
+            el()
+        })
+        .child(
+            col()
+                .key("main")
+                .h_full()
+                .grow(1.0)
+                .min_w(0.0)
+                .fill(t.bg)
+                .child(crate::titlebar::titlebar(s, cx, &t))
+                .child(crate::session::session_view(s, &t)),
+        )
+        .child(if s.right_panel_open {
+            crate::right_panel::right_panel(s, &t)
+        } else {
+            el()
+        })
+        .children(layer)
 }
 
 #[cfg(test)]

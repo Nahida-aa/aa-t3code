@@ -6,11 +6,11 @@ use rune_kit::{Kit, PopupItem, PopupList};
 
 use crate::app::{AppState, select_project_scope};
 
-use super::chrome::project_tile;
+use crate::chrome::project_tile;
 
 /// t3code `SidebarProjectScopeMenu`：锚定在 Projects 按钮下方的弹出菜单。
 /// `baseKeys` 顺序为 Add project、All projects、各项目（含 monogram 与选中标记）。
-pub(super) fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
+pub(crate) fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
     if !s.projects_menu_open {
         return;
     }

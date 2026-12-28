@@ -7,7 +7,7 @@ use t3_ui::theme;
 
 use crate::app::AppState;
 
-use super::composer::composer;
+use crate::composer::composer;
 
 fn timeline(s: &AppState, t: &tok::Theme) -> El {
     let mut col_el = col()
@@ -59,7 +59,7 @@ fn timeline(s: &AppState, t: &tok::Theme) -> El {
     })
 }
 
-pub(super) fn session_view(s: &AppState, t: &tok::Theme) -> El {
+pub(crate) fn session_view(s: &AppState, t: &tok::Theme) -> El {
     col()
         .key("session-view")
         .w_full()

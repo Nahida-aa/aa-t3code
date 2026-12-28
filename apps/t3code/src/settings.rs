@@ -548,6 +548,50 @@ fn action_button(
         )
 }
 
+/// t3code `SelectTrigger`（`ui/select.tsx:47`，`w-full sm:w-40` = 160pt，
+/// `min-h-7 rounded-lg border border-input bg-background` + `ChevronDownIcon`）。
+fn select_trigger(
+    key: &'static str,
+    label: &'static str,
+    value: &str,
+    open: bool,
+    p: Palette,
+) -> El {
+    row()
+        .key(key)
+        .w(160.0)
+        .h(28.0)
+        .px(10.0)
+        .gap(8.0)
+        .radius(8.0)
+        .center_y()
+        .fill(p.input.alpha(0.32))
+        .border(1.0, p.input)
+        .hover(p.hover)
+        .role("button")
+        .label(label)
+        .on_press(move |s: &mut AppState, _: &mut Tx| {
+            s.display_select_open = if s.display_select_open == Some(key) {
+                None
+            } else {
+                Some(key)
+            };
+        })
+        .child(
+            text(value.to_owned())
+                .font(crate::theme::ui_font(type_::LABEL, false))
+                .color(p.fg)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        )
+        .child(el().grow(1.0))
+        .child(
+            icon(&icons::CHEVRON_DOWN, 14.0)
+                .color(p.icon_muted)
+                .rotate(if open { std::f32::consts::PI } else { 0.0 }),
+        )
+}
+
 /// t3code `glassOpacity` 50..=100（默认 80 → 0.64）映射为模态遮罩不透明度。
 fn glass_scrim_alpha(opacity: u8) -> f32 {
     (opacity.clamp(theme::MIN_GLASS_OPACITY, theme::MAX_GLASS_OPACITY) as f32 / 80.0) * 0.64
@@ -808,6 +852,83 @@ fn env_more_menu(s: &AppState, layer: &mut Vec<El>) {
         .build(&Kit::neutral(true), layer);
 }
 
+/// t3code `SelectPopup` 的 General → Display 下拉项（Language / Time format）。
+fn display_select_menu(s: &AppState, layer: &mut Vec<El>) {
+    const LANGUAGE_OPTIONS: &[(&str, &str)] = &[
+        ("system", "System default"),
+        ("en", "English"),
+        ("de", "Deutsch"),
+        ("es", "Español"),
+        ("fr", "Français"),
+        ("ja", "日本語"),
+        ("ko", "한국어"),
+        ("pl", "Polski"),
+        ("pt-BR", "Português (Brasil)"),
+        ("ru", "Русский"),
+        ("sv", "Svenska"),
+        ("zh", "中文"),
+    ];
+    const TIME_FORMAT_OPTIONS: &[(&str, &str)] = &[
+        ("locale", "System default"),
+        ("12-hour", "12-hour"),
+        ("24-hour", "24-hour"),
+    ];
+    let Some(anchor) = s.display_select_open else {
+        return;
+    };
+    let (label, options, current) = match anchor {
+        "display-language-trigger" => ("Language", LANGUAGE_OPTIONS, s.language.as_str()),
+        "display-time-format-trigger" => (
+            "Timestamp format",
+            TIME_FORMAT_OPTIONS,
+            s.timestamp_format.as_str(),
+        ),
+        _ => return,
+    };
+    let items: Vec<PopupItem> = options
+        .iter()
+        .map(|(id, title)| {
+            PopupItem::new(*id, *title)
+                .label_with(
+                    row()
+                        .gap(8.0)
+                        .center_y()
+                        .child(
+                            text(*title)
+                                .font(crate::theme::ui_font(type_::LABEL, false))
+                                .color(s.theme().colors.fg),
+                        )
+                        .child(el().grow(1.0))
+                        .child(
+                            icon(&icons::CHECK, 14.0)
+                                .color(s.theme().colors.fg)
+                                .opacity(if *id == current { 1.0 } else { 0.0 }),
+                        )
+                        .key(format!("{anchor}-option-{id}")),
+                )
+                .selected(*id == current)
+        })
+        .collect();
+    PopupList::<AppState>::new(format!("{anchor}-menu"), anchor)
+        .anchored(anchor, rune::Side::Bottom, rune::Align::End, 4.0)
+        .width(160.0)
+        .max_height(320.0)
+        .open(true)
+        .label(label)
+        .items(items)
+        .on_choose(move |s: &mut AppState, id: &str, _: &mut Tx| {
+            if anchor == "display-language-trigger" {
+                s.language = id.to_owned();
+            } else {
+                s.timestamp_format = id.to_owned();
+            }
+            persist_ui(s);
+            s.display_select_open = None;
+        })
+        .on_close(|s: &mut AppState| s.display_select_open = None)
+        .build(&Kit::neutral(true), layer);
+}
+
 /// t3code `FoldedSettingsSection`：`SettingsGroup divided={false}`，折叠行 `min-h-11 px-3 sm:px-4`
 /// 内 chevron 16px + 14px 中等标题 + 摘要，展开内容以 `border-t border-border/50` 分隔。
 fn folded_settings_section(
@@ -1045,20 +1166,12 @@ fn general_page(s: &AppState, p: Palette) -> El {
                 "Language",
                 "System default follows your browser or OS language.",
                 None,
-                Some(action_button(
-                    "display-language-cycle",
+                Some(select_trigger(
+                    "display-language-trigger",
+                    "Language",
                     language_label,
+                    s.display_select_open == Some("display-language-trigger"),
                     p,
-                    |s: &mut AppState, _: &mut Tx| {
-                        let idx = LANGUAGE_OPTIONS
-                            .iter()
-                            .position(|(id, _)| *id == s.language)
-                            .unwrap_or(0);
-                        s.language = LANGUAGE_OPTIONS[(idx + 1) % LANGUAGE_OPTIONS.len()]
-                            .0
-                            .to_owned();
-                        persist_ui(s);
-                    },
                 )),
                 p,
             ),
@@ -1067,21 +1180,12 @@ fn general_page(s: &AppState, p: Palette) -> El {
                 "Time format",
                 "System default follows your browser or OS clock preference.",
                 None,
-                Some(action_button(
-                    "display-time-format-cycle",
+                Some(select_trigger(
+                    "display-time-format-trigger",
+                    "Timestamp format",
                     time_label,
+                    s.display_select_open == Some("display-time-format-trigger"),
                     p,
-                    |s: &mut AppState, _: &mut Tx| {
-                        let idx = TIME_FORMAT_OPTIONS
-                            .iter()
-                            .position(|(id, _)| *id == s.timestamp_format)
-                            .unwrap_or(0);
-                        s.timestamp_format = TIME_FORMAT_OPTIONS
-                            [(idx + 1) % TIME_FORMAT_OPTIONS.len()]
-                        .0
-                        .to_owned();
-                        persist_ui(s);
-                    },
                 )),
                 p,
             ),
@@ -3354,6 +3458,7 @@ pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
         .on_close(|s: &mut AppState| close(s))
         .build(layer);
     env_more_menu(s, layer);
+    display_select_menu(s, layer);
     local_env_confirm_dialog(s, layer);
 }
 

@@ -416,9 +416,9 @@ def main() -> int:
                 "display-usage-consumed",
                 "display-usage-consumed-switch",
                 "display-language",
-                "display-language-cycle",
+                "display-language-trigger",
                 "display-time-format",
-                "display-time-format-cycle",
+                "display-time-format-trigger",
             ]:
                 check(key in by_key, f"General Display 缺少 {key}")
             for label in [
@@ -838,6 +838,22 @@ def main() -> int:
         )
         check("English" in texts, "Language 未切到 English")
         check("12-hour" in texts, "Time format 未切到 12-hour")
+        for key in [
+            "display-language-trigger-menu-content",
+            "display-language-trigger-menu-option-en",
+            "display-language-trigger-menu-option-zh",
+        ]:
+            check(key in by_key, f"Display 下拉菜单缺少 {key}")
+        lang_trigger = by_key.get("display-language-trigger")
+        time_trigger = by_key.get("display-time-format-trigger")
+        check(
+            lang_trigger is not None and lang_trigger.get("label") == "Language",
+            "Language 触发器 a11y 标签不正确",
+        )
+        check(
+            time_trigger is not None and time_trigger.get("label") == "Timestamp format",
+            "Timestamp format 触发器 a11y 标签不正确",
+        )
     if appearance or appearance_theme:
         for key in [
             "appearance-colors-section",

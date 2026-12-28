@@ -69,6 +69,7 @@ lucide_icon!(APP_WINDOW, "app-window");
 lucide_icon!(LAPTOP, "laptop");
 lucide_icon!(MONITOR, "monitor");
 lucide_icon!(CLOUD, "cloud");
+lucide_icon!(CHEVRON_DOWN, "chevron-down");
 lucide_icon!(CHEVRON_RIGHT, "chevron-right");
 lucide_icon!(ELLIPSIS, "ellipsis");
 lucide_icon!(CIRCLE_HELP, "circle-help");
@@ -123,6 +124,7 @@ mod tests {
             MONITOR.body,
             CLOUD.body,
             CIRCLE_HELP.body,
+            CHEVRON_DOWN.body,
             CHEVRON_RIGHT.body,
             ELLIPSIS.body,
         ] {

@@ -3,6 +3,9 @@
   {"t": 1.00, "type": "tap", "key": "sidebar-settings"},
   {"t": 1.40, "type": "scroll", "dx": 0, "dy": -420, "x": 800, "y": 450},
   {"t": 1.80, "type": "tap", "key": "display-usage-consumed-switch"},
-  {"t": 2.20, "type": "tap", "key": "display-language-cycle"},
-  {"t": 2.60, "type": "tap", "key": "display-time-format-cycle"}
+  {"t": 2.20, "type": "tap", "key": "display-language-trigger"},
+  {"t": 2.60, "type": "tap", "key": "display-language-trigger-menu-option-en"},
+  {"t": 3.00, "type": "tap", "key": "display-time-format-trigger"},
+  {"t": 3.40, "type": "tap", "key": "display-time-format-trigger-menu-option-12-hour"},
+  {"t": 3.80, "type": "tap", "key": "display-language-trigger"}
 ]

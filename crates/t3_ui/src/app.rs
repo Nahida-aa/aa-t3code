@@ -21,6 +21,8 @@ use t3_protocol::ws_url;
 use crate::prefs::{self, UiPrefs};
 use crate::settings;
 use crate::settings::{ConnectLaunch, EnvironmentsView, ServerInfo, SettingsSection};
+use t3_shared::sidebar_width::clamp_sidebar_width;
+use t3_shared::timestamp::format_thread_timestamp;
 
 pub const WINDOW_W: f32 = 1200.0;
 pub const WINDOW_H: f32 = 760.0;
@@ -39,17 +41,6 @@ pub trait UiHost: 'static {
     fn load_client_settings(&self) -> ClientSettings;
     fn save_client_settings(&self, settings: &ClientSettings);
 }
-/// t3code v0.1.18 `threadSidebarWidth.ts`：默认 16rem、最小 13rem、主内容至少 40rem。
-pub(crate) const SIDEBAR_DEFAULT_W: f32 = prefs::DEFAULT_SIDEBAR_WIDTH;
-const SIDEBAR_MIN_WIDTH_REM: f32 = 13.0;
-const SIDEBAR_MIN_W: f32 = SIDEBAR_MIN_WIDTH_REM * 16.0;
-const MAIN_CONTENT_MIN_W: f32 = 40.0 * 16.0;
-/// `SidebarBrandWidthProbe` 实测的品牌区宽度（`index.css` + `SidebarChrome.tsx`）：
-/// `workspace-titlebar-content-left`(50) + T3Wordmark(≈17) + gap(4) + "Code"(≈32)
-/// + Electron 双按钮占位(2×28) + 探针 pr-3(12) ≈ 171pt。
-const SIDEBAR_BRAND_W: f32 = 171.0;
-/// t3code `SIDEBAR_COLLAPSE_DRAG_RATIO` = 0.75：拖到低于最小宽度的 25% 时折叠。
-const SIDEBAR_COLLAPSE_DRAG_RATIO: f32 = 0.75;
 const POLL_MS: u64 = 100;
 
 fn text_edit_from(text: &str) -> TextEdit {
@@ -492,27 +483,6 @@ fn project_rows(shell: &ShellState) -> Vec<ProjectRow> {
         .collect()
 }
 
-/// 把 ISO 时间 `"2026-12-27T20:34:11.247Z"` 转成线程行右侧时间；
-/// `timestamp_format` 支持 `locale` / `24-hour` / `12-hour`。
-fn format_thread_timestamp(iso: &str, timestamp_format: &str) -> String {
-    let Some(stamp) = iso.get(5..16) else {
-        return String::new();
-    };
-    let date = &stamp[..5];
-    let hour: u32 = stamp[6..8].parse().unwrap_or(0);
-    let minute = &stamp[9..11];
-    if timestamp_format == "12-hour" {
-        let display_hour = match hour % 12 {
-            0 => 12,
-            h => h,
-        };
-        let suffix = if hour < 12 { "AM" } else { "PM" };
-        format!("{date} {display_hour}:{minute} {suffix}")
-    } else {
-        format!("{date} {hour:02}:{minute}")
-    }
-}
-
 fn thread_row(value: &serde_json::Value, shell: &ShellState, timestamp_format: &str) -> ThreadRow {
     let id = json_str(value, "id");
     let title = json_str(value, "title");
@@ -652,27 +622,6 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
         tx.wake_after(std::time::Duration::from_millis(POLL_MS));
     }
     changed
-}
-
-/// t3code v0.1.18 `resolveThreadSidebarMinimumWidth`：
-/// `max(13rem, 13 * fontSizeInterface, ceil(brandWidth))`。
-pub(crate) fn resolve_sidebar_minimum_width(interface_font_size: u8) -> f32 {
-    SIDEBAR_MIN_W
-        .max(SIDEBAR_MIN_WIDTH_REM * f32::from(interface_font_size))
-        .max(SIDEBAR_BRAND_W.ceil())
-}
-
-/// t3code `clampThreadSidebarWidth` + `resolveThreadSidebarMaximumWidth`。
-pub(crate) fn clamp_sidebar_width(width: f32, viewport_w: f32, interface_font_size: u8) -> f32 {
-    let min = resolve_sidebar_minimum_width(interface_font_size);
-    let max = (viewport_w - MAIN_CONTENT_MIN_W).max(min);
-    width.clamp(min, max)
-}
-
-/// 拖过最小宽度的 25% 时折叠侧边栏（t3code `SIDEBAR_COLLAPSE_DRAG_RATIO`）。
-pub(crate) fn should_collapse_on_drag(raw_width: f32, interface_font_size: u8) -> bool {
-    raw_width
-        < resolve_sidebar_minimum_width(interface_font_size) * (1.0 - SIDEBAR_COLLAPSE_DRAG_RATIO)
 }
 
 /// 侧边栏线程行的唯一过滤逻辑：项目范围 + 搜索词匹配标题或项目名。
@@ -921,37 +870,6 @@ mod tests {
         assert_eq!(s.project_scope, None);
         // 项目被删但线程行还在，project_title 变空。
         assert_eq!(s.threads[0].project_title, "");
-    }
-
-    #[test]
-    fn sidebar_width_respects_t3code_bounds() {
-        let font = prefs::DEFAULT_INTERFACE_FONT_SIZE;
-        assert_eq!(resolve_sidebar_minimum_width(font), 208.0);
-        // 13 * fontSizeInterface 主导（16→208，20→260）；对齐 t3code 的字体缩放规则。
-        assert_eq!(resolve_sidebar_minimum_width(20), 260.0);
-        assert_eq!(clamp_sidebar_width(100.0, WINDOW_W, font), SIDEBAR_MIN_W);
-        assert_eq!(clamp_sidebar_width(100.0, WINDOW_W, 20), 260.0);
-        assert_eq!(clamp_sidebar_width(320.0, WINDOW_W, font), 320.0);
-        // 1200 - 640 = 560 是最大宽度，保证主内容区至少 40rem。
-        assert_eq!(clamp_sidebar_width(900.0, WINDOW_W, font), 560.0);
-        // 拖拽时按实际视口宽度限幅，而不是固定用 WINDOW_W。
-        assert_eq!(clamp_sidebar_width(900.0, 1000.0, font), 360.0);
-        // t3code SIDEBAR_COLLAPSE_DRAG_RATIO = 0.75 → 原始宽度 < min * 0.25 时折叠。
-        assert!(should_collapse_on_drag(50.0, font));
-        assert!(!should_collapse_on_drag(52.0, font));
-    }
-
-    #[test]
-    fn thread_timestamp_follows_display_preference() {
-        let iso = "2026-12-27T20:34:11.247Z";
-        assert_eq!(format_thread_timestamp(iso, "locale"), "12-27 20:34");
-        assert_eq!(format_thread_timestamp(iso, "24-hour"), "12-27 20:34");
-        assert_eq!(format_thread_timestamp(iso, "12-hour"), "12-27 8:34 PM");
-        assert_eq!(
-            format_thread_timestamp("2026-12-27T00:05:00.000Z", "12-hour"),
-            "12-27 12:05 AM"
-        );
-        assert_eq!(format_thread_timestamp("bad", "locale"), "");
     }
 
     #[test]

@@ -1550,6 +1550,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "t3_shared"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "t3_ui"
 version = "0.1.0"
 dependencies = [
@@ -1561,6 +1568,7 @@ dependencies = [
  "t3_client",
  "t3_contracts",
  "t3_protocol",
+ "t3_shared",
 ]
 
 [[package]]

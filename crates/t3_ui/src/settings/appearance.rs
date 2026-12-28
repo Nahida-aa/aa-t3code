@@ -131,11 +131,11 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 .map(|(idx, mode)| {
                     let active = appearance_mode == *mode;
                     let preview = if *mode == theme::AppearanceMode::System {
-                        let a = theme_id.preview_colors(theme::Appearance::Light);
-                        let b = theme_id.preview_colors(theme::Appearance::Dark);
+                        let a = theme::preview_colors(theme_id, theme::Appearance::Light);
+                        let b = theme::preview_colors(theme_id, theme::Appearance::Dark);
                         [a[0], a[1], b[0], b[1], a[2], b[2]]
                     } else {
-                        let c = theme_id.preview_colors(mode.resolve());
+                        let c = theme::preview_colors(theme_id, mode.resolve());
                         [c[0], c[1], c[2], c[0], c[1], c[2]]
                     };
                     let mut swatches = row().gap(4.0).items_center();
@@ -181,7 +181,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
         .gap(10.0)
         .children(theme::ThemeId::ALL.iter().enumerate().map(|(idx, id)| {
             let active = theme_id == *id;
-            let colors = id.preview_colors(resolved_appearance);
+            let colors = theme::preview_colors(*id, resolved_appearance);
             let circles = row()
                 .gap(4.0)
                 .items_center()
@@ -374,7 +374,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 "t3code resolveThreadSidebarMinimumWidth = max(13rem, 13×fontSizeInterface, ceil(brandWidth))。",
                 &format!(
                     "{:.0} pt",
-                    crate::app::resolve_sidebar_minimum_width(s.interface_font_size)
+                    t3_shared::sidebar_width::resolve_sidebar_minimum_width(s.interface_font_size)
                 ),
                 p,
             ),

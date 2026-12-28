@@ -8,10 +8,12 @@ use rune::tok::{self, type_};
 use rune::{
     Color, Cx, Drag, El, Phase, TextStyle, Tx, col, el, icon, oklch, row, text, text_input,
 };
+use t3_shared::sidebar_width::{
+    DEFAULT_SIDEBAR_WIDTH as SIDEBAR_DEFAULT_W, clamp_sidebar_width, should_collapse_on_drag,
+};
 
 use crate::app::{
-    AppState, ProjectRow, SIDEBAR_DEFAULT_W, TITLEBAR_H, ThreadRow, clamp_sidebar_width,
-    persist_ui, should_collapse_on_drag, start_new_thread, thread_visible,
+    AppState, ProjectRow, TITLEBAR_H, ThreadRow, persist_ui, start_new_thread, thread_visible,
 };
 use crate::settings;
 

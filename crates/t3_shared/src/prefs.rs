@@ -1,13 +1,13 @@
-//! Rune GUI 客户端共享的界面偏好模型（`UiPrefs`）与校验/默认值。
+//! 所有客户端共享的界面偏好模型（`UiPrefs`）与校验/默认值。
 //!
 //! 具体存储（文件路径、原子写、浏览器本地存储等）由各客户端 app 的宿主实现
-//! （`crate::app::UiHost`）负责；这里只定义与平台无关的偏好数据及合法范围。
+//! （`t3_ui::app::UiHost`）负责；这里只定义与平台无关的偏好数据及合法范围。
 
 use serde::{Deserialize, Serialize};
 
 use crate::theme;
 
-pub const DEFAULT_SIDEBAR_WIDTH: f32 = 256.0;
+pub use crate::sidebar_width::DEFAULT_SIDEBAR_WIDTH;
 /// t3code `DEFAULT_INTERFACE_FONT_SIZE` / `MIN` / `MAX`（`packages/contracts/src/settings.ts`）。
 pub const DEFAULT_INTERFACE_FONT_SIZE: u8 = 16;
 pub const MIN_INTERFACE_FONT_SIZE: u8 = 12;

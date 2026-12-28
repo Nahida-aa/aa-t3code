@@ -1,0 +1,14 @@
+# t3_shared —— 所有客户端共享的纯逻辑与数据模型。
+#
+# 不依赖 Rune / GUI / 桌面文件系统，可供桌面、web、CLI、移动端共用：
+# 偏好模型与校验（UiPrefs）、主题偏好与色板数据、侧边栏宽度约束、
+# 项目 monogram/配色算法、线程时间格式化等。Rune 组件与视图在 `t3_ui`。
+[package]
+name = "t3_shared"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true

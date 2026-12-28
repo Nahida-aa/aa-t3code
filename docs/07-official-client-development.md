@@ -509,3 +509,14 @@
         （`just prove` 变为 28 条断言）。
       - `just check`（t3_ui 22 个单测，含迁移后的 `app` / `prefs` / `settings` 测试）与
         `just prove`（28 条断言）全部通过。
+- [x] 新增跨客户端纯共享层 `crates/t3_shared`（2026-12-29）：
+      - 不依赖 Rune / 平台文件系统，可供桌面、web、CLI、移动端共用；当前收纳：
+        - `prefs.rs`：`UiPrefs` 模型、默认值、合法范围校验与界面偏好常量（原 `t3_ui/src/prefs.rs`）；
+          `t3_ui` 仅 `pub use t3_shared::prefs` 保持路径可用。
+        - `theme.rs`：`ThemeId` / `AppearanceMode` / `Appearance`、对比度/玻璃透明度常量、
+          `ThemePalette` hex 色板数据（原 `t3_ui/src/theme.rs` 的纯数据部分）；Rune 端
+          `t3_ui::theme` 只负责 hex → `Color`、`Theme::tok()`、`kit()` 适配与 `preview_colors()`。
+        - `sidebar_width.rs`：默认/最小宽度、视口约束与拖拽折叠判断（原 `t3_ui/src/app.rs`）。
+        - `project.rs`：图标配色、`project_monogram`、`project_color_index`（原 `t3_ui/src/project_tile.rs`）。
+        - `timestamp.rs`：线程时间格式化 `format_thread_timestamp`（原 `t3_ui/src/app.rs`）。
+      - 相关单测随纯逻辑迁入 `t3_shared`；`just check` 与 `just prove`（28 条断言）通过。

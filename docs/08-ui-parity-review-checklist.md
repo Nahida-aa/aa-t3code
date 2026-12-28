@@ -1,6 +1,6 @@
 # UI 对齐评审清单（从实际返工中提炼）
 
-用于 review 任何涉及 Rune GUI（`crates/t3_ui` / 各端薄 app）UI 的改动。每条都对应本仓库真实踩过的坑，
+用于 review 任何涉及 Rune GUI（`crates/t3_shared` / `crates/t3_ui` / 各端薄 app）UI 的改动。每条都对应本仓库真实踩过的坑，
 不是泛泛的最佳实践。评审时逐条对照 diff 与 `just prove` 结果。
 
 ## 1. 同一概念只能有一份实现
@@ -10,7 +10,7 @@
 
 | 概念 | 唯一入口 | 使用点 |
 | --- | --- | --- |
-| 项目图标 | `t3_ui::project_tile::project_tile_named` / `project_tile_for` | Projects 按钮、Projects 菜单、侧边栏线程行 |
+| 项目图标 | `t3_ui::project_tile::project_tile_named` / `project_tile_for`（颜色与 monogram 算法在 `t3_shared::project`） | Projects 按钮、Projects 菜单、侧边栏线程行 |
 | 面板切换按钮 | `sidebar_icon_button`（内部 `aa_ui_rune::icon_button_with_palette`） | `sidebar-toggle`、`sidebar-expand`、`right-panel-toggle` |
 | 窗口三按钮 | `caption_buttons`（内部 `aa_ui_rune::window_buttons::caption_buttons`） | sidebar header、titlebar、右面板 header |
 | 设置区块标题行 | `t3_ui::settings::settings_section_with_title_action` | Environments 的 Map / List 两种视图 |
@@ -48,7 +48,7 @@
 `aa_ui_rune/src/icons.rs` 单测已覆盖 lucide 片段的描边属性。
 
 **分层路由**：新增可复用组件前先判断归属——与具体 app/t3code 无关的放 `aa_ui_rune`；
-t3code 视觉/语义绑定的放 `crates/t3_ui`；只供单个页面使用的留在对应 `t3_ui` 功能模块；平台入口/存储适配在各端薄 app。
+跨客户端纯逻辑/数据模型放 `crates/t3_shared`（不依赖 Rune）；t3code Rune 视觉/语义绑定的放 `crates/t3_ui`；只供单个页面使用的留在对应 `t3_ui` 功能模块；平台入口/存储适配在各端薄 app。
 但在新建任何交互控件前，必须先查 rune-kit 是否已有（`.agents/rune-kit-components.md`）：
 能用 `rune_kit::Select` / `Combobox` / `Menu` / `Dialog` / `Switch` 等就不手写、也不抽到
 `t3_ui` / `aa_ui_rune`；应用内 `Kit` 一律来自 `t3_ui::theme::kit(&palette)`，禁止

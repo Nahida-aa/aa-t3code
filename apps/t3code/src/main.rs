@@ -3,19 +3,18 @@
 //! 网络跑在 `t3_client::supervisor` 后台线程，Rune `poll` 只消费 channel 里的
 //! [`ClientEvent`] 更新状态与视图，不把网络/状态机写进 view 代码。
 //!
-//! 视图与状态按功能拆到 `icons.rs`、`settings.rs`、`prefs.rs`、`theme.rs`。
+//! 视图与状态按功能拆到 `settings.rs`、`prefs.rs`、`environments.rs`；
+//! 跨项目 UI 原语在 `aa_ui_rune`，t3code 专属复用组件（主题/Settings 原语/项目图标）在 `t3_ui`。
 
 #![forbid(unsafe_code)]
 
 mod environments;
-mod icons;
 mod prefs;
 mod settings;
-mod theme;
-mod window_buttons;
 
 use std::sync::mpsc::Receiver;
 
+use aa_ui_rune::{icons, window_buttons};
 use rune::tok::{self, type_};
 use rune::{
     Align, App, AppSpec, Color, Cx, Drag, El, Phase, Side, TextEdit, TextStyle, Titlebar, Tx, col,
@@ -28,6 +27,10 @@ use t3_client::{
 };
 use t3_contracts::ShellStreamItem;
 use t3_protocol::ws_url;
+use t3_ui::project_tile::project_tile_named;
+use t3_ui::theme;
+
+pub(crate) use t3_ui::theme::color;
 
 use crate::settings::{ConnectLaunch, EnvironmentsView, ServerInfo, SettingsSection};
 
@@ -52,10 +55,6 @@ fn text_edit_from(text: &str) -> TextEdit {
     let mut e = TextEdit::default();
     e.insert(text);
     e
-}
-
-fn color(hex_value: &str) -> Color {
-    rune::hex(hex_value).expect("hard-coded hex color")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -664,7 +663,8 @@ fn should_collapse_on_drag(raw_width: f32, interface_font_size: u8) -> bool {
         < resolve_sidebar_minimum_width(interface_font_size) * (1.0 - SIDEBAR_COLLAPSE_DRAG_RATIO)
 }
 
-/// 侧边栏底部的图标按钮（与 t3code SidebarUtilityItem 同构）。
+/// 侧边栏底部的图标按钮（与 t3code SidebarUtilityItem 同构）；
+/// 基础交互复用 `aa_ui_rune::icon_button_with_palette`，只传入 t3code 侧边栏色板。
 fn sidebar_icon_button(
     key: &'static str,
     glyph: &'static rune::Icon,
@@ -673,95 +673,34 @@ fn sidebar_icon_button(
     st: theme::SidebarStyle,
     handler: impl Fn(&mut AppState, &mut Tx) + 'static,
 ) -> El {
-    el().key(key)
-        .role("button")
-        .label(label)
-        .help(help)
-        .size(28.0, 28.0)
-        .center()
-        .radius(6.0)
-        .hover(st.hover)
-        .press(st.active)
-        .on_press(move |s: &mut AppState, tx: &mut Tx| handler(s, tx))
-        .child(icon(glyph, 16.0).color(st.muted))
+    let palette = aa_ui_rune::IconButtonPalette {
+        ink: st.muted,
+        ink_disabled: st.muted.alpha(0.4),
+        hover: st.hover,
+        press: st.active,
+    };
+    aa_ui_rune::icon_button_with_palette(
+        &aa_ui_rune::DEFAULT_ICON_BUTTON_STYLE,
+        &palette,
+        key,
+        glyph,
+        label,
+        help,
+        true,
+        handler,
+    )
 }
 
 /// 窗口按钮统一入口：sidebar header、titlebar、右面板 header 共用同一套配色与布局。
 fn caption_buttons(s: &AppState, t: &tok::Theme, side: bool) -> Vec<El> {
     let st = s.theme().sidebar;
-    window_buttons::caption_buttons(
+    window_buttons::caption_buttons::<AppState>(
         s.window_control_layout,
         side,
         t.text_secondary,
         st.hover,
         st.active,
     )
-}
-
-/// t3code `projectIconColors.ts`：深色模式下 18 个 monogram 前景色。
-const PROJECT_ICON_COLORS: &[&str] = &[
-    "#9ca3af", // gray-400
-    "#f87171", // red-400
-    "#fb923c", // orange-400
-    "#fbbf24", // amber-400
-    "#facc15", // yellow-400
-    "#a3e635", // lime-400
-    "#4ade80", // green-400
-    "#34d399", // emerald-400
-    "#2dd4bf", // teal-400
-    "#22d3ee", // cyan-400
-    "#38bdf8", // sky-400
-    "#60a5fa", // blue-400
-    "#818cf8", // indigo-400
-    "#a78bfa", // violet-400
-    "#c084fc", // purple-400
-    "#e879f9", // fuchsia-400
-    "#f472b6", // pink-400
-    "#fb7185", // rose-400
-];
-
-/// t3code `projectMonogram` 的拉丁字母近似：取首词首字母 + 末词首字母，单字则重复。
-fn project_monogram(name: &str) -> String {
-    let words: Vec<&str> = name
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    let first = words.first().copied().unwrap_or("P");
-    let second = words.last().copied().unwrap_or(first);
-    let upper = |s: &str| {
-        s.chars()
-            .next()
-            .map(|c| c.to_uppercase().to_string())
-            .unwrap_or_default()
-    };
-    if words.len() <= 1 {
-        format!(
-            "{}{}",
-            upper(first),
-            first.chars().nth(1).unwrap_or('P').to_ascii_uppercase()
-        )
-    } else {
-        format!("{}{}", upper(first), upper(second))
-    }
-}
-
-/// t3code `ProjectFavicon` / `ProjectMonogram`：圆角 25%、14% 淡色底 + 等宽双字母。
-/// 全应用唯一的项目图标实现：侧边栏 Projects 按钮、Projects 菜单与线程行都走这里。
-fn project_tile_named(name: &str, size: f32) -> El {
-    let idx = project_color_index(name);
-    let fg = color(PROJECT_ICON_COLORS[idx]);
-    let monogram = project_monogram(name);
-    row()
-        .size(size, size)
-        .radius((size * 0.25).max(2.0))
-        .center()
-        .fill(fg.alpha(0.14))
-        .label(name.to_owned())
-        .child(
-            text(monogram)
-                .font(crate::theme::ui_font(type_::LABEL, false))
-                .color(fg),
-        )
 }
 
 /// 按项目 id 查项目行，取不到时用线程携带的项目名兜底，保证图标与项目列表一致。
@@ -777,15 +716,6 @@ fn project_tile_for(s: &AppState, project_id: &str, fallback_name: &str, size: f
 
 fn project_tile(project: &ProjectRow, size: f32) -> El {
     project_tile_named(&project.title, size)
-}
-
-fn project_color_index(name: &str) -> usize {
-    let seed = name.to_lowercase();
-    let mut index = 0usize;
-    for glyph in seed.chars() {
-        index = index.wrapping_mul(31).wrapping_add(glyph as usize) % PROJECT_ICON_COLORS.len();
-    }
-    index
 }
 
 /// 侧边栏线程行的唯一过滤逻辑：项目范围 + 搜索词匹配标题或项目名。
@@ -826,7 +756,7 @@ fn sidebar_search_row(s: &AppState, st: theme::SidebarStyle) -> El {
         .items_center()
         .fill(Color::TRANSPARENT)
         .hover(st.hover)
-        .child(icon(&crate::icons::SEARCH, 16.0).color(st.muted))
+        .child(icon(&icons::SEARCH, 16.0).color(st.muted))
         .child(
             text_input(&s.sidebar_search, TextStyle::new(13.0, 400.0))
                 .key("sidebar-search-input")
@@ -853,7 +783,7 @@ fn sidebar_search_row(s: &AppState, st: theme::SidebarStyle) -> El {
                     s.sidebar_search.text.clear();
                     s.sidebar_search.set_caret(0);
                 })
-                .child(icon(&crate::icons::X, 12.0).color(st.muted)),
+                .child(icon(&icons::X, 12.0).color(st.muted)),
         );
     }
 
@@ -882,7 +812,7 @@ fn sidebar_search_row(s: &AppState, st: theme::SidebarStyle) -> El {
     } else if let Some(project) = scoped.first() {
         projects_btn = projects_btn.child(project_tile(project, 16.0));
     } else {
-        projects_btn = projects_btn.child(icon(&crate::icons::LIST_FILTER, 16.0).color(st.muted));
+        projects_btn = projects_btn.child(icon(&icons::LIST_FILTER, 16.0).color(st.muted));
     }
     if !scoped.is_empty() {
         // t3code：筛选生效时右上角显示告警圆点。
@@ -906,7 +836,7 @@ fn sidebar_search_row(s: &AppState, st: theme::SidebarStyle) -> El {
         .label("New Thread")
         .help("新建会话")
         .on_press(|s: &mut AppState, _: &mut Tx| start_new_thread(s))
-        .child(icon(&crate::icons::SQUARE_PEN, 16.0).color(st.muted));
+        .child(icon(&icons::SQUARE_PEN, 16.0).color(st.muted));
 
     row()
         .key("sidebar-search-row")
@@ -975,7 +905,7 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
     if visible_threads.is_empty() {
         body = body.child(
             text("还没有线程")
-                .font(crate::theme::ui_font(type_::BODY, false))
+                .font(theme::ui_font(type_::BODY, false))
                 .color(st.muted),
         );
     }
@@ -1024,19 +954,19 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
                         ))
                         .child(
                             text(row_data.project_title.clone())
-                                .font(crate::theme::ui_font(type_::LABEL, false))
+                                .font(theme::ui_font(type_::LABEL, false))
                                 .color(st.muted),
                         )
                         .child(el().grow(1.0))
                         .child(
                             text(row_data.updated_at.clone())
-                                .font(crate::theme::ui_font(type_::LABEL, false))
+                                .font(theme::ui_font(type_::LABEL, false))
                                 .color(st.muted),
                         ),
                 )
                 .child(
                     text(row_data.title.clone())
-                        .font(crate::theme::ui_font(type_::BODY, false))
+                        .font(theme::ui_font(type_::BODY, false))
                         .color(st.fg),
                 )
                 .child(
@@ -1046,12 +976,12 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
                         .items_center()
                         .child(
                             text(row_data.status.clone())
-                                .font(crate::theme::ui_font(type_::LABEL, false))
+                                .font(theme::ui_font(type_::LABEL, false))
                                 .color(status_color),
                         )
                         .child(
                             text(row_data.provider.clone())
-                                .font(crate::theme::ui_font(type_::LABEL, false))
+                                .font(theme::ui_font(type_::LABEL, false))
                                 .color(st.muted),
                         ),
                 ),
@@ -1072,7 +1002,7 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
         .fill(st.bg)
         .child(sidebar_icon_button(
             "sidebar-settings",
-            &crate::icons::SETTINGS,
+            &icons::SETTINGS,
             "设置",
             "打开设置",
             st,
@@ -1130,7 +1060,7 @@ fn timeline(s: &AppState, t: &tok::Theme) -> El {
     if s.timeline.items.is_empty() {
         return col_el.child(
             text("选择一个线程，时间线将在 subscribeThread 快照到达后显示")
-                .font(crate::theme::ui_font(type_::BODY, false))
+                .font(theme::ui_font(type_::BODY, false))
                 .color(t.text_secondary),
         );
     }
@@ -1139,7 +1069,7 @@ fn timeline(s: &AppState, t: &tok::Theme) -> El {
         let label = item.item.label().to_owned();
         let md = item.item.markdown();
         let mut label_el = text(label)
-            .font(crate::theme::ui_font(type_::LABEL, false))
+            .font(theme::ui_font(type_::LABEL, false))
             .color(t.indicator);
         if s.word_wrap {
             label_el = label_el.wrap();
@@ -1155,7 +1085,7 @@ fn timeline(s: &AppState, t: &tok::Theme) -> El {
         card = if md.trim().is_empty() {
             card.child(
                 text("—")
-                    .font(crate::theme::ui_font(type_::BODY, false))
+                    .font(theme::ui_font(type_::BODY, false))
                     .color(t.text_secondary),
             )
         } else {
@@ -1184,7 +1114,7 @@ fn session_view(s: &AppState, t: &tok::Theme) -> El {
                 s.threads.len(),
                 s.timeline.items.len()
             ))
-            .font(crate::theme::ui_font(type_::LABEL, false))
+            .font(theme::ui_font(type_::LABEL, false))
             .color(t.text_secondary);
             // proof 脚本等待 shell 快照真正到达：WS 握手偶发慢时静态 UI 已可见，
             // 只有拿到线程列表才挂上该 key，避免脚本在空快照上继续点击。
@@ -1224,11 +1154,11 @@ fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
     if !s.projects_menu_open {
         return;
     }
-    let check = icon(&crate::icons::CHECK, 12.0).color(Color::WHITE);
+    let check = icon(&icons::CHECK, 12.0).color(Color::WHITE);
     let mut items = vec![
         PopupItem::new("add-project", "Add project")
             .label_with(text("Add project").key("projects-menu-item-add"))
-            .leading(icon(&crate::icons::FOLDER_PLUS, 16.0).color(Color::WHITE)),
+            .leading(icon(&icons::FOLDER_PLUS, 16.0).color(Color::WHITE)),
         PopupItem::new("all", "All projects")
             .selected(s.project_scope.is_none())
             .label_with(text("All projects").key("projects-menu-item-all"))
@@ -1236,7 +1166,7 @@ fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
                 row()
                     .size(16.0, 16.0)
                     .center()
-                    .child(icon(&crate::icons::FOLDER, 16.0).color(Color::WHITE))
+                    .child(icon(&icons::FOLDER, 16.0).color(Color::WHITE))
                     .child(
                         el().key("projects-menu-all-check")
                             .pin(Some(11.0), Some(11.0), None, None)
@@ -1391,7 +1321,7 @@ fn right_panel(s: &AppState, t: &tok::Theme) -> El {
                 .child(header)
                 .child(
                     text("Right panel")
-                        .font(crate::theme::ui_font(type_::LABEL, false))
+                        .font(theme::ui_font(type_::LABEL, false))
                         .color(t.text_secondary)
                         .pl(12.0)
                         .pt(12.0),
@@ -1482,19 +1412,19 @@ fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
     }
     bar = bar.child(
         text("aa-t3code")
-            .font(crate::theme::ui_font(type_::LABEL, false))
+            .font(theme::ui_font(type_::LABEL, false))
             .color(t.text_secondary),
     );
     if s.settings_open {
         return bar
             .child(
                 text("/")
-                    .font(crate::theme::ui_font(type_::LABEL, false))
+                    .font(theme::ui_font(type_::LABEL, false))
                     .color(t.text_secondary.alpha(0.6)),
             )
             .child(
                 text("Settings")
-                    .font(crate::theme::ui_font(type_::LABEL, false))
+                    .font(theme::ui_font(type_::LABEL, false))
                     .color(t.text),
             )
             .child(el().grow(1.0))
@@ -1504,24 +1434,24 @@ fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
         bar = bar
             .child(
                 text("/")
-                    .font(crate::theme::ui_font(type_::LABEL, false))
+                    .font(theme::ui_font(type_::LABEL, false))
                     .color(t.text_secondary.alpha(0.6)),
             )
             .child(
                 text(s.projects[0].title.clone())
-                    .font(crate::theme::ui_font(type_::LABEL, false))
+                    .font(theme::ui_font(type_::LABEL, false))
                     .color(t.text_secondary),
             );
     }
     bar = bar
         .child(
             text("/")
-                .font(crate::theme::ui_font(type_::LABEL, false))
+                .font(theme::ui_font(type_::LABEL, false))
                 .color(t.text_secondary.alpha(0.6)),
         )
         .child(
             text(thread_title)
-                .font(crate::theme::ui_font(type_::LABEL, false))
+                .font(theme::ui_font(type_::LABEL, false))
                 .color(t.text),
         )
         .child(el().grow(1.0))
@@ -1577,7 +1507,7 @@ fn composer(s: &AppState, t: &tok::Theme) -> El {
         })
         .child(
             text("Send")
-                .font(crate::theme::ui_font(type_::LABEL, false))
+                .font(theme::ui_font(type_::LABEL, false))
                 .color(t.bg),
         );
     row()
@@ -1602,6 +1532,7 @@ fn main() {
 mod tests {
     use super::*;
     use t3_contracts::ShellSnapshot;
+    use t3_ui::project_tile::{project_color_index, project_monogram};
 
     fn empty_state() -> AppState {
         let mut s = state_from_prefs(
@@ -1795,6 +1726,6 @@ mod tests {
             project_color_index("my project"),
             project_color_index("MY PROJECT")
         );
-        assert!(project_color_index("my project") < PROJECT_ICON_COLORS.len());
+        assert!(project_color_index("my project") < t3_ui::project_tile::PROJECT_ICON_COLORS.len());
     }
 }

@@ -9,7 +9,10 @@
 use rune::Color;
 use rune::tok;
 
-use crate::color;
+/// 解析硬编码 hex 颜色；t3code 调色板是静态常量，格式错误应在测试/启动时立刻暴露。
+pub fn color(hex_value: &str) -> Color {
+    rune::hex(hex_value).expect("hard-coded hex color")
+}
 
 /// t3code 内置主题 ID（`packages/shared/src/themePalettes.ts`）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

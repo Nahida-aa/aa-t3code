@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use t3_ui::theme;
 
 pub const DEFAULT_SIDEBAR_WIDTH: f32 = 256.0;
 /// t3code `DEFAULT_INTERFACE_FONT_SIZE` / `MIN` / `MAX`（`packages/contracts/src/settings.ts`）。
@@ -73,10 +74,10 @@ impl Default for UiPrefs {
             interface_font_size: DEFAULT_INTERFACE_FONT_SIZE,
             environments_view: "map".to_owned(),
             local_environment_enabled: true,
-            theme_id: crate::theme::ThemeId::T3Code.as_pref().to_owned(),
-            appearance_mode: crate::theme::AppearanceMode::Dark.as_pref().to_owned(),
-            appearance_contrast: crate::theme::DEFAULT_APPEARANCE_CONTRAST,
-            glass_opacity: crate::theme::DEFAULT_GLASS_OPACITY,
+            theme_id: theme::ThemeId::T3Code.as_pref().to_owned(),
+            appearance_mode: theme::AppearanceMode::Dark.as_pref().to_owned(),
+            appearance_contrast: theme::DEFAULT_APPEARANCE_CONTRAST,
+            glass_opacity: theme::DEFAULT_GLASS_OPACITY,
             font_size_prompt: 14,
             font_size_code: 13,
             font_size_terminal: 12,
@@ -141,10 +142,10 @@ pub fn load_from(path: &Path) -> Option<UiPrefs> {
             default
         }
     };
-    let theme_id = crate::theme::ThemeId::from_pref(&prefs.theme_id)
+    let theme_id = theme::ThemeId::from_pref(&prefs.theme_id)
         .as_pref()
         .to_owned();
-    let appearance_mode = crate::theme::AppearanceMode::from_pref(&prefs.appearance_mode)
+    let appearance_mode = theme::AppearanceMode::from_pref(&prefs.appearance_mode)
         .as_pref()
         .to_owned();
     let chat_width = match prefs.chat_width.as_str() {
@@ -159,15 +160,15 @@ pub fn load_from(path: &Path) -> Option<UiPrefs> {
         appearance_mode,
         appearance_contrast: clamp(
             prefs.appearance_contrast,
-            crate::theme::MIN_APPEARANCE_CONTRAST,
-            crate::theme::MAX_APPEARANCE_CONTRAST,
-            crate::theme::DEFAULT_APPEARANCE_CONTRAST,
+            theme::MIN_APPEARANCE_CONTRAST,
+            theme::MAX_APPEARANCE_CONTRAST,
+            theme::DEFAULT_APPEARANCE_CONTRAST,
         ),
         glass_opacity: clamp(
             prefs.glass_opacity,
-            crate::theme::MIN_GLASS_OPACITY,
-            crate::theme::MAX_GLASS_OPACITY,
-            crate::theme::DEFAULT_GLASS_OPACITY,
+            theme::MIN_GLASS_OPACITY,
+            theme::MAX_GLASS_OPACITY,
+            theme::DEFAULT_GLASS_OPACITY,
         ),
         font_size_prompt: clamp(prefs.font_size_prompt, 12, 20, 14),
         font_size_code: clamp(prefs.font_size_code, 10, 18, 13),

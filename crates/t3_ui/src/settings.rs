@@ -1,0 +1,383 @@
+//! t3code Settings 页的可复用视觉原语。
+//!
+//! 对齐 t3code `SettingsSection` / `SettingsGroup` / `SettingsRow` / `Switch` /
+//! `FoldedSettingsSection` 的尺寸与层级；只依赖 `Palette` 与宿主状态 `S`，
+//! 不绑定 `AppState` 或任何页面数据。
+
+use rune::tok::type_;
+use rune::{Color, El, TextStyle, Tx, col, el, icon, row, text};
+
+use crate::theme::{self, Palette};
+
+use aa_ui_rune::icons;
+
+/// t3code Tailwind 字体标度：section 标题 text-base/600、行标题 text-sm/500、
+/// 说明与摘要 text-xs/400、分组标题 text-xs/500。
+pub const SECTION_TITLE: TextStyle = TextStyle::new(16.0, 600.0);
+pub const ROW_TITLE: TextStyle = TextStyle::new(14.0, 500.0);
+pub const ROW_DESC: TextStyle = TextStyle::new(12.0, 400.0);
+pub const GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
+
+pub fn selection_color(p: Palette) -> Color {
+    p.action.alpha(0.45)
+}
+
+/// t3code `SettingsGroup`：`rounded-xl border border-border/60 bg-card/40`，
+/// 行间用 1px `border-border/50` 分隔，而不是每张卡片独立描边。
+pub fn settings_group(key: &str, rows: Vec<El>, p: Palette) -> El {
+    let mut group = col()
+        .key(key)
+        .w_full()
+        .radius(12.0)
+        .border(1.0, p.input)
+        .fill(p.card);
+    for (idx, item) in rows.into_iter().enumerate() {
+        if idx > 0 {
+            group = group.child(el().w_full().h(1.0).fill(p.divider));
+        }
+        group = group.child(item);
+    }
+    group
+}
+
+/// t3code `SettingsSection`：`space-y-2.5` + 16px 半粗标题行 `min-h-7 px-3 sm:px-4`，
+/// 下方是带圆角边框的 `SettingsGroup`。
+pub fn settings_section(
+    key: &'static str,
+    title: &str,
+    header_action: Option<El>,
+    rows: Vec<El>,
+    p: Palette,
+) -> El {
+    settings_section_with_title_action(key, title, None, header_action, rows, p)
+}
+
+/// 对齐 `SettingsSection` 的 `titleAction`（标题右侧，如 Map/List 切换）+ `headerAction`（最右侧）。
+pub fn settings_section_with_title_action(
+    key: &'static str,
+    title: &str,
+    title_action: Option<El>,
+    header_action: Option<El>,
+    rows: Vec<El>,
+    p: Palette,
+) -> El {
+    let mut header = row()
+        .key(format!("{key}-header"))
+        .w_full()
+        .min_h(28.0)
+        .px(16.0)
+        .gap(8.0)
+        .items_center()
+        .child(
+            text(title.to_owned())
+                .font(theme::ui_font(SECTION_TITLE, false))
+                .color(p.fg)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        );
+    if let Some(action) = title_action {
+        header = header.child(action);
+    }
+    header = header.child(el().grow(1.0));
+    if let Some(action) = header_action {
+        header = header.child(action);
+    }
+    col()
+        .key(key)
+        .w_full()
+        .gap(10.0)
+        .child(header)
+        .child(settings_group(&format!("{key}-group"), rows, p))
+}
+
+/// t3code `SettingsRow`：`rounded-xl px-3 sm:px-4 py-3`，
+/// 内部 `grid-cols-[minmax(0,1fr)_auto] gap-8 items-center`，左侧 title + description，右侧 control。
+pub fn settings_row(
+    key: &str,
+    title: &str,
+    description: &str,
+    status: Option<&str>,
+    control: Option<El>,
+    p: Palette,
+) -> El {
+    let mut left = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(4.0)
+        .child(
+            text(title.to_owned())
+                .font(theme::ui_font(type_::BODY, false))
+                .color(p.fg)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        )
+        .child(
+            text(description.to_owned())
+                .font(theme::ui_font(type_::LABEL, false))
+                .color(p.muted)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        );
+    if let Some(status) = status {
+        left = left.child(
+            text(status.to_owned())
+                .font(theme::ui_font(type_::LABEL, false))
+                .color(p.muted)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        );
+    }
+    let mut r = row()
+        .key(key)
+        .w_full()
+        .px(16.0)
+        .py(12.0)
+        .gap(32.0)
+        .items_center()
+        .child(left);
+    if let Some(control) = control {
+        r = r.child(control);
+    }
+    r
+}
+
+/// t3code `SettingsRow` 的只读值展示（title + description + 右侧值）。
+pub fn setting_row(title: &str, description: &str, value: &str, p: Palette) -> El {
+    settings_row(
+        &format!("setting-row-{title}"),
+        title,
+        description,
+        Some(value),
+        None,
+        p,
+    )
+}
+
+/// `SettingsRow` 右侧/标题行操作按钮的统一构造；
+/// `px` 与 `fill` 区分常规按钮与 Environments 的紧凑按钮。
+pub fn styled_action_button<S: 'static>(
+    key: impl Into<String>,
+    label: &'static str,
+    px: f32,
+    fill: Color,
+    p: Palette,
+    handler: impl Fn(&mut S, &mut Tx) + 'static,
+) -> El {
+    row()
+        .key(key.into())
+        .h(28.0)
+        .px(px)
+        .radius(6.0)
+        .center()
+        .fill(fill)
+        .hover(p.hover)
+        .role("button")
+        .label(label)
+        .on_press(handler)
+        .child(
+            text(label)
+                .font(theme::ui_font(type_::LABEL, false))
+                .color(p.fg)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        )
+}
+
+pub fn action_button<S: 'static>(
+    key: impl Into<String>,
+    label: &'static str,
+    p: Palette,
+    handler: impl Fn(&mut S, &mut Tx) + 'static,
+) -> El {
+    styled_action_button(key, label, 12.0, p.card, p, handler)
+}
+
+/// t3code `Switch size="sm"`：30×18 轨道 + 14×14 滑块。
+pub fn switch_el<S: 'static>(
+    key: String,
+    enabled: bool,
+    p: Palette,
+    on_toggle: impl Fn(&mut S, &mut Tx) + 'static,
+) -> El {
+    row()
+        .key(key)
+        .w(30.0)
+        .h(18.0)
+        .radius(9.0)
+        .fill(if enabled { p.accent } else { p.switch_off })
+        .center()
+        .role("button")
+        .label(if enabled { "Switch off" } else { "Switch on" })
+        .on_press(on_toggle)
+        .child(
+            el().w(14.0)
+                .h(14.0)
+                .radius(7.0)
+                .fill(if enabled { p.fg } else { p.muted }),
+        )
+}
+
+/// t3code `Switch` 默认尺寸（桌面 sm 断点）：38×22 轨道 + 18×18 滑块，
+/// `role="switch"` + `aria-checked`。用于 `SettingsRow` 与折叠标题行（环境行用 `size="sm"`）。
+pub fn switch_el_default<S: 'static>(
+    key: String,
+    label: &'static str,
+    enabled: bool,
+    p: Palette,
+    on_toggle: impl Fn(&mut S, &mut Tx) + 'static,
+) -> El {
+    let mut sw = row()
+        .key(key)
+        .w(38.0)
+        .h(22.0)
+        .px(2.0)
+        .radius(11.0)
+        .items_center()
+        .fill(if enabled { p.accent } else { p.switch_off })
+        .role("switch")
+        .checked(enabled)
+        .focusable(true)
+        .label(label)
+        .on_press(on_toggle);
+    if enabled {
+        sw = sw.justify_end();
+    }
+    sw.child(
+        el().w(18.0)
+            .h(18.0)
+            .radius(9.0)
+            .fill(if enabled { p.accent_fg } else { p.muted }),
+    )
+}
+
+/// t3code `FoldedSettingsSection`：`SettingsGroup divided={false}`，折叠行 `min-h-11 px-3 sm:px-4`
+/// 内 chevron 16px + 14px 中等标题 + 摘要，展开内容以 `border-t border-border/50` 分隔。
+pub fn folded_settings_section<S: 'static>(
+    key: &'static str,
+    title: &str,
+    summary: &str,
+    p: Palette,
+    on_toggle: impl Fn(&mut S, &mut Tx) + 'static,
+    control: Option<El>,
+    body: Option<El>,
+) -> El {
+    let open = body.is_some();
+    let chevron = icon(&icons::CHEVRON_RIGHT, 16.0)
+        .color(p.muted)
+        .rotate(if open {
+            std::f32::consts::FRAC_PI_2
+        } else {
+            0.0
+        });
+    let mut header = row()
+        .key(format!("{key}-header"))
+        .w_full()
+        .min_h(44.0)
+        .px(16.0)
+        .gap(8.0)
+        .items_center()
+        .role("button")
+        .label(title.to_owned())
+        .on_press(on_toggle)
+        .child(chevron)
+        .child(
+            text(title.to_owned())
+                .font(theme::ui_font(ROW_TITLE, false))
+                .color(p.fg)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        )
+        .child(
+            text(summary.to_owned())
+                .font(theme::ui_font(ROW_DESC, false))
+                .color(p.muted)
+                .grow(1.0)
+                .min_w(40.0)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        );
+    if let Some(control) = control {
+        header = header.child(control);
+    }
+    let mut group = col()
+        .key(key)
+        .w_full()
+        .radius(12.0)
+        .border(1.0, p.input)
+        .fill(p.card)
+        .child(header);
+    if let Some(body) = body {
+        group = group
+            .child(el().w_full().h(1.0).fill(p.divider))
+            .child(body);
+    }
+    group
+}
+
+/// t3code `WorkspacePageContainer`：`mx-auto flex w-full flex-col gap-8 px-5 sm:px-6 pt-6 pb-12 max-w-4xl`。
+pub fn settings_page_container(key: &'static str, page: El) -> El {
+    row()
+        .key(format!("{key}-wrap"))
+        .w_full()
+        .child(el().grow(1.0))
+        .child(page)
+        .child(el().grow(1.0))
+}
+
+/// 自定义整行控件（用于主题卡片与外观模式选择器，占整行宽度）。
+pub fn custom_row(key: &'static str, control: El) -> El {
+    row().key(key).w_full().px(16.0).py(4.0).child(control)
+}
+
+/// t3code 数值步进器（`-` / 数值 readout / `+`），用于对比度、字号等连续设置。
+#[allow(clippy::too_many_arguments)]
+pub fn number_stepper<S: 'static>(
+    key: &'static str,
+    value: u8,
+    min: u8,
+    max: u8,
+    step: u8,
+    suffix: &str,
+    p: Palette,
+    apply: fn(&mut S, u8),
+) -> El {
+    let apply_step = move |s: &mut S, delta: i32| {
+        let next = (value as i32 + delta).clamp(min as i32, max as i32) as u8;
+        apply(s, next);
+    };
+    let dec = apply_step;
+    let inc = apply_step;
+    row()
+        .key(key)
+        .gap(6.0)
+        .items_center()
+        .child(action_button(
+            format!("{key}-dec"),
+            "−",
+            p,
+            move |s: &mut S, _: &mut Tx| dec(s, -(step as i32)),
+        ))
+        .child(
+            row()
+                .key(format!("{key}-value"))
+                .min_w(56.0)
+                .h(28.0)
+                .px(8.0)
+                .radius(6.0)
+                .center()
+                .fill(p.input)
+                .child(
+                    text(format!("{value}{suffix}"))
+                        .font(theme::ui_font(TextStyle::new(12.0, 500.0), false))
+                        .color(p.fg)
+                        .selectable(true)
+                        .selection_color(selection_color(p)),
+                ),
+        )
+        .child(action_button(
+            format!("{key}-inc"),
+            "+",
+            p,
+            move |s: &mut S, _: &mut Tx| inc(s, step as i32),
+        ))
+}

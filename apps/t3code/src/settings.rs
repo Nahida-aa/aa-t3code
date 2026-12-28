@@ -10,9 +10,16 @@ use rune::{
 };
 use rune_kit::{Kit, PopupItem, PopupList, headless};
 
+use aa_ui_rune::icons;
+use t3_ui::settings::{
+    GROUP_HEADING, ROW_DESC, ROW_TITLE, action_button, custom_row, folded_settings_section,
+    number_stepper, selection_color, setting_row, settings_page_container, settings_row,
+    settings_section, settings_section_with_title_action, styled_action_button, switch_el,
+    switch_el_default,
+};
+use t3_ui::theme::{self, Palette};
+
 use crate::environments::{self, LOAD_PREFERENCE_VALUES};
-use crate::icons;
-use crate::theme::{self, Palette};
 use crate::{
     AppState, color, connect, persist_client_settings, persist_env_catalog, persist_ui,
     restore_device_defaults, set_interface_font_size,
@@ -26,12 +33,6 @@ const SETTINGS_PAGE_W: f32 = 831.0;
 /// 设置内容区头部 `header h-12 border-b ps-5 pe-2` = 48pt。
 const SETTINGS_HEADER_H: f32 = 48.0;
 
-/// t3code Tailwind 字体标度：section 标题 text-base/600、行标题 text-sm/500、
-/// 说明与摘要 text-xs/400、分组标题 text-xs/500。
-const SECTION_TITLE: TextStyle = TextStyle::new(16.0, 600.0);
-const ROW_TITLE: TextStyle = TextStyle::new(14.0, 500.0);
-const ROW_DESC: TextStyle = TextStyle::new(12.0, 400.0);
-const GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
 const NAV_LABEL: TextStyle = TextStyle::new(13.0, 500.0);
 const NAV_GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
 
@@ -55,10 +56,6 @@ const TIME_FORMAT_OPTIONS: &[(&str, &str)] = &[
     ("12-hour", "12-hour"),
     ("24-hour", "24-hour"),
 ];
-fn selection_color(p: Palette) -> Color {
-    p.action.alpha(0.45)
-}
-
 /// t3code `ConnectionsSettings` 的 `pickedEnvironmentsView`（`"map"` / `"list"`）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum EnvironmentsView {
@@ -255,7 +252,7 @@ fn nav_button(
         .child(icon(section.icon(), 16.0).color(p.icon_muted))
         .child(
             text(label)
-                .font(crate::theme::ui_font(NAV_LABEL, false))
+                .font(theme::ui_font(NAV_LABEL, false))
                 .color(if selected { p.fg } else { p.muted })
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -279,7 +276,7 @@ fn settings_nav_footer(p: Palette) -> El {
         .child(icon(&icons::LOG_IN, 16.0).color(p.icon_muted))
         .child(
             text("Sign in to T3 Connect")
-                .font(crate::theme::ui_font(type_::BODY, false))
+                .font(theme::ui_font(type_::BODY, false))
                 .color(p.muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -350,7 +347,7 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
                 .center()
                 .child(
                     text("/".to_owned())
-                        .font(crate::theme::ui_font(type_::LABEL, false))
+                        .font(theme::ui_font(type_::LABEL, false))
                         .color(p.icon_muted),
                 ),
         );
@@ -376,7 +373,7 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
             group = group.child(
                 text(*title)
                     .key(format!("settings-nav-group-{group_idx}-heading"))
-                    .font(crate::theme::ui_font(NAV_GROUP_HEADING, false))
+                    .font(theme::ui_font(NAV_GROUP_HEADING, false))
                     .color(p.muted.alpha(0.8))
                     .px(8.0)
                     .selectable(true)
@@ -399,7 +396,7 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
         nav_list = nav_list.child(
             text("No settings found")
                 .key("settings-nav-empty")
-                .font(crate::theme::ui_font(type_::BODY, false))
+                .font(theme::ui_font(type_::BODY, false))
                 .color(p.muted)
                 .px(8.0)
                 .py(24.0)
@@ -416,176 +413,6 @@ fn settings_nav(s: &AppState, p: Palette) -> El {
             stick_bottom: false,
         }))
         .child(settings_nav_footer(p))
-}
-
-/// t3code `SettingsGroup`：`rounded-xl border border-border/60 bg-card/40`，
-/// 行间用 1px `border-border/50` 分隔，而不是每张卡片独立描边。
-fn settings_group(key: &str, rows: Vec<El>, p: Palette) -> El {
-    let mut group = col()
-        .key(key)
-        .w_full()
-        .radius(12.0)
-        .border(1.0, p.input)
-        .fill(p.card);
-    for (idx, item) in rows.into_iter().enumerate() {
-        if idx > 0 {
-            group = group.child(el().w_full().h(1.0).fill(p.divider));
-        }
-        group = group.child(item);
-    }
-    group
-}
-
-/// t3code `SettingsSection`：`space-y-2.5` + 16px 半粗标题行 `min-h-7 px-3 sm:px-4`，
-/// 下方是带圆角边框的 `SettingsGroup`。
-fn settings_section(
-    key: &'static str,
-    title: &str,
-    header_action: Option<El>,
-    rows: Vec<El>,
-    p: Palette,
-) -> El {
-    settings_section_with_title_action(key, title, None, header_action, rows, p)
-}
-
-/// 对齐 `SettingsSection` 的 `titleAction`（标题右侧，如 Map/List 切换）+ `headerAction`（最右侧）。
-fn settings_section_with_title_action(
-    key: &'static str,
-    title: &str,
-    title_action: Option<El>,
-    header_action: Option<El>,
-    rows: Vec<El>,
-    p: Palette,
-) -> El {
-    let mut header = row()
-        .key(format!("{key}-header"))
-        .w_full()
-        .min_h(28.0)
-        .px(16.0)
-        .gap(8.0)
-        .items_center()
-        .child(
-            text(title.to_owned())
-                .font(crate::theme::ui_font(SECTION_TITLE, false))
-                .color(p.fg)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        );
-    if let Some(action) = title_action {
-        header = header.child(action);
-    }
-    header = header.child(el().grow(1.0));
-    if let Some(action) = header_action {
-        header = header.child(action);
-    }
-    col()
-        .key(key)
-        .w_full()
-        .gap(10.0)
-        .child(header)
-        .child(settings_group(&format!("{key}-group"), rows, p))
-}
-
-/// t3code `SettingsRow`：`rounded-xl px-3 sm:px-4 py-3`，
-/// 内部 `grid-cols-[minmax(0,1fr)_auto] gap-8 items-center`，左侧 title + description，右侧 control。
-fn settings_row(
-    key: &str,
-    title: &str,
-    description: &str,
-    status: Option<&str>,
-    control: Option<El>,
-    p: Palette,
-) -> El {
-    let mut left = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(4.0)
-        .child(
-            text(title.to_owned())
-                .font(crate::theme::ui_font(type_::BODY, false))
-                .color(p.fg)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        )
-        .child(
-            text(description.to_owned())
-                .font(crate::theme::ui_font(type_::LABEL, false))
-                .color(p.muted)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        );
-    if let Some(status) = status {
-        left = left.child(
-            text(status.to_owned())
-                .font(crate::theme::ui_font(type_::LABEL, false))
-                .color(p.muted)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        );
-    }
-    let mut r = row()
-        .key(key)
-        .w_full()
-        .px(16.0)
-        .py(12.0)
-        .gap(32.0)
-        .items_center()
-        .child(left);
-    if let Some(control) = control {
-        r = r.child(control);
-    }
-    r
-}
-
-/// t3code `SettingsRow` 的只读值展示（title + description + 右侧值）。
-fn setting_row(title: &str, description: &str, value: &str, p: Palette) -> El {
-    settings_row(
-        &format!("setting-row-{title}"),
-        title,
-        description,
-        Some(value),
-        None,
-        p,
-    )
-}
-
-/// `SettingsRow` 右侧/标题行操作按钮的统一构造；
-/// `px` 与 `fill` 区分常规按钮与 Environments 的紧凑按钮。
-fn styled_action_button(
-    key: impl Into<String>,
-    label: &'static str,
-    px: f32,
-    fill: Color,
-    p: Palette,
-    handler: impl Fn(&mut AppState, &mut Tx) + 'static,
-) -> El {
-    row()
-        .key(key.into())
-        .h(28.0)
-        .px(px)
-        .radius(6.0)
-        .center()
-        .fill(fill)
-        .hover(p.hover)
-        .role("button")
-        .label(label)
-        .on_press(handler)
-        .child(
-            text(label)
-                .font(crate::theme::ui_font(type_::LABEL, false))
-                .color(p.fg)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        )
-}
-
-fn action_button(
-    key: impl Into<String>,
-    label: &'static str,
-    p: Palette,
-    handler: impl Fn(&mut AppState, &mut Tx) + 'static,
-) -> El {
-    styled_action_button(key, label, 12.0, p.card, p, handler)
 }
 
 /// t3code `SelectTrigger`（`ui/select.tsx:47`，`w-full sm:w-40` = 160pt，
@@ -619,7 +446,7 @@ fn select_trigger(
         })
         .child(
             text(value.to_owned())
-                .font(crate::theme::ui_font(type_::LABEL, false))
+                .font(theme::ui_font(type_::LABEL, false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -677,64 +504,6 @@ struct EnvironmentRowData<'a> {
     active: bool,
 }
 
-/// t3code `Switch size="sm"`：30×18 轨道 + 14×14 滑块。
-fn switch_el(
-    key: String,
-    enabled: bool,
-    p: Palette,
-    on_toggle: impl Fn(&mut AppState, &mut Tx) + 'static,
-) -> El {
-    row()
-        .key(key)
-        .w(30.0)
-        .h(18.0)
-        .radius(9.0)
-        .fill(if enabled { p.accent } else { p.switch_off })
-        .center()
-        .role("button")
-        .label(if enabled { "Switch off" } else { "Switch on" })
-        .on_press(on_toggle)
-        .child(
-            el().w(14.0)
-                .h(14.0)
-                .radius(7.0)
-                .fill(if enabled { p.fg } else { p.muted }),
-        )
-}
-
-/// t3code `Switch` 默认尺寸（桌面 sm 断点）：38×22 轨道 + 18×18 滑块，
-/// `role="switch"` + `aria-checked`。用于 `SettingsRow` 与折叠标题行（环境行用 `size="sm"`）。
-fn switch_el_default(
-    key: String,
-    label: &'static str,
-    enabled: bool,
-    p: Palette,
-    on_toggle: impl Fn(&mut AppState, &mut Tx) + 'static,
-) -> El {
-    let mut sw = row()
-        .key(key)
-        .w(38.0)
-        .h(22.0)
-        .px(2.0)
-        .radius(11.0)
-        .items_center()
-        .fill(if enabled { p.accent } else { p.switch_off })
-        .role("switch")
-        .checked(enabled)
-        .focusable(true)
-        .label(label)
-        .on_press(on_toggle);
-    if enabled {
-        sw = sw.justify_end();
-    }
-    sw.child(
-        el().w(18.0)
-            .h(18.0)
-            .radius(9.0)
-            .fill(if enabled { p.accent_fg } else { p.muted }),
-    )
-}
-
 /// t3code `EnvironmentRow`：`grid-cols-[auto_minmax(0,1fr)_auto] px-3 sm:px-4 py-2.5 gap-x-3`，
 /// 名称与副标题分两行，右侧操作紧凑排列 `gap-1`。
 fn environment_row(data: EnvironmentRowData<'_>, p: Palette) -> El {
@@ -771,14 +540,14 @@ fn environment_row(data: EnvironmentRowData<'_>, p: Palette) -> El {
                 .gap(2.0)
                 .child(
                     text(label.to_owned())
-                        .font(crate::theme::ui_font(type_::BODY, false))
+                        .font(theme::ui_font(type_::BODY, false))
                         .color(p.fg)
                         .selectable(true)
                         .selection_color(selection_color(p)),
                 )
                 .child(
                     text(subtitle.to_owned())
-                        .font(crate::theme::ui_font(type_::LABEL, false))
+                        .font(theme::ui_font(type_::LABEL, false))
                         .color(if enabled { p.muted } else { p.muted.alpha(0.6) })
                         .selectable(true)
                         .selection_color(selection_color(p)),
@@ -916,7 +685,7 @@ fn display_select_menu(s: &AppState, layer: &mut Vec<El>) {
                         .center_y()
                         .child(
                             text(*title)
-                                .font(crate::theme::ui_font(type_::LABEL, false))
+                                .font(theme::ui_font(type_::LABEL, false))
                                 .color(s.theme().colors.fg),
                         )
                         .child(el().grow(1.0))
@@ -951,70 +720,6 @@ fn display_select_menu(s: &AppState, layer: &mut Vec<El>) {
         .build(&Kit::neutral(true), layer);
 }
 
-/// t3code `FoldedSettingsSection`：`SettingsGroup divided={false}`，折叠行 `min-h-11 px-3 sm:px-4`
-/// 内 chevron 16px + 14px 中等标题 + 摘要，展开内容以 `border-t border-border/50` 分隔。
-fn folded_settings_section(
-    key: &'static str,
-    title: &str,
-    summary: &str,
-    p: Palette,
-    on_toggle: impl Fn(&mut AppState, &mut Tx) + 'static,
-    control: Option<El>,
-    body: Option<El>,
-) -> El {
-    let open = body.is_some();
-    let chevron = icon(&icons::CHEVRON_RIGHT, 16.0)
-        .color(p.muted)
-        .rotate(if open {
-            std::f32::consts::FRAC_PI_2
-        } else {
-            0.0
-        });
-    let mut header = row()
-        .key(format!("{key}-header"))
-        .w_full()
-        .min_h(44.0)
-        .px(16.0)
-        .gap(8.0)
-        .items_center()
-        .role("button")
-        .label(title.to_owned())
-        .on_press(on_toggle)
-        .child(chevron)
-        .child(
-            text(title.to_owned())
-                .font(crate::theme::ui_font(ROW_TITLE, false))
-                .color(p.fg)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        )
-        .child(
-            text(summary.to_owned())
-                .font(crate::theme::ui_font(ROW_DESC, false))
-                .color(p.muted)
-                .grow(1.0)
-                .min_w(40.0)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        );
-    if let Some(control) = control {
-        header = header.child(control);
-    }
-    let mut group = col()
-        .key(key)
-        .w_full()
-        .radius(12.0)
-        .border(1.0, p.input)
-        .fill(p.card)
-        .child(header);
-    if let Some(body) = body {
-        group = group
-            .child(el().w_full().h(1.0).fill(p.divider))
-            .child(body);
-    }
-    group
-}
-
 /// t3code `_chat.settings.tsx` 的 48px header：左侧 `SettingsBreadcrumb`，右侧关闭按钮。
 fn settings_header(s: &AppState, p: Palette) -> El {
     row()
@@ -1028,21 +733,21 @@ fn settings_header(s: &AppState, p: Palette) -> El {
         .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
         .child(
             text("Settings")
-                .font(crate::theme::ui_font(type_::BODY, false))
+                .font(theme::ui_font(type_::BODY, false))
                 .color(p.muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),
         )
         .child(
             text("/")
-                .font(crate::theme::ui_font(type_::BODY, false))
+                .font(theme::ui_font(type_::BODY, false))
                 .color(p.icon_muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),
         )
         .child(
             text(s.settings_section.label().to_owned())
-                .font(crate::theme::ui_font(type_::BODY, false))
+                .font(theme::ui_font(type_::BODY, false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -1061,16 +766,6 @@ fn settings_header(s: &AppState, p: Palette) -> El {
                 .on_press(|s: &mut AppState, _: &mut Tx| close(s))
                 .child(icon(&icons::X, 16.0).color(p.muted)),
         )
-}
-
-/// t3code `WorkspacePageContainer`：`mx-auto flex w-full flex-col gap-8 px-5 sm:px-6 pt-6 pb-12 max-w-4xl`。
-fn settings_page_container(key: &'static str, page: El) -> El {
-    row()
-        .key(format!("{key}-wrap"))
-        .w_full()
-        .child(el().grow(1.0))
-        .child(page)
-        .child(el().grow(1.0))
 }
 
 /// t3code `GeneralSettingsPanel` 的 Sidebar 与 Display 两段
@@ -1255,12 +950,10 @@ fn font_family_row(s: &AppState, slot: FontFamilySlot, p: Palette) -> El {
         FontFamilySlot::Terminal => &s.font_family_terminal_edit,
     };
     let style = match slot {
-        FontFamilySlot::Prompt => crate::theme::ui_font_slot(type_::LABEL, theme::FontSlot::Prompt),
-        FontFamilySlot::Terminal => {
-            crate::theme::ui_font_slot(type_::LABEL, theme::FontSlot::Terminal)
-        }
+        FontFamilySlot::Prompt => theme::ui_font_slot(type_::LABEL, theme::FontSlot::Prompt),
+        FontFamilySlot::Terminal => theme::ui_font_slot(type_::LABEL, theme::FontSlot::Terminal),
         FontFamilySlot::Interface | FontFamilySlot::Monospace => {
-            crate::theme::ui_font(type_::LABEL, false)
+            theme::ui_font(type_::LABEL, false)
         }
     };
     settings_row(
@@ -1362,7 +1055,7 @@ fn appearance_page(s: &AppState, p: Palette) -> El {
                         .child(swatches)
                         .child(
                             text(mode.label().to_owned())
-                                .font(crate::theme::ui_font(TextStyle::new(12.0, 500.0), false))
+                                .font(theme::ui_font(TextStyle::new(12.0, 500.0), false))
                                 .color(if active { p.fg } else { p.muted })
                                 .selectable(true)
                                 .selection_color(selection_color(p)),
@@ -1406,7 +1099,7 @@ fn appearance_page(s: &AppState, p: Palette) -> El {
                 .child(circles)
                 .child(
                     text(id.label().to_owned())
-                        .font(crate::theme::ui_font(TextStyle::new(12.0, 500.0), false))
+                        .font(theme::ui_font(TextStyle::new(12.0, 500.0), false))
                         .color(if active { p.fg } else { p.muted })
                         .selectable(true)
                         .selection_color(selection_color(p)),
@@ -1719,64 +1412,6 @@ fn appearance_page(s: &AppState, p: Palette) -> El {
     )
 }
 
-/// 自定义整行控件（用于主题卡片与外观模式选择器，占整行宽度）。
-fn custom_row(key: &'static str, control: El) -> El {
-    row().key(key).w_full().px(16.0).py(4.0).child(control)
-}
-
-/// t3code 数值步进器（`-` / 数值 readout / `+`），用于对比度、字号等连续设置。
-#[allow(clippy::too_many_arguments)]
-fn number_stepper(
-    key: &'static str,
-    value: u8,
-    min: u8,
-    max: u8,
-    step: u8,
-    suffix: &str,
-    p: Palette,
-    apply: fn(&mut AppState, u8),
-) -> El {
-    let apply_step = move |s: &mut AppState, delta: i32| {
-        let next = (value as i32 + delta).clamp(min as i32, max as i32) as u8;
-        apply(s, next);
-    };
-    let dec = apply_step;
-    let inc = apply_step;
-    row()
-        .key(key)
-        .gap(6.0)
-        .items_center()
-        .child(action_button(
-            format!("{key}-dec"),
-            "−",
-            p,
-            move |s: &mut AppState, _: &mut Tx| dec(s, -(step as i32)),
-        ))
-        .child(
-            row()
-                .key(format!("{key}-value"))
-                .min_w(56.0)
-                .h(28.0)
-                .px(8.0)
-                .radius(6.0)
-                .center()
-                .fill(p.input)
-                .child(
-                    text(format!("{value}{suffix}"))
-                        .font(crate::theme::ui_font(TextStyle::new(12.0, 500.0), false))
-                        .color(p.fg)
-                        .selectable(true)
-                        .selection_color(selection_color(p)),
-                ),
-        )
-        .child(action_button(
-            format!("{key}-inc"),
-            "+",
-            p,
-            move |s: &mut AppState, _: &mut Tx| inc(s, step as i32),
-        ))
-}
-
 fn settings_content(s: &AppState, p: Palette) -> El {
     let info = &s.server_info;
     let mut body = col()
@@ -1936,7 +1571,7 @@ fn env_text_field(
         .gap(6.0)
         .child(
             text(label.to_owned())
-                .font(crate::theme::ui_font(type_::LABEL, false))
+                .font(theme::ui_font(type_::LABEL, false))
                 .color(p.muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -1988,7 +1623,7 @@ fn environments_view_toggle(s: &AppState, p: Palette) -> El {
             })
             .child(
                 text(label)
-                    .font(crate::theme::ui_font(ROW_TITLE, false))
+                    .font(theme::ui_font(ROW_TITLE, false))
                     .color(if active { p.fg } else { p.muted })
                     .selectable(true)
                     .selection_color(selection_color(p)),
@@ -2184,7 +1819,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
         .child(icon(&icons::APP_WINDOW, 16.0).color(p.icon_muted))
         .child(
             text(client_node.label.clone())
-                .font(crate::theme::ui_font(TextStyle::new(12.0, 600.0), false))
+                .font(theme::ui_font(TextStyle::new(12.0, 600.0), false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -2235,14 +1870,14 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                         .gap(2.0)
                         .child(
                             text(node.label.clone())
-                                .font(crate::theme::ui_font(TextStyle::new(12.0, 600.0), false))
+                                .font(theme::ui_font(TextStyle::new(12.0, 600.0), false))
                                 .color(p.fg)
                                 .selectable(true)
                                 .selection_color(selection_color(p)),
                         )
                         .child(
                             text(node.subtitle.clone())
-                                .font(crate::theme::ui_font(TextStyle::new(11.0, 400.0), false))
+                                .font(theme::ui_font(TextStyle::new(11.0, 400.0), false))
                                 .color(p.muted)
                                 .selectable(true)
                                 .selection_color(selection_color(p)),
@@ -2287,7 +1922,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
     if let Some(status) = search_status {
         toolbar = toolbar.child(
             text(status)
-                .font(crate::theme::ui_font(ROW_DESC, false))
+                .font(theme::ui_font(ROW_DESC, false))
                 .color(p.muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -2313,7 +1948,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                 })
                 .child(
                     text("Link several…")
-                        .font(crate::theme::ui_font(type_::LABEL, false))
+                        .font(theme::ui_font(type_::LABEL, false))
                         .color(p.fg)
                         .selectable(true)
                         .selection_color(selection_color(p)),
@@ -2348,7 +1983,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                 .fill(p.hover)
                 .child(
                     text("Select a machine to manage it.")
-                        .font(crate::theme::ui_font(ROW_DESC, false))
+                        .font(theme::ui_font(ROW_DESC, false))
                         .max_w(184.0)
                         .wrap()
                         .color(p.muted)
@@ -2357,7 +1992,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                 )
                 .child(
                     text("Shift-click or Shift-drag to select several")
-                        .font(crate::theme::ui_font(ROW_DESC, false))
+                        .font(theme::ui_font(ROW_DESC, false))
                         .max_w(184.0)
                         .wrap()
                         .color(p.muted)
@@ -2366,7 +2001,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                 )
                 .child(
                     text("A link reaches one machine and stops there.")
-                        .font(crate::theme::ui_font(ROW_DESC, false))
+                        .font(theme::ui_font(ROW_DESC, false))
                         .max_w(184.0)
                         .wrap()
                         .color(p.muted)
@@ -2388,7 +2023,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
         .child(
             text("This app")
                 .key("env-map-col-client")
-                .font(crate::theme::ui_font(TextStyle::new(11.0, 500.0), false))
+                .font(theme::ui_font(TextStyle::new(11.0, 500.0), false))
                 .color(p.muted)
                 .absolute(client_x, top)
                 .selectable(true)
@@ -2397,7 +2032,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
         .child(
             text("Environments")
                 .key("env-map-col-environments")
-                .font(crate::theme::ui_font(TextStyle::new(11.0, 500.0), false))
+                .font(theme::ui_font(TextStyle::new(11.0, 500.0), false))
                 .color(p.muted)
                 .absolute(env_x, top)
                 .selectable(true)
@@ -2449,7 +2084,7 @@ fn environments_map(s: &AppState, p: Palette) -> El {
             .py(12.0)
             .child(
                 text(summary)
-                    .font(crate::theme::ui_font(ROW_TITLE, false))
+                    .font(theme::ui_font(ROW_TITLE, false))
                     .color(p.fg)
                     .selectable(true)
                     .selection_color(selection_color(p)),
@@ -2490,7 +2125,7 @@ fn map_legend_bar(_s: &AppState, p: Palette) -> El {
             )
             .child(
                 text(label.to_owned())
-                    .font(crate::theme::ui_font(TextStyle::new(10.0, 400.0), false))
+                    .font(theme::ui_font(TextStyle::new(10.0, 400.0), false))
                     .color(p.muted)
                     .selectable(true)
                     .selection_color(selection_color(p)),
@@ -2533,7 +2168,7 @@ fn map_legend_bar(_s: &AppState, p: Palette) -> El {
                 )
                 .child(
                     text("Link".to_owned())
-                        .font(crate::theme::ui_font(TextStyle::new(10.0, 400.0), false))
+                        .font(theme::ui_font(TextStyle::new(10.0, 400.0), false))
                         .color(p.muted)
                         .selectable(true)
                         .selection_color(selection_color(p)),
@@ -2666,7 +2301,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
         .child(icon(&icons::PLUS, 14.0).color(p.fg))
         .child(
             text("Add environment")
-                .font(crate::theme::ui_font(type_::LABEL, false))
+                .font(theme::ui_font(type_::LABEL, false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -2829,7 +2464,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
             add_rows.push(
                 row().key("env-add-error").w_full().px(16.0).py(8.0).child(
                     text(s.env_error.clone())
-                        .font(crate::theme::ui_font(type_::LABEL, false))
+                        .font(theme::ui_font(type_::LABEL, false))
                         .color(p.destructive)
                         .selectable(true)
                         .selection_color(selection_color(p)),
@@ -2920,7 +2555,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                         "New threads in shared projects start on the machine with the most free CPU and memory, weighted by each machine's preference."
                             .to_owned(),
                     )
-                    .font(crate::theme::ui_font(ROW_DESC, false))
+                    .font(theme::ui_font(ROW_DESC, false))
                     .color(p.muted)
                     .max_w(SETTINGS_PAGE_W - 32.0)
                     .wrap()
@@ -3019,7 +2654,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                         "Machines you trust here can read PR data through each other's source control access. Enable both machines. Read and act may use broader permissions than the machine that owns them. This applies only to this device."
                             .to_owned(),
                     )
-                    .font(crate::theme::ui_font(ROW_DESC, false))
+                    .font(theme::ui_font(ROW_DESC, false))
                     .color(p.muted)
                     .max_w(SETTINGS_PAGE_W - 32.0)
                     .wrap()
@@ -3122,7 +2757,7 @@ fn sharing_access_page(s: &AppState, p: Palette) -> El {
         .child(icon(&icons::PLUS, 14.0).color(p.fg))
         .child(
             text("Create link")
-                .font(crate::theme::ui_font(type_::LABEL, false))
+                .font(theme::ui_font(type_::LABEL, false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -3208,7 +2843,7 @@ fn env_group_heading(key: &'static str, title: &'static str, p: Palette) -> El {
         .fill(p.hover)
         .child(
             text(title.to_owned())
-                .font(crate::theme::ui_font(GROUP_HEADING, false))
+                .font(theme::ui_font(GROUP_HEADING, false))
                 .color(p.muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -3243,7 +2878,7 @@ fn env_add_dialog_inputs(s: &AppState, p: Palette) -> El {
         )
         .child(
             text("Paste a full pairing URL here to fill both fields automatically.")
-                .font(crate::theme::ui_font(TextStyle::new(10.0, 400.0), false))
+                .font(theme::ui_font(TextStyle::new(10.0, 400.0), false))
                 .color(p.muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -3271,7 +2906,7 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
         .child(
             text(title.to_owned())
                 .key("local-env-confirm-title")
-                .font(crate::theme::ui_font(TextStyle::new(20.0, 600.0), false))
+                .font(theme::ui_font(TextStyle::new(20.0, 600.0), false))
                 .color(p.fg)
                 .wrap()
                 .selectable(true)
@@ -3280,7 +2915,7 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
         .child(
             text(description.to_owned())
                 .key("local-env-confirm-description")
-                .font(crate::theme::ui_font(TextStyle::new(14.0, 400.0), false))
+                .font(theme::ui_font(TextStyle::new(14.0, 400.0), false))
                 .color(p.muted)
                 .wrap()
                 .selectable(true)
@@ -3303,7 +2938,7 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
         })
         .child(
             text("Cancel")
-                .font(crate::theme::ui_font(TextStyle::new(14.0, 500.0), false))
+                .font(theme::ui_font(TextStyle::new(14.0, 500.0), false))
                 .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
@@ -3327,7 +2962,7 @@ fn local_env_confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
         })
         .child(
             text(confirm_label.to_owned())
-                .font(crate::theme::ui_font(TextStyle::new(14.0, 500.0), false))
+                .font(theme::ui_font(TextStyle::new(14.0, 500.0), false))
                 .color(p.action_fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),

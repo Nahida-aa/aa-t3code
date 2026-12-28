@@ -5,6 +5,8 @@
 #   apps/t3code/        Rune AppSpec + 按功能拆分的视图与交互
 #   crates/t3_protocol/ WS 帧、effect/rpc JSON 消息、分块与心跳（纯 Rust）
 #   crates/t3_contracts/serde 类型：ServerConfig / ShellStreamItem / ThreadStreamItem 等
+#   crates/t3_ui/       t3code 专属可复用 Rune UI 组件（主题、Settings 原语、项目图标）
+#   跨项目通用 Rune 原语（图标、窗口按钮）在 aa_ui_rune（path 依赖）
 [workspace]
 resolver = "3"
 members = [
@@ -12,6 +14,7 @@ members = [
     "crates/t3_protocol",
     "crates/t3_contracts",
     "crates/t3_client",
+    "crates/t3_ui",
 ]
 
 [workspace.package]
@@ -24,6 +27,7 @@ publish = false
 t3_contracts = { path = "crates/t3_contracts" }
 t3_protocol = { path = "crates/t3_protocol" }
 t3_client = { path = "crates/t3_client" }
+t3_ui = { path = "crates/t3_ui" }
 
 # 与 aa-audio-edit 及本地 rune 克隆 HEAD 保持同一 rev。
 rune = { git = "https://github.com/anomalyco/rune", rev = "9041fe22435887699c7633a6704f344622146b48" }

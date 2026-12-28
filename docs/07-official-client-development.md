@@ -162,7 +162,7 @@
       Appearance 设置中调整，字号 20 时最小宽度随之变为 260pt；拖拽原始宽度低于
       `min × 0.25`（`SIDEBAR_COLLAPSE_DRAG_RATIO=0.75`）时折叠侧边栏。
       侧边栏 toggle 参考 aacode `ThreadsSidebarLeftOpen/Closed`（左侧色块 80% / 10% 不透明），
-      展开与折叠状态图标不同（[icons.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/icons.rs)）。
+      展开与折叠状态图标不同（[icons.rs](/home/aa/repos/lib_ls/aa-stack/packages/ui/aa_ui_rune/src/icons.rs)）。
 - [x] 设置模态对话框（[settings.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/settings.rs)）：
       对齐 t3code v0.1.18 `AppRouteModal` + `SettingsSidebarNav`：全窗口遮罩 + 居中大面板
       （1200×760 窗口下 40pt 边距、1120×680）、左上角关闭按钮与 Esc/点击遮罩关闭，会话主区域在背景中保留；
@@ -194,7 +194,8 @@
       `project_tile_for`，面板切换按钮统一走 `sidebar_icon_button`，窗口按钮统一走 `caption_buttons`，
       避免同类元素实现多份导致改一处而另一处不同步；
       `ListFilterIcon` 等 lucide 图标全部从 t3code 同款 `lucide-react v0.564.0` 的 `__iconNode`
-      导出为 `apps/t3code/assets/icons/*.svg` 并在 `icons.rs` 中 `include_str!`，不手写近似路径。
+      导出为 SVG 并在 `aa_ui_rune/src/icons.rs` 中 `include_str!`，不手写近似路径
+      （2026-12-28 起资源位于 `aa-stack/packages/ui/aa_ui_rune/assets/icons/`）。
       `just prove` 新增 `--projects-menu` / `--labs` 两段，并在设置断言中校验 `backdropBlur=4`、
       Labs 与登录入口；`--filtered` 改为点击弹出菜单中的项目行。
 - [x] 窗口按钮与标题栏最右侧对齐 aacode（[title_bar.rs](/home/aa/repos/lib_ls/aa-stack/packages/ui/aa_ui_iced/src/shell/title_bar.rs)、
@@ -202,7 +203,7 @@
       Rune `own_frame` 自带的 Linux 圆形按钮默认带 `ROUND_ALPHA = 0.1` 静止底色，
       与 aacode「默认无背景、hover/press 才出现 20×20 圆形色块」不一致；
       改为 `Titlebar::new(...).controls(false).own_frame(true)` + 自绘 20×20 圆形窗口按钮
-      （[window_buttons.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/window_buttons.rs)），
+      （[window_buttons.rs](/home/aa/repos/lib_ls/aa-stack/packages/ui/aa_ui_rune/src/window_buttons.rs)），
       沿用 aacode 的 KWin → GNOME `button-layout` → 默认布局读取与 `Tx::minimize` /
       `toggle_maximized` / `request_user_close`。
       标题栏右槽按 aacode `TitleBar` 的「状态文字 → 右面板切换 → 右侧窗口按钮」排列，
@@ -381,3 +382,15 @@
       线程 `synchronized` 事件写入 `thread_cursor.event_log_id`，5 个 `#[ignore]` 集成测试
       共用 `test_support` 构造器。`justfile` 的 26 条 proof 脚本改为单循环表，移除 `sleep 3.0`
       （脚本首事件 `wait shell-ready` 已保证时机），`just prove` 输出不再维护重复清单。
+- [x] UI 组件分层抽取（跨项目 vs t3code 专属，2026-12-28）：
+      新增 `crates/t3_ui` 承载 t3code 专属可复用组件：[theme.rs](/home/aa/repos/ade_ls/aa-t3code/crates/t3_ui/src/theme.rs)
+      （调色板/`Theme::tok`/字体槽）、[settings.rs](/home/aa/repos/ade_ls/aa-t3code/crates/t3_ui/src/settings.rs)
+      （`settings_group`/`settings_section`/`settings_row`/`action_button`/`switch_el`/`folded_settings_section`/
+      `number_stepper`/`settings_page_container`，回调泛型化为 `Fn(&mut S, ...)`）、
+      [project_tile.rs](/home/aa/repos/ade_ls/aa-t3code/crates/t3_ui/src/project_tile.rs)（项目图标配色/算法）。
+      跨项目原语下沉到 `aa_ui_rune`：图标资源与常量迁至
+      `aa-stack/packages/ui/aa_ui_rune/assets/icons/` + `icons.rs`；窗口控件迁至
+      `aa_ui_rune::window_buttons`（泛型 `S`）；`icon_button` 增加 `IconButtonPalette` /
+      `icon_button_with_palette`，t3code `sidebar_icon_button` 改为复用该入口。
+      说明：t3code 的 36 个 SVG 与 `aa-stack/assets/icons` 中 17 个同名但属不同套（lucide 24pt vs aacode 16pt），
+      因此没有合并进 `aa-stack/assets/icons` 根目录，而是独立放在 `aa_ui_rune/assets/icons`。

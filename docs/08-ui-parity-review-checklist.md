@@ -10,11 +10,11 @@
 
 | 概念 | 唯一入口 | 使用点 |
 | --- | --- | --- |
-| 项目图标 | `project_tile_named` / `project_tile_for` | Projects 按钮、Projects 菜单、侧边栏线程行 |
-| 面板切换按钮 | `sidebar_icon_button` | `sidebar-toggle`、`sidebar-expand`、`right-panel-toggle` |
-| 窗口三按钮 | `caption_buttons`（内部 `window_buttons::caption_buttons`） | sidebar header、titlebar、右面板 header |
-| 设置区块标题行 | `settings_section_with_title_action` | Environments 的 Map / List 两种视图 |
-| 设置操作按钮 | `styled_action_button`（`action_button` / `env_action_button`） | SettingsRow 操作、Environments 行内按钮 |
+| 项目图标 | `t3_ui::project_tile::project_tile_named` / `project_tile_for` | Projects 按钮、Projects 菜单、侧边栏线程行 |
+| 面板切换按钮 | `sidebar_icon_button`（内部 `aa_ui_rune::icon_button_with_palette`） | `sidebar-toggle`、`sidebar-expand`、`right-panel-toggle` |
+| 窗口三按钮 | `caption_buttons`（内部 `aa_ui_rune::window_buttons::caption_buttons`） | sidebar header、titlebar、右面板 header |
+| 设置区块标题行 | `t3_ui::settings::settings_section_with_title_action` | Environments 的 Map / List 两种视图 |
+| 设置操作按钮 | `t3_ui::settings::styled_action_button`（`action_button` / `env_action_button`） | SettingsRow 操作、Environments 行内按钮 |
 | Typography 字体族行 | `font_family_row`（`FontFamilySlot`） | Interface / Monospace / Prompt / Terminal 四行 |
 | 侧边栏线程过滤 | `thread_visible` | 侧边栏可见计数与线程行列表（同一判断，只算一次） |
 | 状态目录 | `environments::state_dir` / `state_path` | prefs、connection-catalog、client-settings |
@@ -28,8 +28,10 @@
 ## 2. 图标直接从上游 SVG 导入，不手写近似
 
 - t3code 图标来自 `lucide-react v0.564.0` 的 `__iconNode`（`apps/web` 同款），
-  导出到 `apps/t3code/assets/icons/*.svg`，由 `icons.rs` 用 `include_str!` 加载。
-- aacode 图标来自 `aa-stack/assets/icons`，颜色替换为 `currentColor`。
+  导出到 `aa-stack/packages/ui/aa_ui_rune/assets/icons/*.svg`，由 `aa_ui_rune/src/icons.rs`
+  用 `include_str!` 加载（与 `aa-stack/assets/icons` 的 iced 套同名不同 viewBox，不可合并）。
+- aacode 图标来自 `aa-stack/assets/icons`，颜色替换为 `currentColor`；Rune 侧副本同样在
+  `aa_ui_rune/assets/icons`。
 - Rune `Icon.body` 是**裸 SVG 片段**，不含 `<svg>` 根元素，所以根元素上的
   `fill="none" stroke="currentColor" stroke-width="2" ...` 不会生效；
   每个 lucide 片段必须自带 `<g fill="none" stroke="currentColor" stroke-width="2" ...>`。
@@ -39,7 +41,10 @@
 导致搜索、New Thread、Projects 图标全部变成实心块。
 
 **评审动作**：任何新增图标先确认上游 SVG 路径，并检查片段是否带描边属性；
-`icons.rs` 单测已覆盖 lucide 片段的描边属性。
+`aa_ui_rune/src/icons.rs` 单测已覆盖 lucide 片段的描边属性。
+
+**分层路由**：新增可复用组件前先判断归属——与具体 app/t3code 无关的放 `aa_ui_rune`；
+t3code 视觉/语义绑定的放 `crates/t3_ui`；只供单个页面使用的留在 `apps/t3code`。
 
 ## 3. 先读上游源码核实，不靠猜
 

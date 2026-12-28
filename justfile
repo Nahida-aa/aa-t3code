@@ -50,10 +50,10 @@ connect-ticket ticket:
 check:
     cargo fmt --all --check
     cargo clippy --workspace --offline --all-targets -- -D warnings
-    cargo test -p t3_protocol -p t3_contracts -p t3_client -p aa-t3code --offline
+    cargo test -p t3_protocol -p t3_contracts -p t3_client -p t3_ui -p aa-t3code --offline
 
 test:
-    cargo test -p t3_protocol -p t3_contracts -p t3_client -p aa-t3code --offline
+    cargo test -p t3_protocol -p t3_contracts -p t3_client -p t3_ui -p aa-t3code --offline
 
 # 端到端换票/订阅/命令验证（需先在另一个终端执行 just dev-server）
 e2e:

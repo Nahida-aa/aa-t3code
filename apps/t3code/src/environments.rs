@@ -10,7 +10,7 @@
 //!   `GET /.well-known/t3/environment` 获取 descriptor，
 //!   `POST /oauth/token` 用 `environment-bootstrap` 兑换 bearer token。
 //!
-//! 路径：`$AA_T3CODE_STATE` 或 `$XDG_CONFIG_HOME/aa-t3code/`（缺省 `~/.config/aa-t3code/`）。
+//! 路径：`$AA_T3CODE_STATE`（状态目录）或 `$XDG_CONFIG_HOME/aa-t3code/`（缺省 `~/.config/aa-t3code/`）。
 //! headless（`--tree` / `--snap` / `--script`）不读写，保证 proof 可重复。
 
 use std::path::{Path, PathBuf};
@@ -185,27 +185,35 @@ impl ClientSettings {
     }
 }
 
+fn resolve_state_dir(
+    state_dir_env: Option<PathBuf>,
+    config_home: Option<PathBuf>,
+) -> Option<PathBuf> {
+    state_dir_env.or_else(|| config_home.map(|dir| dir.join("aa-t3code")))
+}
+
+/// 统一的状态目录：`AA_T3CODE_STATE` 始终按目录解释，不再猜测扩展名。
 pub fn state_dir() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("AA_T3CODE_STATE") {
-        let path = PathBuf::from(path);
-        return Some(if path.extension().is_some() {
-            path.parent().map(Path::to_path_buf).unwrap_or(path)
-        } else {
-            path
-        });
-    }
     let config_home = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
-    Some(config_home.join("aa-t3code"))
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")));
+    resolve_state_dir(
+        std::env::var_os("AA_T3CODE_STATE").map(PathBuf::from),
+        config_home,
+    )
+}
+
+/// 状态目录下的单个文件名；`prefs.rs` 与 environments 共用同一套路径语义。
+pub fn state_path(file_name: &str) -> Option<PathBuf> {
+    state_dir().map(|dir| dir.join(file_name))
 }
 
 pub fn catalog_path() -> Option<PathBuf> {
-    state_dir().map(|dir| dir.join("connection-catalog.json"))
+    state_path("connection-catalog.json")
 }
 
 pub fn client_settings_path() -> Option<PathBuf> {
-    state_dir().map(|dir| dir.join("client-settings.json"))
+    state_path("client-settings.json")
 }
 
 pub fn load_catalog() -> ConnectionCatalogDocument {
@@ -393,6 +401,28 @@ mod tests {
     #[test]
     fn pairing_code_is_percent_encoded() {
         assert_eq!(percent_encode("A B+C&d"), "A%20B%2BC%26d");
+    }
+
+    #[test]
+    fn state_dir_env_is_always_a_directory() {
+        let custom = resolve_state_dir(
+            Some(PathBuf::from("/var/state/aa-t3code")),
+            Some(PathBuf::from("/home/user/.config")),
+        );
+        assert_eq!(custom, Some(PathBuf::from("/var/state/aa-t3code")));
+        // 即使目录名带点，也按目录处理，不会静默退化成父目录。
+        let dotted = resolve_state_dir(
+            Some(PathBuf::from("/var/state/aa.t3code")),
+            Some(PathBuf::from("/home/user/.config")),
+        );
+        assert_eq!(dotted, Some(PathBuf::from("/var/state/aa.t3code")));
+
+        let fallback = resolve_state_dir(None, Some(PathBuf::from("/home/user/.config")));
+        assert_eq!(
+            fallback,
+            Some(PathBuf::from("/home/user/.config/aa-t3code"))
+        );
+        assert_eq!(resolve_state_dir(None, None), None);
     }
 
     fn catalog_path_for(dir: &Path) -> PathBuf {

@@ -137,9 +137,10 @@
       shell 游标与线程游标（首次选线程必须取完整快照，切线程重置，重连可用线程游标恢复）。
       GUI 侧删除选中线程时回退到首条并清空时间线，项目改名/删除同步刷新筛选。
 - [x] 本地 UI 偏好持久化（[prefs.rs](/home/aa/repos/ade_ls/aa-t3code/apps/t3code/src/prefs.rs)）：
-      侧边栏宽度/折叠状态写入 `$AA_T3CODE_STATE` 或 `$XDG_CONFIG_HOME/aa-t3code/ui.json`（缺省
-      `~/.config/aa-t3code/ui.json`），损坏/非法宽度回退默认值；headless（`--tree`/`--script`/`--snap`）
-      不读写，保证 `just prove` 可重复。
+      侧边栏宽度/折叠状态写入 `$AA_T3CODE_STATE/ui.json`（`AA_T3CODE_STATE` 是状态目录，
+      与 environments 的 catalog / client-settings 共用 `environments::state_dir`；未设置时
+      `$XDG_CONFIG_HOME/aa-t3code/ui.json`，缺省 `~/.config/aa-t3code/ui.json`），损坏/非法宽度回退默认值；
+      headless（`--tree`/`--script`/`--snap`）不读写，保证 `just prove` 可重复。
 - [x] 把 `docs/` 维护成对官方 `docs/internals/` 的 Rust-client 映射，每加一个能力先对照契约与 parity 规则。
 - [x] 标题栏与窗口按钮参考 [aacode](/home/aa/repos/ide_ls/aacode)（Catppuccin crust 底色、
       `项目 / 线程` 标题、34px 紧凑高度）与 t3code（macOS 红绿灯在左上 `x=16`、Linux/Windows 用
@@ -298,7 +299,7 @@
       [REACT.md](/home/aa/.cargo/git/checkouts/rune-c9b805e9ed8a3730/9041fe2/REACT.md)
       收敛状态到 `AppState`、保留稳定 `.key(..)`，并据此更新
       `docs/08-ui-parity-review-checklist.md` §8。`just prove` 新增
-      `--env-view-toggle` 段并改为 20 段。
+      `--env-view-toggle` 段。
 - [x] Environments 细节二次对齐（对齐 t3code v0.1.18
       [ConnectionsSettings.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/ConnectionsSettings.tsx:1700)、
       [EnvironmentsMap.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/EnvironmentsMap.tsx:900)、
@@ -360,8 +361,23 @@
       `Time format`（System default / 12-hour / 24-hour），均持久化到 `ui.json`。
       Appearance 的 `Separate fonts` 现在引入四类字体槽位（`Sans` / `Prompt` /
       `Code` / `Terminal`，经 `theme::FontSlot` + `Family::intern` 应用），
-      Typography 补齐 Prompt / Terminal 字体族输入框；`Shared panel width`
-      通过右面板左缘拖拽 rail（`right-panel-resize`）驱动共享宽度或每线程宽度
-      `per_thread_panel_widths`，双击复位 240pt；`Word wrap` 驱动时间线标签换行
+      Typography 补齐 Prompt / Terminal 字体族输入框，Prompt 字体槽应用到 composer；
+      `Shared panel width` 通过右面板左缘拖拽 rail（`right-panel-resize`）驱动共享宽度或
+      每线程宽度 `per_thread_panel_widths`，双击复位 240pt；`Timestamp format` 驱动线程行时间
+      （`locale` / `24-hour` / `12-hour`），切换后立即刷新行；`Word wrap` 驱动时间线标签换行
       （Rune Markdown 内部代码块固定换行，无公开开关）。
       `just prove` 新增 `--general-display` 段并在 `--settings` 断言 Display 区块三项。
+- [x] AI 开发遗留清理（2026-12-28）：
+      `settings.rs` 去掉 `setting_row` 的 `Box::leak`，合并 `action_button` / `env_action_button`
+      为 `styled_action_button`，抽取 `font_family_row` 统一四个字体族输入行与
+      `LANGUAGE_OPTIONS` / `TIME_FORMAT_OPTIONS` 常量；`env_text_field` 改为显式字段选择器，
+      不再按 key 字符串分发。`AA_T3CODE_STATE` 统一按状态目录解释（`prefs.rs` 复用
+      `environments::state_dir()`），移除重复的 `UiPrefs::font_size_interface`。
+      侧边栏拖拽限幅改用 `cx.window_size()` 实测算出的当前视口宽度；`thread_row` 的
+      `timestamp_format` 与 `word_wrap` 接线，代码/终端字号、`usageLimitsShowUsed`、
+      `language` 在 `prefs.rs` 注明为待对应视图/文案系统的显式占位。
+      主题 `tok()` 明暗改按画布亮度判断（原来只在 `#fcfcfc` 时误判）；`t3_client` 清理
+      `Connection` 未消费的 `config_ready` / `shell_cursor` 与 `supervisor::run`，
+      线程 `synchronized` 事件写入 `thread_cursor.event_log_id`，5 个 `#[ignore]` 集成测试
+      共用 `test_support` 构造器。`justfile` 的 26 条 proof 脚本改为单循环表，移除 `sleep 3.0`
+      （脚本首事件 `wait shell-ready` 已保证时机），`just prove` 输出不再维护重复清单。

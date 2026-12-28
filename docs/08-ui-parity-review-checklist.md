@@ -14,6 +14,10 @@
 | 面板切换按钮 | `sidebar_icon_button` | `sidebar-toggle`、`sidebar-expand`、`right-panel-toggle` |
 | 窗口三按钮 | `caption_buttons`（内部 `window_buttons::caption_buttons`） | sidebar header、titlebar、右面板 header |
 | 设置区块标题行 | `settings_section_with_title_action` | Environments 的 Map / List 两种视图 |
+| 设置操作按钮 | `styled_action_button`（`action_button` / `env_action_button`） | SettingsRow 操作、Environments 行内按钮 |
+| Typography 字体族行 | `font_family_row`（`FontFamilySlot`） | Interface / Monospace / Prompt / Terminal 四行 |
+| 侧边栏线程过滤 | `thread_visible` | 侧边栏可见计数与线程行列表（同一判断，只算一次） |
+| 状态目录 | `environments::state_dir` / `state_path` | prefs、connection-catalog、client-settings |
 
 **踩坑记录**：项目图标先改成 `project_tile`，但线程行仍是早期占位符 `◆`；
 用户指出后才发现两处没同步。两侧面板切换按钮也因分别手写，出现 28×28 与 22×22 不一致。
@@ -72,6 +76,7 @@
   `--interacted` / `--new-thread` 的断言要改为检查时间线与草稿状态）；
 - `scripts/proof/*.json` 的点击目标（例如菜单前两项顺序变化后，
   项目行 key 改为 `projects-menu-project-{idx}` 以免受固定项影响）；
+- `justfile` 的 `proof_cases` 表（新增/改名 proof 脚本时同时补 `scripts/check_tree.py` 断言）；
 - `docs/07-official-client-development.md` 的对齐记录。
 
 **评审动作**：`git diff` 中每删/改一个 key 或文案，全局 `grep` 确认脚本与断言同步更新。
@@ -81,7 +86,7 @@
 提交前必须全部通过：
 - `just check`：fmt + clippy `-D warnings` + 单测
 - `just e2e`：真实 server 集成测试（需 `just dev-server` 常开）
-- `just prove`：20 段 `--tree` 结构断言（warnings=0）+ `--snap` 外观证据
+- `just prove`：基础快照 + 26 条 `--script` 的 `--tree` 结构断言（warnings=0）+ `--snap` 外观证据
 
 `just prove` 已覆盖的关键回归：
 窗口按钮静止填充透明、折叠侧边栏后三键不消失、`backdropBlur=4`、Labs 与登录入口、

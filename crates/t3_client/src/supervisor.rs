@@ -73,13 +73,6 @@ pub fn spawn(config: SupervisorConfig) -> (Receiver<ClientEvent>, SupervisorHand
     )
 }
 
-/// 运行一次连接 + 自动重连循环，直到 `tx` 关闭或收到不可恢复错误。
-/// 阻塞，供后台线程调用；未显式选择时只订阅 shell 快照里的第一个线程。
-pub fn run(config: SupervisorConfig, tx: Sender<ClientEvent>) {
-    let (_control_tx, control_rx) = channel();
-    run_with_control(config, tx, control_rx);
-}
-
 fn run_with_control(
     config: SupervisorConfig,
     tx: Sender<ClientEvent>,
@@ -316,20 +309,7 @@ mod tests {
     #[test]
     #[ignore]
     fn real_server_thread_timeline_snapshot() {
-        let origin = "http://127.0.0.1:13773";
-        let token = std::fs::read_to_string(
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tmp/dev-auth-token"),
-        )
-        .unwrap();
-        let creds = crate::mint_ws_ticket(origin, token.trim()).unwrap();
-        let config = SupervisorConfig {
-            ws_url: t3_protocol::ws_url(origin, false, 1),
-            http_origin: origin.into(),
-            ws_ticket: creds.ws_ticket,
-            cookie: creds.cookie,
-            cursor: Cursor::default(),
-        };
-        let (rx, _handle) = spawn(config);
+        let (rx, _handle) = spawn(crate::test_support::dev_supervisor_config());
 
         let mut got_shell = false;
         let mut got_thread_snapshot = false;
@@ -363,20 +343,7 @@ mod tests {
     #[test]
     #[ignore]
     fn real_server_select_thread_switches_stream() {
-        let origin = "http://127.0.0.1:13773";
-        let token = std::fs::read_to_string(
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tmp/dev-auth-token"),
-        )
-        .unwrap();
-        let creds = crate::mint_ws_ticket(origin, token.trim()).unwrap();
-        let config = SupervisorConfig {
-            ws_url: t3_protocol::ws_url(origin, false, 1),
-            http_origin: origin.into(),
-            ws_ticket: creds.ws_ticket,
-            cookie: creds.cookie,
-            cursor: Cursor::default(),
-        };
-        let (rx, handle) = spawn(config);
+        let (rx, handle) = spawn(crate::test_support::dev_supervisor_config());
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         let mut thread_ids: Vec<String> = Vec::new();
         let mut got_first_snapshot = false;
@@ -433,20 +400,7 @@ mod tests {
     #[test]
     #[ignore]
     fn real_server_dispatch_command_is_idempotent() {
-        let origin = "http://127.0.0.1:13773";
-        let token = std::fs::read_to_string(
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tmp/dev-auth-token"),
-        )
-        .unwrap();
-        let creds = crate::mint_ws_ticket(origin, token.trim()).unwrap();
-        let config = SupervisorConfig {
-            ws_url: t3_protocol::ws_url(origin, false, 1),
-            http_origin: origin.into(),
-            ws_ticket: creds.ws_ticket,
-            cookie: creds.cookie,
-            cursor: Cursor::default(),
-        };
-        let (rx, handle) = spawn(config);
+        let (rx, handle) = spawn(crate::test_support::dev_supervisor_config());
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         let mut thread_id: Option<String> = None;
         while std::time::Instant::now() < deadline {

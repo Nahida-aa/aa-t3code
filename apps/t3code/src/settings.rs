@@ -34,6 +34,27 @@ const ROW_DESC: TextStyle = TextStyle::new(12.0, 400.0);
 const GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
 const NAV_LABEL: TextStyle = TextStyle::new(13.0, 500.0);
 const NAV_GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
+
+/// t3code `SUPPORTED_LOCALES` (`apps/web/gt.config.json`) 的原生名称。
+const LANGUAGE_OPTIONS: &[(&str, &str)] = &[
+    ("system", "System default"),
+    ("en", "English"),
+    ("de", "Deutsch"),
+    ("es", "Español"),
+    ("fr", "Français"),
+    ("ja", "日本語"),
+    ("ko", "한국어"),
+    ("pl", "Polski"),
+    ("pt-BR", "Português (Brasil)"),
+    ("ru", "Русский"),
+    ("sv", "Svenska"),
+    ("zh", "中文"),
+];
+const TIME_FORMAT_OPTIONS: &[(&str, &str)] = &[
+    ("locale", "System default"),
+    ("12-hour", "12-hour"),
+    ("24-hour", "24-hour"),
+];
 fn selection_color(p: Palette) -> Color {
     p.action.alpha(0.45)
 }
@@ -518,23 +539,33 @@ fn settings_row(
 
 /// t3code `SettingsRow` 的只读值展示（title + description + 右侧值）。
 fn setting_row(title: &str, description: &str, value: &str, p: Palette) -> El {
-    let key: &'static str = Box::leak(format!("setting-row-{title}").into_boxed_str());
-    settings_row(key, title, description, Some(value), None, p)
+    settings_row(
+        &format!("setting-row-{title}"),
+        title,
+        description,
+        Some(value),
+        None,
+        p,
+    )
 }
 
-fn action_button(
+/// `SettingsRow` 右侧/标题行操作按钮的统一构造；
+/// `px` 与 `fill` 区分常规按钮与 Environments 的紧凑按钮。
+fn styled_action_button(
     key: impl Into<String>,
     label: &'static str,
+    px: f32,
+    fill: Color,
     p: Palette,
     handler: impl Fn(&mut AppState, &mut Tx) + 'static,
 ) -> El {
     row()
         .key(key.into())
         .h(28.0)
-        .px(12.0)
+        .px(px)
         .radius(6.0)
         .center()
-        .fill(p.card)
+        .fill(fill)
         .hover(p.hover)
         .role("button")
         .label(label)
@@ -546,6 +577,15 @@ fn action_button(
                 .selectable(true)
                 .selection_color(selection_color(p)),
         )
+}
+
+fn action_button(
+    key: impl Into<String>,
+    label: &'static str,
+    p: Palette,
+    handler: impl Fn(&mut AppState, &mut Tx) + 'static,
+) -> El {
+    styled_action_button(key, label, 12.0, p.card, p, handler)
 }
 
 /// t3code `SelectTrigger`（`ui/select.tsx:47`，`w-full sm:w-40` = 160pt，
@@ -854,25 +894,6 @@ fn env_more_menu(s: &AppState, layer: &mut Vec<El>) {
 
 /// t3code `SelectPopup` 的 General → Display 下拉项（Language / Time format）。
 fn display_select_menu(s: &AppState, layer: &mut Vec<El>) {
-    const LANGUAGE_OPTIONS: &[(&str, &str)] = &[
-        ("system", "System default"),
-        ("en", "English"),
-        ("de", "Deutsch"),
-        ("es", "Español"),
-        ("fr", "Français"),
-        ("ja", "日本語"),
-        ("ko", "한국어"),
-        ("pl", "Polski"),
-        ("pt-BR", "Português (Brasil)"),
-        ("ru", "Русский"),
-        ("sv", "Svenska"),
-        ("zh", "中文"),
-    ];
-    const TIME_FORMAT_OPTIONS: &[(&str, &str)] = &[
-        ("locale", "System default"),
-        ("12-hour", "12-hour"),
-        ("24-hour", "24-hour"),
-    ];
     let Some(anchor) = s.display_select_open else {
         return;
     };
@@ -921,6 +942,7 @@ fn display_select_menu(s: &AppState, layer: &mut Vec<El>) {
                 s.language = id.to_owned();
             } else {
                 s.timestamp_format = id.to_owned();
+                crate::refresh_shell_rows(s);
             }
             persist_ui(s);
             s.display_select_open = None;
@@ -1108,26 +1130,6 @@ fn general_page(s: &AppState, p: Palette) -> El {
         p,
     );
 
-    // t3code `SUPPORTED_LOCALES` (`apps/web/gt.config.json`) 的原生名称。
-    const LANGUAGE_OPTIONS: &[(&str, &str)] = &[
-        ("system", "System default"),
-        ("en", "English"),
-        ("de", "Deutsch"),
-        ("es", "Español"),
-        ("fr", "Français"),
-        ("ja", "日本語"),
-        ("ko", "한국어"),
-        ("pl", "Polski"),
-        ("pt-BR", "Português (Brasil)"),
-        ("ru", "Русский"),
-        ("sv", "Svenska"),
-        ("zh", "中文"),
-    ];
-    const TIME_FORMAT_OPTIONS: &[(&str, &str)] = &[
-        ("locale", "System default"),
-        ("12-hour", "12-hour"),
-        ("24-hour", "24-hour"),
-    ];
     let language_label = LANGUAGE_OPTIONS
         .iter()
         .find(|(id, _)| *id == s.language)
@@ -1201,6 +1203,108 @@ fn general_page(s: &AppState, p: Palette) -> El {
             .gap(32.0)
             .child(sidebar_section)
             .child(display_section),
+    )
+}
+
+#[derive(Clone, Copy)]
+enum FontFamilySlot {
+    Interface,
+    Monospace,
+    Prompt,
+    Terminal,
+}
+
+impl FontFamilySlot {
+    fn meta(self) -> (&'static str, &'static str, &'static str, &'static str) {
+        match self {
+            Self::Interface => (
+                "typography-interface-family",
+                "Interface font family",
+                "Leave blank for the system default sans-serif stack.",
+                "System default",
+            ),
+            Self::Monospace => (
+                "typography-code-family",
+                "Monospace font family",
+                "Font for code blocks, diffs, and file previews.",
+                "System monospace",
+            ),
+            Self::Prompt => (
+                "typography-prompt-family",
+                "Prompt font family",
+                "Only applied when Separate fonts is on; blank keeps the monospace font.",
+                "Same as monospace",
+            ),
+            Self::Terminal => (
+                "typography-terminal-family",
+                "Terminal font family",
+                "Only applied when Separate fonts is on; blank keeps the monospace font.",
+                "Same as monospace",
+            ),
+        }
+    }
+}
+
+/// Typography 的四个字体族输入行共用同一构造，避免样式与持久化逻辑各自漂移。
+fn font_family_row(s: &AppState, slot: FontFamilySlot, p: Palette) -> El {
+    let (key, label, description, placeholder) = slot.meta();
+    let edit = match slot {
+        FontFamilySlot::Interface => &s.font_family_sans_edit,
+        FontFamilySlot::Monospace => &s.font_family_code_edit,
+        FontFamilySlot::Prompt => &s.font_family_prompt_edit,
+        FontFamilySlot::Terminal => &s.font_family_terminal_edit,
+    };
+    let style = match slot {
+        FontFamilySlot::Prompt => crate::theme::ui_font_slot(type_::LABEL, theme::FontSlot::Prompt),
+        FontFamilySlot::Terminal => {
+            crate::theme::ui_font_slot(type_::LABEL, theme::FontSlot::Terminal)
+        }
+        FontFamilySlot::Interface | FontFamilySlot::Monospace => {
+            crate::theme::ui_font(type_::LABEL, false)
+        }
+    };
+    settings_row(
+        key,
+        label,
+        description,
+        None,
+        Some(
+            text_input(edit, style)
+                .key(format!("{key}-input"))
+                .single_line()
+                .w(208.0)
+                .h(28.0)
+                .px(8.0)
+                .radius(6.0)
+                .border(1.0, p.control_border)
+                .color(p.fg)
+                .placeholder(placeholder, p.icon_muted)
+                .label(label)
+                .on_edit(move |s: &mut AppState| {
+                    match slot {
+                        FontFamilySlot::Interface => {
+                            s.font_family_sans = s.font_family_sans_edit.text.clone();
+                        }
+                        FontFamilySlot::Monospace => {
+                            s.font_family_code = s.font_family_code_edit.text.clone();
+                        }
+                        FontFamilySlot::Prompt => {
+                            s.font_family_prompt = s.font_family_prompt_edit.text.clone();
+                        }
+                        FontFamilySlot::Terminal => {
+                            s.font_family_terminal = s.font_family_terminal_edit.text.clone();
+                        }
+                    }
+                    persist_ui(s);
+                    match slot {
+                        FontFamilySlot::Interface => &mut s.font_family_sans_edit,
+                        FontFamilySlot::Monospace => &mut s.font_family_code_edit,
+                        FontFamilySlot::Prompt => &mut s.font_family_prompt_edit,
+                        FontFamilySlot::Terminal => &mut s.font_family_terminal_edit,
+                    }
+                }),
+        ),
+        p,
     )
 }
 
@@ -1484,118 +1588,10 @@ fn appearance_page(s: &AppState, p: Palette) -> El {
         "Typography",
         None,
         vec![
-            settings_row(
-                "typography-interface-family",
-                "Interface font family",
-                "Leave blank for the system default sans-serif stack.",
-                None,
-                Some(
-                    text_input(
-                        &s.font_family_sans_edit,
-                        crate::theme::ui_font(type_::LABEL, false),
-                    )
-                    .key("typography-interface-family-input")
-                    .single_line()
-                    .w(208.0)
-                    .h(28.0)
-                    .px(8.0)
-                    .radius(6.0)
-                    .border(1.0, p.control_border)
-                    .color(p.fg)
-                    .placeholder("System default", p.icon_muted)
-                    .label("Interface font family")
-                    .on_edit(|s: &mut AppState| {
-                        s.font_family_sans = s.font_family_sans_edit.text.clone();
-                        persist_ui(s);
-                        &mut s.font_family_sans_edit
-                    }),
-                ),
-                p,
-            ),
-            settings_row(
-                "typography-code-family",
-                "Monospace font family",
-                "Font for code blocks, diffs, and file previews.",
-                None,
-                Some(
-                    text_input(
-                        &s.font_family_code_edit,
-                        crate::theme::ui_font(type_::LABEL, false),
-                    )
-                    .key("typography-code-family-input")
-                    .single_line()
-                    .w(208.0)
-                    .h(28.0)
-                    .px(8.0)
-                    .radius(6.0)
-                    .border(1.0, p.control_border)
-                    .color(p.fg)
-                    .placeholder("System monospace", p.icon_muted)
-                    .label("Monospace font family")
-                    .on_edit(|s: &mut AppState| {
-                        s.font_family_code = s.font_family_code_edit.text.clone();
-                        persist_ui(s);
-                        &mut s.font_family_code_edit
-                    }),
-                ),
-                p,
-            ),
-            settings_row(
-                "typography-prompt-family",
-                "Prompt font family",
-                "Only applied when Separate fonts is on; blank keeps the monospace font.",
-                None,
-                Some(
-                    text_input(
-                        &s.font_family_prompt_edit,
-                        crate::theme::ui_font_slot(type_::LABEL, theme::FontSlot::Prompt),
-                    )
-                    .key("typography-prompt-family-input")
-                    .single_line()
-                    .w(208.0)
-                    .h(28.0)
-                    .px(8.0)
-                    .radius(6.0)
-                    .border(1.0, p.control_border)
-                    .color(p.fg)
-                    .placeholder("Same as monospace", p.icon_muted)
-                    .label("Prompt font family")
-                    .on_edit(|s: &mut AppState| {
-                        s.font_family_prompt = s.font_family_prompt_edit.text.clone();
-                        persist_ui(s);
-                        &mut s.font_family_prompt_edit
-                    }),
-                ),
-                p,
-            ),
-            settings_row(
-                "typography-terminal-family",
-                "Terminal font family",
-                "Only applied when Separate fonts is on; blank keeps the monospace font.",
-                None,
-                Some(
-                    text_input(
-                        &s.font_family_terminal_edit,
-                        crate::theme::ui_font_slot(type_::LABEL, theme::FontSlot::Terminal),
-                    )
-                    .key("typography-terminal-family-input")
-                    .single_line()
-                    .w(208.0)
-                    .h(28.0)
-                    .px(8.0)
-                    .radius(6.0)
-                    .border(1.0, p.control_border)
-                    .color(p.fg)
-                    .placeholder("Same as monospace", p.icon_muted)
-                    .label("Terminal font family")
-                    .on_edit(|s: &mut AppState| {
-                        s.font_family_terminal = s.font_family_terminal_edit.text.clone();
-                        persist_ui(s);
-                        &mut s.font_family_terminal_edit
-                    }),
-                ),
-                p,
-            ),
+            font_family_row(s, FontFamilySlot::Interface, p),
+            font_family_row(s, FontFamilySlot::Monospace, p),
+            font_family_row(s, FontFamilySlot::Prompt, p),
+            font_family_row(s, FontFamilySlot::Terminal, p),
             settings_row(
                 "typography-interface-font",
                 "Interface font",
@@ -1918,29 +1914,12 @@ fn settings_content(s: &AppState, p: Palette) -> El {
 }
 
 fn env_action_button(
-    key: &str,
+    key: impl Into<String>,
     label: &'static str,
     p: Palette,
     handler: impl Fn(&mut AppState, &mut Tx) + 'static,
 ) -> El {
-    row()
-        .key(key)
-        .h(28.0)
-        .px(10.0)
-        .radius(6.0)
-        .center()
-        .fill(p.border)
-        .hover(p.hover)
-        .role("button")
-        .label(label)
-        .on_press(handler)
-        .child(
-            text(label)
-                .font(crate::theme::ui_font(type_::LABEL, false))
-                .color(p.fg)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        )
+    styled_action_button(key, label, 10.0, p.border, p, handler)
 }
 
 fn env_text_field(
@@ -1948,6 +1927,7 @@ fn env_text_field(
     label: &'static str,
     placeholder: &'static str,
     field: &TextEdit,
+    select: fn(&mut AppState) -> &mut TextEdit,
     p: Palette,
 ) -> El {
     col()
@@ -1977,15 +1957,7 @@ fn env_text_field(
                         .color(p.fg)
                         .placeholder(placeholder, p.muted)
                         .label(label)
-                        .on_edit(move |s: &mut AppState| {
-                            if key == "env-host-input" {
-                                &mut s.env_host
-                            } else if key == "env-pairing-input" {
-                                &mut s.env_pairing_code
-                            } else {
-                                &mut s.env_rename
-                            }
-                        }),
+                        .on_edit(select),
                 ),
         )
 }
@@ -2983,7 +2955,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                     p,
                 )
                 .child(env_action_button(
-                    &format!("env-lb-cycle-{idx}"),
+                    format!("env-lb-cycle-{idx}"),
                     environments::load_preference_label(weight),
                     p,
                     move |s: &mut AppState, _: &mut Tx| {
@@ -3091,7 +3063,7 @@ fn environments_page(s: &AppState, p: Palette) -> El {
                     p,
                 )
                 .child(env_action_button(
-                    &format!("env-pr-cycle-{idx}"),
+                    format!("env-pr-cycle-{idx}"),
                     label,
                     p,
                     move |s: &mut AppState, _: &mut Tx| {
@@ -3257,6 +3229,7 @@ fn env_add_dialog_inputs(s: &AppState, p: Palette) -> El {
                     "Host",
                     "backend.example.com",
                     &s.env_host,
+                    |s| &mut s.env_host,
                     p,
                 )))
                 .child(col().w(160.0).child(env_text_field(
@@ -3264,6 +3237,7 @@ fn env_add_dialog_inputs(s: &AppState, p: Palette) -> El {
                     "Pairing code",
                     "PAIRCODE",
                     &s.env_pairing_code,
+                    |s| &mut s.env_pairing_code,
                     p,
                 ))),
         )

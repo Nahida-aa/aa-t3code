@@ -122,8 +122,6 @@ pub struct Connection {
     pending: HashMap<RequestId, Pending>,
     reassembler: FrameReassembler,
     last_frame: Instant,
-    config_ready: bool,
-    shell_cursor: Cursor,
     event_queue: VecDeque<ClientEvent>,
 }
 
@@ -141,8 +139,6 @@ impl Connection {
             pending: HashMap::new(),
             reassembler: FrameReassembler::new(),
             last_frame: Instant::now(),
-            config_ready: false,
-            shell_cursor: Cursor::default(),
             event_queue: VecDeque::new(),
         })
     }
@@ -310,8 +306,6 @@ impl Connection {
             FromServer::Chunk { request_id, values } => handle_chunk_values(
                 &mut ChunkState {
                     pending: &self.pending,
-                    config_ready: &mut self.config_ready,
-                    shell_cursor: &mut self.shell_cursor,
                     event_queue: &mut self.event_queue,
                 },
                 request_id,
@@ -368,14 +362,6 @@ impl Connection {
             FromServer::Pong | FromServer::Request { .. } => {}
         }
     }
-
-    pub fn config_ready(&self) -> bool {
-        self.config_ready
-    }
-
-    pub fn shell_cursor(&self) -> &Cursor {
-        &self.shell_cursor
-    }
 }
 
 fn set_read_timeout(
@@ -402,37 +388,15 @@ fn handle_chunk_values(state: &mut ChunkState<'_>, request_id: RequestId, values
         match tag.as_str() {
             "subscribeServerConfig" => {
                 if let Ok(event) = serde_json::from_value::<ConfigStreamEvent>(value.clone()) {
-                    if matches!(event, ConfigStreamEvent::Snapshot { .. }) {
-                        *state.config_ready = true;
-                    }
                     state.event_queue.push_back(ClientEvent::Config(event));
                     continue;
                 }
             }
             "orchestration.subscribeShell" => {
                 if let Ok(event) = serde_json::from_value::<ShellStreamItem>(value.clone()) {
-                    match &event {
-                        ShellStreamItem::Snapshot { snapshot } => {
-                            state.shell_cursor.event_log_id = snapshot.event_log_id.clone();
-                        }
-                        ShellStreamItem::Synchronized { event_log_id, .. } => {
-                            if event_log_id.is_some() {
-                                state.shell_cursor.event_log_id = event_log_id.clone();
-                            }
-                        }
-                        ShellStreamItem::SnapshotRequired => {
-                            state.event_queue.push_back(ClientEvent::SnapshotRequired);
-                            continue;
-                        }
-                        _ => {}
-                    }
-                    if let Some(sequence) = event.cursor_sequence() {
-                        state.shell_cursor.sequence = Some(
-                            state
-                                .shell_cursor
-                                .sequence
-                                .map_or(sequence, |current| current.max(sequence)),
-                        );
+                    if matches!(event, ShellStreamItem::SnapshotRequired) {
+                        state.event_queue.push_back(ClientEvent::SnapshotRequired);
+                        continue;
                     }
                     state.event_queue.push_back(ClientEvent::Shell(event));
                     continue;
@@ -458,8 +422,6 @@ fn handle_chunk_values(state: &mut ChunkState<'_>, request_id: RequestId, values
 
 struct ChunkState<'a> {
     pending: &'a HashMap<RequestId, Pending>,
-    config_ready: &'a mut bool,
-    shell_cursor: &'a mut Cursor,
     event_queue: &'a mut VecDeque<ClientEvent>,
 }
 
@@ -483,14 +445,10 @@ mod tests {
                 unary: false,
             },
         );
-        let mut config_ready = false;
-        let mut shell_cursor = Cursor::default();
         let mut event_queue = VecDeque::new();
         handle_chunk_values(
             &mut ChunkState {
                 pending: &pending,
-                config_ready: &mut config_ready,
-                shell_cursor: &mut shell_cursor,
                 event_queue: &mut event_queue,
             },
             RequestId::Num(1),
@@ -508,25 +466,13 @@ mod tests {
             event_queue.pop_front(),
             Some(ClientEvent::Shell(ShellStreamItem::Cursor { sequence: 6 }))
         ));
-        assert_eq!(shell_cursor.sequence, Some(6));
     }
 
     /// 端到端验证：先 `just dev-server`，再 `cargo test -p t3_client --offline -- --ignored`。
     #[test]
     #[ignore]
     fn real_server_config_and_shell_snapshots() {
-        let origin = "http://127.0.0.1:13773";
-        let token = std::fs::read_to_string(
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tmp/dev-auth-token"),
-        )
-        .unwrap();
-        let creds = crate::mint_ws_ticket(origin, token.trim()).unwrap();
-        let url = format!(
-            "{}&wsTicket={}",
-            t3_protocol::ws_url(origin, false, 1),
-            creds.ws_ticket
-        );
-        let mut conn = Connection::connect(&url).unwrap();
+        let mut conn = crate::test_support::dev_connection();
         conn.start_subscriptions(&Cursor::default()).unwrap();
 
         let mut got_config = false;

@@ -174,11 +174,8 @@ mod tests {
     #[test]
     #[ignore]
     fn dev_server_mint_ws_ticket() {
-        let token = std::fs::read_to_string(
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tmp/dev-auth-token"),
-        )
-        .unwrap();
-        let creds = mint_ws_ticket("http://127.0.0.1:13773", token.trim()).unwrap();
+        let token = crate::test_support::dev_token();
+        let creds = mint_ws_ticket(crate::test_support::DEV_ORIGIN, token.trim()).unwrap();
         assert!(creds.ws_ticket.len() > 40);
         assert!(creds.cookie.contains("t3_dev_session_"));
     }

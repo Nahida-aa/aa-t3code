@@ -174,6 +174,11 @@ impl SupervisorState {
                         } if *snapshot_sequence > 0 => {
                             self.thread_cursor.sequence = Some(*snapshot_sequence);
                         }
+                        ThreadStreamItem::Synchronized {
+                            event_log_id: Some(id),
+                        } => {
+                            self.thread_cursor.event_log_id = Some(id.clone());
+                        }
                         _ => {
                             if let Some(sequence) = item.cursor_sequence() {
                                 self.thread_cursor.sequence = Some(
@@ -505,12 +510,36 @@ mod tests {
         // 旧线程的迟到事件不写入当前线程游标。
         state.on_event(ClientEvent::Thread {
             thread_id: "t1".into(),
-            item: ThreadStreamItem::Event {
-                sequence: 130,
-                event: json!({"type": "turn-item.updated"}),
+            item: ThreadStreamItem::Synchronized {
+                event_log_id: Some("log-old".into()),
             },
         });
         assert_eq!(state.thread_cursor.sequence, None);
         assert_eq!(state.thread_subscribe_cursor(), Cursor::default());
+
+        // 当前线程的 synchronized 携带自己确认的 eventLogId；
+        // 即使 shell 游标换了日志，线程恢复也优先使用线程游标里的 eventLogId。
+        state.active_thread = Some("t2".into());
+        state.reconcile();
+        state.on_event(ClientEvent::Thread {
+            thread_id: "t2".into(),
+            item: ThreadStreamItem::Snapshot {
+                snapshot_sequence: 200,
+                projection: t3_contracts::ThreadProjection::default(),
+            },
+        });
+        state.on_event(ClientEvent::Thread {
+            thread_id: "t2".into(),
+            item: ThreadStreamItem::Synchronized {
+                event_log_id: Some("log-thread".into()),
+            },
+        });
+        assert_eq!(
+            state.thread_subscribe_cursor(),
+            Cursor {
+                sequence: Some(200),
+                event_log_id: Some("log-thread".into()),
+            }
+        );
     }
 }

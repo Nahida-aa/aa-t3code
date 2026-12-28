@@ -261,7 +261,7 @@ impl Theme {
     }
 
     pub fn tok(&self) -> tok::Theme {
-        let mut t = tok::theme(self.colors.canvas == color("#fcfcfc"));
+        let mut t = tok::theme(is_dark(self.colors.canvas));
         t.bg = self.colors.canvas;
         t.card = self.colors.surface;
         t.card_border = self.colors.border;
@@ -580,6 +580,21 @@ mod tests {
         let high = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Dark, 200);
         assert_eq!(low.colors.canvas, high.colors.canvas);
         assert_ne!(low.palette.border, high.palette.border);
+    }
+
+    #[test]
+    fn tok_theme_polarity_follows_canvas_luminance() {
+        for id in ThemeId::ALL {
+            for (mode, dark) in [(AppearanceMode::Light, false), (AppearanceMode::Dark, true)] {
+                let theme = Theme::from_prefs(*id, mode, 100);
+                let tok = theme.tok();
+                assert_eq!(
+                    tok.text.luminance() > tok.bg.luminance(),
+                    dark,
+                    "{id:?} {mode:?} 的 tok 主题明暗应跟随画布亮度"
+                );
+            }
+        }
     }
 }
 

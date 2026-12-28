@@ -1,6 +1,7 @@
 //! 本地 UI 偏好持久化（侧边栏宽度 / 折叠状态 / 设置页偏好）。
 //!
-//! 路径：`$AA_T3CODE_STATE` → 该文件；否则 `$XDG_CONFIG_HOME/aa-t3code/ui.json`
+//! 路径：`$AA_T3CODE_STATE/ui.json`（`AA_T3CODE_STATE` 是状态目录，与
+//! `environments::state_dir()` 共用语义）；否则 `$XDG_CONFIG_HOME/aa-t3code/ui.json`
 //! （缺省 `~/.config/aa-t3code/ui.json`）。文件损坏或缺失时回退默认值。
 //! headless（`--tree` / `--snap` / `--script`）运行不读写，保证 proof 可重复。
 
@@ -34,8 +35,10 @@ pub struct UiPrefs {
     pub appearance_contrast: u8,
     /// `glassOpacity` 50..=100，默认 80。
     pub glass_opacity: u8,
-    /// Typography：`interface` / `prompt` / `code` / `terminal` 字号与字体族。
-    pub font_size_interface: u8,
+    /// Typography：`prompt` / `code` / `terminal` 字号与字体族
+    /// （`interface` 字号由上面的 `interface_font_size` 统一承载）。
+    /// `font_size_prompt` 作用于 composer；`font_size_code` / `font_size_terminal`
+    /// 已持久化，等代码块与终端视图落地后再消费（显式占位，不是死字段）。
     pub font_size_prompt: u8,
     pub font_size_code: u8,
     pub font_size_terminal: u8,
@@ -51,6 +54,8 @@ pub struct UiPrefs {
     /// 右面板宽度（shared 或当前线程）。
     pub right_panel_width: f32,
     /// General → Display：`usageLimitsShowUsed` / `language` / `timestampFormat`。
+    /// `timestamp_format` 已驱动线程时间显示；`usage_limits_show_used` 待 usage
+    /// limit UI 落地；`language` 待界面文案 i18n 落地（当前为显式占位）。
     pub usage_limits_show_used: bool,
     pub language: String,
     pub timestamp_format: String,
@@ -72,7 +77,6 @@ impl Default for UiPrefs {
             appearance_mode: crate::theme::AppearanceMode::Dark.as_pref().to_owned(),
             appearance_contrast: crate::theme::DEFAULT_APPEARANCE_CONTRAST,
             glass_opacity: crate::theme::DEFAULT_GLASS_OPACITY,
-            font_size_interface: DEFAULT_INTERFACE_FONT_SIZE,
             font_size_prompt: 14,
             font_size_code: 13,
             font_size_terminal: 12,
@@ -94,13 +98,7 @@ impl Default for UiPrefs {
 
 /// 持久化文件路径；无 HOME/XDG 环境时为 `None`（此时不持久化）。
 pub fn state_path() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("AA_T3CODE_STATE") {
-        return Some(PathBuf::from(path));
-    }
-    let config_home = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
-    Some(config_home.join("aa-t3code").join("ui.json"))
+    crate::environments::state_path("ui.json")
 }
 
 pub fn load() -> UiPrefs {

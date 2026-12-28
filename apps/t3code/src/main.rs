@@ -26,7 +26,7 @@ use t3_client::{
     ClientEvent, Cursor, RpcState, ShellApply, ShellState, SupervisorConfig, SupervisorHandle,
     TimelineState, discover_origin, mint_ws_ticket, spawn_supervisor,
 };
-use t3_contracts::{ShellSnapshot, ShellStreamItem};
+use t3_contracts::ShellStreamItem;
 use t3_protocol::ws_url;
 
 use crate::settings::{ConnectLaunch, EnvironmentsView, ServerInfo, SettingsSection};
@@ -297,6 +297,18 @@ fn base_state(
     } else {
         prefs::load()
     };
+    state_from_prefs(prefs, server_url, status, rx, handle, launch)
+}
+
+/// 用给定 `UiPrefs` 构造 `AppState`；测试用默认 prefs，不触碰本机持久化文件。
+fn state_from_prefs(
+    prefs: prefs::UiPrefs,
+    server_url: String,
+    status: String,
+    rx: Option<Receiver<ClientEvent>>,
+    handle: Option<SupervisorHandle>,
+    launch: Option<ConnectLaunch>,
+) -> AppState {
     let (settings_open, settings_section, settings_search, server_info) = settings::default_state();
     AppState {
         server_url,
@@ -403,7 +415,6 @@ fn persist_ui(s: &AppState) {
         sidebar_open: s.sidebar_open,
         sidebar_width: s.sidebar_width,
         interface_font_size: s.interface_font_size,
-        font_size_interface: s.interface_font_size,
         environments_view: s.env_view.as_pref().to_owned(),
         local_environment_enabled: s.local_environment_enabled,
         theme_id: s.theme_id.as_pref().to_owned(),
@@ -470,7 +481,28 @@ fn project_rows(shell: &ShellState) -> Vec<ProjectRow> {
         .collect()
 }
 
-fn thread_row(value: &serde_json::Value, shell: &ShellState) -> ThreadRow {
+/// 把 ISO 时间 `"2026-12-27T20:34:11.247Z"` 转成线程行右侧时间；
+/// `timestamp_format` 支持 `locale` / `24-hour` / `12-hour`。
+fn format_thread_timestamp(iso: &str, timestamp_format: &str) -> String {
+    let Some(stamp) = iso.get(5..16) else {
+        return String::new();
+    };
+    let date = &stamp[..5];
+    let hour: u32 = stamp[6..8].parse().unwrap_or(0);
+    let minute = &stamp[9..11];
+    if timestamp_format == "12-hour" {
+        let display_hour = match hour % 12 {
+            0 => 12,
+            h => h,
+        };
+        let suffix = if hour < 12 { "AM" } else { "PM" };
+        format!("{date} {display_hour}:{minute} {suffix}")
+    } else {
+        format!("{date} {hour:02}:{minute}")
+    }
+}
+
+fn thread_row(value: &serde_json::Value, shell: &ShellState, timestamp_format: &str) -> ThreadRow {
     let id = json_str(value, "id");
     let title = json_str(value, "title");
     let title = if title.is_empty() { id.clone() } else { title };
@@ -478,10 +510,7 @@ fn thread_row(value: &serde_json::Value, shell: &ShellState) -> ThreadRow {
     let status = json_str(value, "status");
     let provider = json_str(value, "providerInstanceId");
     // ISO 时间 "2026-12-27T20:34:11.247Z" → "12-27 20:34"（对齐 t3code 行首右侧时间）
-    let updated_at = json_str(value, "updatedAt")
-        .get(5..16)
-        .map(|s| s.replace('T', " "))
-        .unwrap_or_default();
+    let updated_at = format_thread_timestamp(&json_str(value, "updatedAt"), timestamp_format);
     ThreadRow {
         project_title: shell.project_title(&project_id).unwrap_or("").to_owned(),
         id,
@@ -500,7 +529,7 @@ fn refresh_shell_rows(s: &mut AppState) {
         .shell
         .threads
         .iter()
-        .map(|t| thread_row(t, &s.shell))
+        .map(|t| thread_row(t, &s.shell, &s.timestamp_format))
         .collect();
     if let Some(scope) = s.project_scope.clone()
         && !s.projects.iter().any(|p| p.id == scope)
@@ -529,11 +558,6 @@ fn apply_shell_item(s: &mut AppState, item: &ShellStreamItem) -> ShellApply {
         refresh_shell_rows(s);
     }
     outcome
-}
-
-#[cfg_attr(not(test), allow(dead_code))]
-fn apply_shell_snapshot(s: &mut AppState, snapshot: ShellSnapshot) -> ShellApply {
-    apply_shell_item(s, &ShellStreamItem::Snapshot { snapshot })
 }
 
 fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
@@ -764,6 +788,14 @@ fn project_color_index(name: &str) -> usize {
     index
 }
 
+/// 侧边栏线程行的唯一过滤逻辑：项目范围 + 搜索词匹配标题或项目名。
+fn thread_visible(s: &AppState, t: &ThreadRow, query: &str) -> bool {
+    s.project_scope.as_deref().is_none_or(|p| t.project_id == p)
+        && (query.is_empty()
+            || t.title.to_lowercase().contains(query)
+            || t.project_title.to_lowercase().contains(query))
+}
+
 /// 在 Projects 菜单中选中某一项：all 清空筛选，其余设置对应 project id。
 fn select_project_scope(s: &mut AppState, id: &str) {
     s.projects_menu_open = false;
@@ -892,7 +924,8 @@ fn sidebar_search_row(s: &AppState, st: theme::SidebarStyle) -> El {
 /// 纯黑背景、独立于主画布的 1px 全高分割线、固定顶部 chrome 与底部 footer，
 /// 仅项目/线程列表滚动；右缘 rail 可拖拽宽度（双击复位、拖过阈值折叠）。
 fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
-    let width = clamp_sidebar_width(s.sidebar_width, cx.window_size().0, s.interface_font_size);
+    let viewport_w = cx.window_size().0;
+    let width = clamp_sidebar_width(s.sidebar_width, viewport_w, s.interface_font_size);
     let st = s.theme().sidebar;
     let panel_w = (width - 1.0).max(0.0);
     let mut panel = col()
@@ -934,29 +967,19 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
 
     let query = s.sidebar_search.text.to_lowercase();
     let mut body = col().w_full().grow(1.0).min_h(0.0).px(8.0).py(6.0).gap(4.0);
-    let visible_count = s
+    let visible_threads: Vec<&ThreadRow> = s
         .threads
         .iter()
-        .filter(|t| {
-            s.project_scope.as_deref().is_none_or(|p| t.project_id == p)
-                && (query.is_empty()
-                    || t.title.to_lowercase().contains(&query)
-                    || t.project_title.to_lowercase().contains(&query))
-        })
-        .count();
-    if visible_count == 0 {
+        .filter(|t| thread_visible(s, t, &query))
+        .collect();
+    if visible_threads.is_empty() {
         body = body.child(
             text("还没有线程")
                 .font(crate::theme::ui_font(type_::BODY, false))
                 .color(st.muted),
         );
     }
-    for row_data in s.threads.iter().filter(|t| {
-        s.project_scope.as_deref().is_none_or(|p| t.project_id == p)
-            && (query.is_empty()
-                || t.title.to_lowercase().contains(&query)
-                || t.project_title.to_lowercase().contains(&query))
-    }) {
+    for row_data in visible_threads {
         let selected = s.selected_thread.as_deref() == Some(row_data.id.as_str());
         let id = row_data.id.clone();
         // t3code 默认三行布局（threadRowLayout.ts:79）：
@@ -1067,8 +1090,7 @@ fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
         .hover(st.border)
         .role("button")
         .label("拖动调整侧边栏宽度")
-        .on_drag(|s: &mut AppState, d: &mut Drag, _: &mut Tx| {
-            let viewport_w = WINDOW_W;
+        .on_drag(move |s: &mut AppState, d: &mut Drag, _: &mut Tx| {
             match d.phase {
                 Phase::Down => d.data = s.sidebar_width,
                 Phase::Move => {
@@ -1116,6 +1138,12 @@ fn timeline(s: &AppState, t: &tok::Theme) -> El {
     for (idx, item) in s.timeline.items.iter().enumerate() {
         let label = item.item.label().to_owned();
         let md = item.item.markdown();
+        let mut label_el = text(label)
+            .font(crate::theme::ui_font(type_::LABEL, false))
+            .color(t.indicator);
+        if s.word_wrap {
+            label_el = label_el.wrap();
+        }
         let mut card = col()
             .key(format!("turn-item-{idx}"))
             .w_full()
@@ -1123,11 +1151,7 @@ fn timeline(s: &AppState, t: &tok::Theme) -> El {
             .py(8.0)
             .fill(t.card)
             .gap(4.0)
-            .child(
-                text(label)
-                    .font(crate::theme::ui_font(type_::LABEL, false))
-                    .color(t.indicator),
-            );
+            .child(label_el);
         card = if md.trim().is_empty() {
             card.child(
                 text("—")
@@ -1508,7 +1532,10 @@ fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
 fn composer(s: &AppState, t: &tok::Theme) -> El {
     let input = text_input(
         &s.composer,
-        TextStyle::new(s.font_size_prompt as f32, 400.0),
+        theme::ui_font_slot(
+            TextStyle::new(s.font_size_prompt as f32, 400.0),
+            theme::FontSlot::Prompt,
+        ),
     )
     .key("composer")
     .single_line()
@@ -1574,76 +1601,25 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use t3_contracts::ShellSnapshot;
 
     fn empty_state() -> AppState {
-        AppState {
-            projects_menu_open: false,
-            server_url: String::new(),
-            status: String::new(),
-            shell: ShellState::new(),
-            projects: Vec::new(),
-            threads: Vec::new(),
-            selected_thread: None,
-            timeline: TimelineState::new(),
-            composer: TextEdit::default(),
-            sidebar_search: TextEdit::default(),
-            sidebar_open: true,
-            right_panel_open: false,
-            window_control_layout: window_buttons::WindowButtonLayout::linux_default(),
-            sidebar_width: SIDEBAR_DEFAULT_W,
-            interface_font_size: prefs::DEFAULT_INTERFACE_FONT_SIZE,
-            theme_id: theme::ThemeId::T3Code,
-            appearance_mode: theme::AppearanceMode::Dark,
-            appearance_contrast: theme::DEFAULT_APPEARANCE_CONTRAST,
-            glass_opacity: theme::DEFAULT_GLASS_OPACITY,
-            font_size_prompt: 14,
-            font_size_code: 13,
-            font_size_terminal: 12,
-            font_family_sans: String::new(),
-            font_family_prompt: String::new(),
-            font_family_code: String::new(),
-            font_family_terminal: String::new(),
-            font_family_sans_edit: TextEdit::default(),
-            font_family_prompt_edit: TextEdit::default(),
-            font_family_code_edit: TextEdit::default(),
-            font_family_terminal_edit: TextEdit::default(),
-            word_wrap: true,
-            separate_fonts: false,
-            shared_panel_width: false,
-            chat_width: "comfortable".to_owned(),
-            right_panel_width: 240.0,
-            per_thread_panel_widths: std::collections::HashMap::new(),
-            usage_limits_show_used: false,
-            language: "system".to_owned(),
-            timestamp_format: "locale".to_owned(),
-            project_scope: None,
-            settings_open: false,
-            settings_section: SettingsSection::General,
-            settings_search: TextEdit::default(),
-            local_environment_enabled: true,
-            local_env_confirm_open: false,
-            server_info: ServerInfo::default(),
-            env_catalog: environments::ConnectionCatalogDocument::default(),
-            env_client_settings: environments::ClientSettings::default(),
-            env_view: EnvironmentsView::default(),
-            env_map_query: TextEdit::default(),
-            env_map_selected: None,
-            env_map_help_open: false,
-            env_map_zoom: 1.0,
-            env_add_open: false,
-            env_host: TextEdit::default(),
-            env_pairing_code: TextEdit::default(),
-            env_error: String::new(),
-            env_rename_id: None,
-            env_rename: TextEdit::default(),
-            env_load_balancing_open: false,
-            env_pr_routing_open: false,
-            env_routes_open: None,
-            display_select_open: None,
-            launch: None,
-            rx: None,
-            handle: None,
-        }
+        let mut s = state_from_prefs(
+            prefs::UiPrefs::default(),
+            String::new(),
+            String::new(),
+            None,
+            None,
+            None,
+        );
+        s.window_control_layout = window_buttons::WindowButtonLayout::linux_default();
+        s.env_catalog = environments::ConnectionCatalogDocument::default();
+        s.env_client_settings = environments::ClientSettings::default();
+        s
+    }
+
+    fn apply_snapshot(s: &mut AppState, snapshot: ShellSnapshot) -> ShellApply {
+        apply_shell_item(s, &ShellStreamItem::Snapshot { snapshot })
     }
 
     fn test_snapshot() -> ShellSnapshot {
@@ -1662,7 +1638,7 @@ mod tests {
     #[test]
     fn transient_empty_snapshot_does_not_wipe_visible_rows() {
         let mut s = empty_state();
-        apply_shell_snapshot(&mut s, test_snapshot());
+        apply_snapshot(&mut s, test_snapshot());
         assert_eq!(
             s.projects,
             [ProjectRow {
@@ -1676,7 +1652,7 @@ mod tests {
 
         // HTTP 回退偶尔返回 eventLogId=None 的中间态空快照，不应清空已渲染列表。
         assert_eq!(
-            apply_shell_snapshot(&mut s, ShellSnapshot::default()),
+            apply_snapshot(&mut s, ShellSnapshot::default()),
             ShellApply::Unchanged
         );
         assert_eq!(s.projects.len(), 1);
@@ -1687,7 +1663,7 @@ mod tests {
     #[test]
     fn shell_delta_updates_rows_and_falls_back_when_selected_thread_is_removed() {
         let mut s = empty_state();
-        apply_shell_snapshot(&mut s, test_snapshot());
+        apply_snapshot(&mut s, test_snapshot());
         s.project_scope = Some("p1".into());
 
         // 线程 patch：只改标题与状态，保留 projectId。
@@ -1752,9 +1728,44 @@ mod tests {
         assert_eq!(clamp_sidebar_width(320.0, WINDOW_W, font), 320.0);
         // 1200 - 640 = 560 是最大宽度，保证主内容区至少 40rem。
         assert_eq!(clamp_sidebar_width(900.0, WINDOW_W, font), 560.0);
+        // 拖拽时按实际视口宽度限幅，而不是固定用 WINDOW_W。
+        assert_eq!(clamp_sidebar_width(900.0, 1000.0, font), 360.0);
         // t3code SIDEBAR_COLLAPSE_DRAG_RATIO = 0.75 → 原始宽度 < min * 0.25 时折叠。
         assert!(should_collapse_on_drag(50.0, font));
         assert!(!should_collapse_on_drag(52.0, font));
+    }
+
+    #[test]
+    fn thread_timestamp_follows_display_preference() {
+        let iso = "2026-12-27T20:34:11.247Z";
+        assert_eq!(format_thread_timestamp(iso, "locale"), "12-27 20:34");
+        assert_eq!(format_thread_timestamp(iso, "24-hour"), "12-27 20:34");
+        assert_eq!(format_thread_timestamp(iso, "12-hour"), "12-27 8:34 PM");
+        assert_eq!(
+            format_thread_timestamp("2026-12-27T00:05:00.000Z", "12-hour"),
+            "12-27 12:05 AM"
+        );
+        assert_eq!(format_thread_timestamp("bad", "locale"), "");
+    }
+
+    #[test]
+    fn sidebar_thread_filter_combines_project_scope_and_query() {
+        let mut s = empty_state();
+        let row = ThreadRow {
+            id: "t1".into(),
+            project_id: "p1".into(),
+            title: "Fix Login".into(),
+            project_title: "t3code".into(),
+            status: "ready".into(),
+            provider: String::new(),
+            updated_at: String::new(),
+        };
+        assert!(thread_visible(&s, &row, ""));
+        assert!(thread_visible(&s, &row, "login"));
+        assert!(thread_visible(&s, &row, "t3code"));
+        assert!(!thread_visible(&s, &row, "settings"));
+        s.project_scope = Some("p2".into());
+        assert!(!thread_visible(&s, &row, ""));
     }
 
     #[test]
@@ -1782,7 +1793,8 @@ mod tests {
         assert_eq!(project_monogram("my project"), "MP");
         assert_eq!(
             project_color_index("my project"),
-            project_color_index("my project")
+            project_color_index("MY PROJECT")
         );
+        assert!(project_color_index("my project") < PROJECT_ICON_COLORS.len());
     }
 }

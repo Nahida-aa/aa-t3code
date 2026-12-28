@@ -1328,9 +1328,26 @@ fn environments_map(s: &AppState, p: Palette) -> El {
         .find(|(id, ..)| *id == selected)
         .cloned()
         .unwrap_or_else(|| nodes[0].clone());
+    let count = nodes.len();
+    let match_count = matches.iter().filter(|hit| **hit).count();
+    // `FleetCanvas` 工具栏状态文案：`No machine by that name` / `N match(es)`。
+    let search_status = if query.is_empty() {
+        None
+    } else if match_count == 0 {
+        Some("No machine by that name".to_owned())
+    } else {
+        Some(format!(
+            "{match_count} {}",
+            if match_count == 1 { "match" } else { "matches" }
+        ))
+    };
+    // `FleetSummary`：`N machines, no links`（本项目尚无 link 图，故恒为 no links）。
+    let summary = format!(
+        "{count} {}, no links",
+        if count == 1 { "machine" } else { "machines" }
+    );
 
     let mut wires = Shape::new();
-    let count = nodes.len();
     let mid_y = 104.0_f32;
     let step_x = 200.0_f32;
     let total_w = (count.max(1) as f32 - 1.0) * step_x + 140.0;
@@ -1399,10 +1416,10 @@ fn environments_map(s: &AppState, p: Palette) -> El {
         );
     }
 
-    let toolbar = row()
+    let mut toolbar = row()
         .key("env-map-toolbar")
         .w_full()
-        .min_h(38.0)
+        .min_h(32.0)
         .px(12.0)
         .py(6.0)
         .gap(12.0)
@@ -1431,20 +1448,51 @@ fn environments_map(s: &AppState, p: Palette) -> El {
                         .label("Find a machine on the map")
                         .on_edit(|s: &mut AppState| &mut s.env_map_query),
                 ),
+        );
+    if let Some(status) = search_status {
+        toolbar = toolbar.child(
+            text(status)
+                .font(ROW_DESC)
+                .color(p.muted)
+                .selectable(true)
+                .selection_color(selection_color()),
+        );
+    }
+    toolbar = toolbar.child(el().grow(1.0)).child(
+        row()
+            .key("env-map-help")
+            .w(22.0)
+            .h(22.0)
+            .radius(5.0)
+            .center()
+            .hover(p.hover)
+            .role("button")
+            .label("How to use the map")
+            .child(icon(&icons::CIRCLE_HELP, 14.0).color(p.icon_muted)),
+    );
+
+    // `COLUMN_TITLES`：`This app` / `Environments` / `Linked machines`。
+    let column_titles = row()
+        .key("env-map-columns")
+        .w_full()
+        .px(16.0)
+        .gap(24.0)
+        .child(
+            text("This app")
+                .font(ROW_DESC)
+                .color(p.muted)
+                .selectable(true)
+                .selection_color(selection_color()),
         )
         .child(
-            text(format!(
-                "{count} {}",
-                if count == 1 { "machine" } else { "machines" }
-            ))
-            .font(ROW_DESC)
-            .color(p.muted)
-            .selectable(true)
-            .selection_color(selection_color()),
+            text("Environments")
+                .font(ROW_DESC)
+                .color(p.muted)
+                .selectable(true)
+                .selection_color(selection_color()),
         )
-        .child(el().grow(1.0))
         .child(
-            text("Map of your machines")
+            text("Linked machines")
                 .font(ROW_DESC)
                 .color(p.muted)
                 .selectable(true)
@@ -1456,36 +1504,47 @@ fn environments_map(s: &AppState, p: Palette) -> El {
         .w_full()
         .h(180.0)
         .fill(color("#0a0a0a"))
+        .child(column_titles)
         .child(canvas(wires).key("env-map-wires"))
         .children(cards);
 
-    let details = row()
+    // `FleetDetails`：未选中节点时显示 `FleetSummary`；选中时复用统一的 `EnvironmentRow`
+    // 身份行（不手写第二套机器卡片）。
+    let details_body = if s.env_map_selected.is_some() {
+        environment_row(
+            EnvironmentRowData {
+                key: "env-map-details-row".to_owned(),
+                environment_id: &selected_node.0,
+                kind: selected_node.3,
+                label: &selected_node.1,
+                subtitle: &selected_node.2,
+                enabled: true,
+                saved_actions: false,
+                pinned: false,
+                active: false,
+            },
+            p,
+        )
+    } else {
+        row()
+            .key("env-map-summary")
+            .w_full()
+            .px(16.0)
+            .py(12.0)
+            .child(
+                text(summary)
+                    .font(ROW_TITLE)
+                    .color(p.fg)
+                    .selectable(true)
+                    .selection_color(selection_color()),
+            )
+    };
+    let details = col()
         .key("env-map-details")
         .w_full()
-        .px(16.0)
-        .py(10.0)
-        .gap(12.0)
-        .items_center()
+        .min_h(80.0)
         .border_sides([1.0, 0.0, 0.0, 0.0], p.divider)
-        .child(icon(selected_node.3.icon(), 16.0).color(p.icon_muted))
-        .child(
-            col()
-                .gap(2.0)
-                .child(
-                    text(selected_node.1)
-                        .font(ROW_TITLE)
-                        .color(p.fg)
-                        .selectable(true)
-                        .selection_color(selection_color()),
-                )
-                .child(
-                    text(selected_node.2)
-                        .font(ROW_DESC)
-                        .color(p.muted)
-                        .selectable(true)
-                        .selection_color(selection_color()),
-                ),
-        );
+        .child(details_body);
 
     col()
         .key("environments-map")
@@ -1530,17 +1589,11 @@ fn environments_page(s: &AppState, p: Palette) -> El {
     let has_pinned = targets
         .iter()
         .any(|t| s.env_catalog.is_pinned(&t.environment_id));
-    // t3code 的 `Pinned` / `Other environments` 分界：有 pinned 时按边界切换，
-    // 全部未 pinned 时整组归入 `Other environments`。
+    // `ConnectionsSettings.tsx`：只有存在 pinned 环境时才显示 `Pinned` / `Other environments`
+    // 分组标题；全未 pinned 时直接展示所有行，不显示任何分组标题。
     let mut rows: Vec<El> = Vec::new();
     if has_pinned {
         rows.push(env_group_heading("env-pinned-heading", "Pinned", p));
-    } else if !targets.is_empty() {
-        rows.push(env_group_heading(
-            "env-other-heading",
-            "Other environments",
-            p,
-        ));
     }
     for (idx, target) in targets.iter().enumerate() {
         let pinned = s.env_catalog.is_pinned(&target.environment_id);
@@ -2067,24 +2120,37 @@ fn env_group_heading(key: &'static str, title: &'static str, p: Palette) -> El {
         )
 }
 fn env_add_dialog_inputs(s: &AppState, p: Palette) -> El {
-    row()
+    col()
         .key("env-add-fields")
         .w_full()
-        .gap(12.0)
-        .child(col().grow(1.0).min_w(0.0).child(env_text_field(
-            "env-host-input",
-            "Host",
-            "backend.example.com",
-            &s.env_host,
-            p,
-        )))
-        .child(col().w(160.0).child(env_text_field(
-            "env-pairing-input",
-            "Pairing code",
-            "PAIRCODE",
-            &s.env_pairing_code,
-            p,
-        )))
+        .gap(6.0)
+        .child(
+            row()
+                .key("env-add-field-row")
+                .w_full()
+                .gap(12.0)
+                .child(col().grow(1.0).min_w(0.0).child(env_text_field(
+                    "env-host-input",
+                    "Host",
+                    "backend.example.com",
+                    &s.env_host,
+                    p,
+                )))
+                .child(col().w(160.0).child(env_text_field(
+                    "env-pairing-input",
+                    "Pairing code",
+                    "PAIRCODE",
+                    &s.env_pairing_code,
+                    p,
+                ))),
+        )
+        .child(
+            text("Paste a full pairing URL here to fill both fields automatically.")
+                .font(TextStyle::new(10.0, 400.0))
+                .color(p.muted)
+                .selectable(true)
+                .selection_color(selection_color()),
+        )
 }
 
 /// 设置模态对话框（对齐 t3code v0.1.18 `AppRouteModal`）：

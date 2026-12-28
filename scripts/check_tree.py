@@ -382,7 +382,10 @@ def main() -> int:
             check(key in by_key, f"Environments 缺少 {key} 切换按钮")
         check("environments-map" in by_key, "默认应显示 EnvironmentsMap 视图")
         check("env-map-search" in by_key, "EnvironmentsMap 缺少 Find a machine 搜索框")
-        check("env-map-details" in by_key, "EnvironmentsMap 缺少选中详情栏")
+        check("env-map-help" in by_key, "EnvironmentsMap 缺少 How to use the map 按钮")
+        check("env-map-columns" in by_key, "EnvironmentsMap 缺少列标题")
+        check("env-map-details" in by_key, "EnvironmentsMap 缺少详情栏")
+        check("env-map-summary" in by_key, "EnvironmentsMap 默认应显示 FleetSummary")
         check("env-add-action" in by_key, "Environments 标题行缺少 Add environment")
         check("Add environment" in texts, "Environments 缺少 Add environment 文案")
         check("env-load-balancing" in by_key, "Environments 缺少 Load balancing 折叠项")
@@ -427,8 +430,9 @@ def main() -> int:
         check("Labs" in texts, "Labs 设置页未显示标题")
         check("Experimental features" in texts, "Labs 设置页缺少 Experimental features")
     if environments:
-        check("Other environments" in texts, "取消 Pinned 后应显示 Other environments 分组")
+        # 上游仅在存在 pinned 环境时显示 Pinned / Other environments 分组标题。
         check("env-pinned-heading" not in by_key, "取消 Pinned 后不应显示 Pinned 分组")
+        check("env-other-heading" not in by_key, "全未 pinned 时不应显示 Other environments 分组")
         check("env-load-balancing-body" in by_key, "Load balancing 展开后缺少内容")
         check("env-load-balancing-switch" in by_key, "Load balancing 缺少自动均衡开关")
         check("env-lb-row-0" in by_key, "Load balancing 缺少环境偏好行")

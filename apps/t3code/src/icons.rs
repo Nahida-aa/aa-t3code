@@ -66,6 +66,7 @@ lucide_icon!(PIN_OFF, "pin-off");
 lucide_icon!(LAPTOP, "laptop");
 lucide_icon!(CHEVRON_RIGHT, "chevron-right");
 lucide_icon!(ELLIPSIS, "ellipsis");
+lucide_icon!(CIRCLE_HELP, "circle-help");
 
 #[cfg(test)]
 mod tests {

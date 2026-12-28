@@ -299,3 +299,22 @@
       收敛状态到 `AppState`、保留稳定 `.key(..)`，并据此更新
       `docs/08-ui-parity-review-checklist.md` §8。`just prove` 新增
       `--env-view-toggle` 段并改为 20 段。
+- [x] Environments 细节二次对齐（对齐 t3code v0.1.18
+      [ConnectionsSettings.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/ConnectionsSettings.tsx:1700)、
+      [EnvironmentsMap.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/EnvironmentsMap.tsx:900)、
+      [EnvironmentsMapDetails.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/EnvironmentsMapDetails.tsx:146)、
+      [AddEnvironmentDialog.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/AddEnvironmentDialog.tsx:430)）：
+      `Pinned` / `Other environments` 分组标题只在存在 pinned 环境时出现（全未 pinned 时不显示）；
+      Map 工具栏按 `w-48` 搜索 + `No machine by that name` / `N match(es)` 状态 +
+      精确 `circle-help` 图标，画布列标题 `This app` / `Environments` / `Linked machines`，
+      详情栏默认 `FleetSummary`（`N machines, no links`），选中节点时复用统一 `environment_row`；
+      Add Environment 补充 `Paste a full pairing URL here to fill both fields automatically.` 提示。
+- [x] 核实桌面端开发服务器拓扑（对齐 t3code v0.1.18
+      [dev-runner.ts](/home/aa/repos/ade_ls/learn_ls/t3code/scripts/dev-runner.ts:94)、
+      [DesktopApp.ts](/home/aa/repos/ade_ls/learn_ls/t3code/apps/desktop/src/app/DesktopApp.ts:240)、
+      [DesktopBackendManager.ts](/home/aa/repos/ade_ls/learn_ls/t3code/apps/desktop/src/backend/DesktopBackendManager.ts)）：
+      `dev:desktop` 只启动 Electron + Vite（`@t3tools/desktop` + `@t3tools/web`），
+      不自动拉起后端；开发模式下 `T3CODE_PORT` 必填，否则报
+      `T3CODE_PORT is required in desktop development`，需先单独运行 `dev:server`。
+      只有打包后的桌面应用才由 `DesktopBackendManager` 自启内嵌 `/server/bin.mjs`。
+      本项目的 `just dev-server` + `just dev-client` 分工与上游开发拓扑一致。

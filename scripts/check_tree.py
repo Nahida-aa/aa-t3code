@@ -164,7 +164,10 @@ def main() -> int:
         check(sidebar is not None, "缺少 sidebar 面板")
         if sidebar:
             if not appearance_theme and not appearance_light:
-                check(sidebar.get("fill") == "#000000ff", f"侧边栏背景不是纯黑: {sidebar.get('fill')}")
+                check(
+                    sidebar.get("fill") == "#111111ff",
+                    f"侧边栏背景不是 #111111: {sidebar.get('fill')}",
+                )
             check(
                 sidebar["rect"][0] == 0.0
                 and sidebar["rect"][1] == 0.0
@@ -997,6 +1000,7 @@ def main() -> int:
         expected = [
             "turn-item-demo-user",
             "turn-item-demo-assistant",
+            "turn-item-demo-user-2",
             "turn-item-demo-thought",
             "turn-item-demo-plan",
             "turn-item-demo-todo",
@@ -1015,6 +1019,20 @@ def main() -> int:
         user_el = by_key.get("turn-item-demo-user")
         check(user_el is not None and user_el["rect"][0] >= 272.0, "用户消息气泡未占满时间线行")
         check(any("帮我检查 timeline 渲染" in tx for tx in texts), "用户消息正文未渲染")
+        minimap = by_key.get("timeline-minimap")
+        timeline_el = by_key.get("timeline")
+        check(minimap is not None, "时间线缺少左侧 minimap")
+        check("timeline-minimap-mark-0" in by_key and "timeline-minimap-mark-1" in by_key,
+              "时间线 minimap 标记数量与用户轮次不一致")
+        if minimap is not None and timeline_el is not None:
+            check(minimap["rect"][0] < timeline_el["rect"][0],
+                  "时间线 minimap 未位于聊天 lane 左侧 gutter")
+            check(minimap["rect"][0] >= 255.0, "时间线 minimap 越过侧边栏分割线")
+            mark0 = by_key["timeline-minimap-mark-0"]["rect"]
+            mark1 = by_key["timeline-minimap-mark-1"]["rect"]
+            check(mark0[0] < timeline_el["rect"][0] and mark1[0] < timeline_el["rect"][0],
+                  "minimap 标记越过聊天 lane 左缘")
+            check(mark1[1] > mark0[1], "minimap 标记未按轮次从上到下排列")
     if appearance_theme:
         check("T3 Chat" in texts, "切换主题后未选中 T3 Chat")
         root = by_key.get("root")

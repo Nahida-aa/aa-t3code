@@ -6,16 +6,15 @@
 //! - 系统提示居中分隔、错误使用 destructive 语义色；流式行显示 Streaming 状态；
 //! - 行 key 使用稳定 `source_item_id`（`turn-item-{id}`），避免流式更新重建整行。
 
-use crate::app::AppState;
 use crate::theme;
 use rune::tok::type_;
 use rune::{Color, El, col, row, text};
 use rune_kit::{Kit, Markdown};
-use t3_shared::timeline::{TimelineRow, TimelineRowKind, derive_timeline_rows};
+use t3_shared::timeline::{TimelineRow, TimelineRowKind};
 
 const USER_BUBBLE_MAX_W: f32 = 560.0;
 
-pub(crate) fn timeline(s: &AppState, theme: &theme::Theme) -> El {
+pub(crate) fn timeline(theme: &theme::Theme, rows: &[TimelineRow]) -> El {
     let t = theme.tok();
     let kit = theme::kit(&theme.palette);
     let mut col_el = col()
@@ -26,7 +25,6 @@ pub(crate) fn timeline(s: &AppState, theme: &theme::Theme) -> El {
         .px(4.0)
         .py(4.0)
         .gap(10.0);
-    let rows = derive_timeline_rows(&s.timeline.items);
     if rows.is_empty() {
         return col_el.child(
             text("选择一个线程，时间线将在 subscribeThread 快照到达后显示")
@@ -34,7 +32,7 @@ pub(crate) fn timeline(s: &AppState, theme: &theme::Theme) -> El {
                 .color(t.text_secondary),
         );
     }
-    for row in &rows {
+    for row in rows {
         col_el = col_el.child(row_el(row, theme, &kit));
     }
     col_el.scroll(rune::ScrollSpec {

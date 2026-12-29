@@ -73,7 +73,7 @@ pub(crate) fn right_panel(s: &AppState, theme: &theme::Theme) -> El {
         )
 }
 
-fn panel_width(s: &AppState) -> f32 {
+pub(crate) fn panel_width(s: &AppState) -> f32 {
     if s.shared_panel_width {
         s.right_panel_width
     } else {

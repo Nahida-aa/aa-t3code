@@ -75,6 +75,8 @@ pub struct AppState {
     pub(crate) threads: Vec<ThreadRow>,
     pub(crate) selected_thread: Option<String>,
     pub(crate) timeline: TimelineState,
+    /// 时间线 minimap 当前高亮的轮次（稳定行 key；缺省为最后一轮）。
+    pub(crate) timeline_minimap_active: Option<String>,
     pub(crate) composer: TextEdit,
     pub(crate) sidebar_search: TextEdit,
     pub(crate) sidebar_open: bool,
@@ -327,6 +329,7 @@ fn state_from_prefs(
         threads: Vec::new(),
         selected_thread: None,
         timeline: TimelineState::new(),
+        timeline_minimap_active: None,
         composer: TextEdit::default(),
         sidebar_search: TextEdit::default(),
         sidebar_open: prefs.sidebar_open,
@@ -663,8 +666,9 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let t = theme.tok();
     cx.titlebar_height(TITLEBAR_H);
 
-    // 全高侧边栏（theme.sidebar.bg）+ 右侧主区域（theme.palette.bg）：默认深色主题下
-    // 两者同为 #000000（对齐 index.css 标准深色变量），中间 1px 分割线全高。
+    // 全高侧边栏（theme.sidebar.bg，默认深色 #111111）+ 右侧主区域
+    // （theme.palette.bg，默认深色 #000000）：对齐 index.css 标准深色变量，
+    // 侧边栏比主画布浅一档，中间 1px 分割线全高。
     // 设置以模态对话框叠在会话之上（t3code AppRouteModal），会话内容仍在背景中。
     let mut layer = Vec::new();
     crate::sidebar::projects_menu::projects_menu(s, &theme, &mut layer);
@@ -672,6 +676,17 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         settings::build_dialog(s, &theme, &mut layer);
     }
     let viewport_w = cx.window_size().0;
+    let sidebar_w = if s.sidebar_open {
+        clamp_sidebar_width(s.sidebar_width, viewport_w, s.interface_font_size)
+    } else {
+        0.0
+    };
+    let right_panel_w = if s.right_panel_open {
+        crate::chrome::right_panel::panel_width(s)
+    } else {
+        0.0
+    };
+    let main_w = (viewport_w - sidebar_w - right_panel_w).max(0.0);
     row()
         .key("root")
         .w_full()
@@ -690,7 +705,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 .min_w(0.0)
                 .fill(t.bg)
                 .child(crate::chrome::titlebar::titlebar(s, cx, &theme))
-                .child(crate::chat::chat_view(s, &theme)),
+                .child(crate::chat::chat_view(s, main_w, &theme)),
         )
         .child(if s.right_panel_open {
             crate::chrome::right_panel::right_panel(s, &theme)
@@ -735,48 +750,55 @@ fn scene_timeline_demo(s: &mut AppState) {
     s.projects.clear();
     s.threads.clear();
     s.selected_thread = None;
-    let item = |position: u64, id: &str, item: TurnItem| ProjectedTurnItem {
-        position,
-        visibility: "local".into(),
-        source_item_id: id.into(),
-        item,
-    };
-    s.timeline.reset(vec![
-        item(
-            0,
+    s.timeline_minimap_active = None;
+    let mut items = Vec::new();
+    let mut position = 0u64;
+    {
+        let mut push = |source_item_id: &str, item: TurnItem| {
+            items.push(ProjectedTurnItem {
+                position,
+                visibility: "local".into(),
+                source_item_id: source_item_id.into(),
+                item,
+            });
+            position += 1;
+        };
+        push(
             "demo-user",
             TurnItem::UserMessage {
                 text: "帮我检查 timeline 渲染".into(),
             },
-        ),
-        item(
-            1,
+        );
+        push(
             "demo-assistant",
             TurnItem::AssistantMessage {
                 message_id: "demo-message".into(),
                 text: "先看 **timeline** 的行分类，再补测试。".into(),
                 streaming: false,
             },
-        ),
-        item(
-            2,
+        );
+        push(
+            "demo-user-2",
+            TurnItem::UserMessage {
+                text: "继续检查 minimap".into(),
+            },
+        );
+        push(
             "demo-thought",
             TurnItem::Reasoning {
                 text: "把 row kind 放到 t3_shared 纯逻辑里".into(),
                 streaming: true,
             },
-        ),
-        item(
-            3,
+        );
+        push(
             "demo-plan",
             TurnItem::ProposedPlan {
                 plan_id: "demo-plan".into(),
                 markdown: "- 派生 row\n- 分类渲染".into(),
                 streaming: false,
             },
-        ),
-        item(
-            4,
+        );
+        push(
             "demo-todo",
             TurnItem::TodoList {
                 steps: vec![
@@ -784,9 +806,8 @@ fn scene_timeline_demo(s: &mut AppState) {
                     serde_json::json!({"text": "补充测试", "completed": false}),
                 ],
             },
-        ),
-        item(
-            5,
+        );
+        push(
             "demo-file",
             TurnItem::FileChange {
                 file_name: "crates/t3_shared/src/timeline.rs".into(),
@@ -794,42 +815,38 @@ fn scene_timeline_demo(s: &mut AppState) {
                 deletions: Some(0),
                 diff_str: Some("+ pub fn derive_timeline_rows".into()),
             },
-        ),
-        item(
-            6,
+        );
+        push(
             "demo-command",
             TurnItem::CommandExecution {
                 input: "cargo test -p t3_shared".into(),
             },
-        ),
-        item(
-            7,
+        );
+        push(
             "demo-notice",
             TurnItem::Notification {
                 title: "Notice".into(),
                 body: "时间线示例通知".into(),
             },
-        ),
-        item(
-            8,
+        );
+        push(
             "demo-system",
             TurnItem::SystemNotice {
                 message: "System notice".into(),
                 level: "info".into(),
             },
-        ),
-        item(
-            9,
+        );
+        push(
             "demo-error",
             TurnItem::Error {
                 title: "Error".into(),
                 message: "示例错误卡片".into(),
                 failure: serde_json::Value::Null,
             },
-        ),
-    ]);
+        );
+    }
+    s.timeline.reset(items);
 }
-
 pub type UiScene = (&'static str, fn(&mut AppState));
 pub const SCENES: &[UiScene] = &[
     ("two-environments", scene_two_environments),

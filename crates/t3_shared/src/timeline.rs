@@ -143,6 +143,75 @@ pub fn derive_timeline_rows(items: &[ProjectedTurnItem]) -> Vec<TimelineRow> {
     rows
 }
 
+/// 时间线左侧轮次导航条的一个条目（一个用户消息/轮次）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TimelineMinimapItem {
+    /// 用户消息行的稳定 key（与 `TimelineRow::dom_key()` 一致）。
+    pub id: String,
+    /// 在 `TimelineRow` 列表中的索引，用于跳转。
+    pub row_index: usize,
+    pub user_text: String,
+    /// 该轮最后一个非空助手回复的文本，供悬停/无障碍预览。
+    pub assistant_text: Option<String>,
+}
+
+/// 对齐 t3code `deriveTimelineMinimapItems`：
+/// 只为用户消息行生成导航标记，并收集该轮最后一个非空助手回复。
+pub fn derive_timeline_minimap_items(rows: &[TimelineRow]) -> Vec<TimelineMinimapItem> {
+    let mut items = Vec::new();
+    for (row_index, row) in rows.iter().enumerate() {
+        if row.kind != TimelineRowKind::UserMessage {
+            continue;
+        }
+        let user_text = match &row.item {
+            TurnItem::UserMessage { text } => text.clone(),
+            _ => String::new(),
+        };
+        let mut assistant_text = None;
+        for next in rows.iter().skip(row_index + 1) {
+            if next.kind == TimelineRowKind::UserMessage {
+                break;
+            }
+            if next.kind == TimelineRowKind::AssistantMessage
+                && let TurnItem::AssistantMessage { text, .. } = &next.item
+                && !text.trim().is_empty()
+            {
+                assistant_text = Some(text.clone());
+            }
+        }
+        items.push(TimelineMinimapItem {
+            id: row.dom_key(),
+            row_index,
+            user_text,
+            assistant_text,
+        });
+    }
+    items
+}
+
+/// t3code `TIMELINE_MINIMAP_ITEM_SPACING`：相邻导航标记间距 8pt。
+pub const TIMELINE_MINIMAP_ITEM_SPACING: f32 = 8.0;
+/// 导航条最大高度（t3code 为 `max(4rem, calc(100% - 14.75rem))`，这里取固定上限）。
+pub const TIMELINE_MINIMAP_MAX_HEIGHT: f32 = 360.0;
+
+/// 对齐 t3code `resolveTimelineMinimapHeightStyle`：`max(1, (n-1)*8)`，并限制最大高度。
+pub fn timeline_minimap_rail_height(item_count: usize) -> f32 {
+    if item_count == 0 {
+        return 0.0;
+    }
+    (((item_count - 1) as f32) * TIMELINE_MINIMAP_ITEM_SPACING)
+        .clamp(1.0, TIMELINE_MINIMAP_MAX_HEIGHT)
+}
+
+/// 对齐 t3code `resolveTimelineMinimapTopPercent`：返回标记在 rail 内的顶部偏移（0..=rail_height）。
+pub fn timeline_minimap_mark_top(index: usize, item_count: usize, rail_height: f32) -> f32 {
+    if item_count <= 1 {
+        return 0.0;
+    }
+    let clamped = index.min(item_count - 1) as f32;
+    clamped / (item_count - 1) as f32 * rail_height
+}
+
 fn is_streaming(item: &TurnItem) -> bool {
     matches!(
         item,
@@ -327,5 +396,64 @@ mod tests {
         assert!(rows[1].grouped_with_previous);
         assert!(!rows[1].grouped_with_next);
         assert!(!rows[3].grouped_with_previous);
+    }
+
+    #[test]
+    fn minimap_marks_only_user_turns_and_tracks_final_assistant_reply() {
+        let items = vec![
+            projected(
+                "u1",
+                0,
+                TurnItem::UserMessage {
+                    text: "first".into(),
+                },
+            ),
+            projected(
+                "a1",
+                1,
+                TurnItem::AssistantMessage {
+                    message_id: "m1".into(),
+                    text: "draft".into(),
+                    streaming: false,
+                },
+            ),
+            projected(
+                "a2",
+                2,
+                TurnItem::AssistantMessage {
+                    message_id: "m2".into(),
+                    text: "final".into(),
+                    streaming: false,
+                },
+            ),
+            projected(
+                "u2",
+                3,
+                TurnItem::UserMessage {
+                    text: "second".into(),
+                },
+            ),
+        ];
+        let rows = derive_timeline_rows(&items);
+        let marks = derive_timeline_minimap_items(&rows);
+        assert_eq!(marks.len(), 2);
+        assert_eq!(marks[0].id, "turn-item-u1");
+        assert_eq!(marks[0].row_index, 0);
+        assert_eq!(marks[0].user_text, "first");
+        assert_eq!(marks[0].assistant_text.as_deref(), Some("final"));
+        assert_eq!(marks[1].row_index, 3);
+        assert_eq!(marks[1].assistant_text, None);
+    }
+
+    #[test]
+    fn minimap_rail_height_and_mark_positions_follow_spacing() {
+        assert_eq!(timeline_minimap_rail_height(0), 0.0);
+        assert_eq!(timeline_minimap_rail_height(1), 1.0);
+        assert_eq!(timeline_minimap_rail_height(2), 8.0);
+        assert_eq!(timeline_minimap_rail_height(10), 72.0);
+        assert_eq!(timeline_minimap_mark_top(0, 1, 1.0), 0.0);
+        assert_eq!(timeline_minimap_mark_top(0, 3, 16.0), 0.0);
+        assert_eq!(timeline_minimap_mark_top(1, 3, 16.0), 8.0);
+        assert_eq!(timeline_minimap_mark_top(2, 3, 16.0), 16.0);
     }
 }

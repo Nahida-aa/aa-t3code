@@ -622,3 +622,17 @@
       仅 Grove/Ocean/Ember/Iris 深色内置主题的侧边栏比 canvas 浅。修正 `t3_ui/src/app.rs` 与
       `t3_ui/src/theme.rs` 中残留的「侧边栏纯黑 + 主区域 #0a0a0a」过时注释，并新增
       `canvas_and_sidebar_match_upstream_theme_palettes` 单测锁定 6 主题 × 深浅色的 canvas/sidebar 值。
+- [x] 时间线左侧轮次导航条 TimelineMinimap（2026-12-29）：
+      - `crates/t3_shared/src/timeline.rs` 新增 `TimelineMinimapItem` /
+        `derive_timeline_minimap_items`（只为 UserMessage 行生成标记，收集该轮最后一个非空
+        AssistantMessage 文本）与 `timeline_minimap_rail_height` /
+        `timeline_minimap_mark_top`（8pt 间距、最大 360pt），补单测。
+      - 新增 `crates/t3_ui/src/chat/timeline_minimap.rs`：在聊天 lane 左侧 gutter 渲染
+        24×2px 横线，点击调用 `tx.scroll_into_view` 跳转并记录激活轮次；
+        `PERSISTENT_GUTTER = 48pt` 对齐上游常驻阈值。
+      - `chat_view` 改为居中 `chat-width` lane（按 `main_width` 推导 lane 宽度与左右 gutter），
+        `timeline` / `minimap` 共用 `derive_timeline_rows` 结果；`AppState` 增加
+        `timeline_minimap_active`。
+      - `timeline-demo` 场景加入第二个用户轮次，`check_tree.py --timeline-demo` 校验
+        minimap 位于侧边栏分割线与聊天 lane 之间、标记数量与轮次顺序；`just prove` 仍为
+        30 条断言且全部通过。

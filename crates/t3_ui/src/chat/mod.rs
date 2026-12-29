@@ -1,25 +1,41 @@
-//! 聊天主区域：统计行、timeline 与 composer 的组合。
+//! 聊天主区域：统计行、居中聊天 lane、timeline/composer 与左侧轮次导航条。
 
 use crate::theme;
 use rune::tok::type_;
-use rune::{El, col, row, text};
+use rune::{El, col, el, row, text};
+use t3_shared::timeline::derive_timeline_rows;
 
 use crate::app::AppState;
 
 mod composer;
 mod timeline;
+mod timeline_minimap;
 
 use self::composer::composer;
 use self::timeline::timeline;
+use self::timeline_minimap::timeline_minimap;
 
-pub(crate) fn chat_view(s: &AppState, theme: &theme::Theme) -> El {
+const CHAT_PAD: f32 = 12.0;
+
+pub(crate) fn chat_view(s: &AppState, main_width: f32, theme: &theme::Theme) -> El {
     let t = theme.tok();
+    let inner_w = (main_width - CHAT_PAD * 2.0).max(0.0);
+    let lane_max = match s.chat_width.as_str() {
+        "wide" => 1024.0,
+        "full" => f32::MAX,
+        _ => 768.0,
+    };
+    let lane_w = inner_w.min(lane_max);
+    let side_gutter = ((inner_w - lane_w) / 2.0).max(0.0);
+    let rows = derive_timeline_rows(&s.timeline.items);
+    let show_minimap = !rows.is_empty() && side_gutter >= timeline_minimap::PERSISTENT_GUTTER;
+
     col()
         .key("chat-view")
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .px(12.0)
+        .px(CHAT_PAD)
         .py(10.0)
         .gap(10.0)
         .child({
@@ -39,26 +55,35 @@ pub(crate) fn chat_view(s: &AppState, theme: &theme::Theme) -> El {
             stats
         })
         .child(
-            col()
-                .key("chat-width")
-                .max_w(match s.chat_width.as_str() {
-                    "wide" => 1024.0,
-                    "full" => f32::MAX,
-                    _ => 768.0,
-                })
+            row()
+                .key("chat-stage")
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .center()
+                .child(if show_minimap {
+                    timeline_minimap(s, theme, &rows, side_gutter)
+                } else {
+                    el().w(side_gutter)
+                })
                 .child(
-                    row()
-                        .key("content")
-                        .w_full()
-                        .grow(1.0)
+                    col()
+                        .key("chat-width")
+                        .w(lane_w)
+                        .h_full()
                         .min_h(0.0)
-                        .gap(10.0)
-                        .child(timeline(s, theme)),
+                        .min_w(0.0)
+                        .center()
+                        .child(
+                            row()
+                                .key("content")
+                                .w_full()
+                                .grow(1.0)
+                                .min_h(0.0)
+                                .gap(10.0)
+                                .child(timeline(theme, &rows)),
+                        )
+                        .child(composer(s, theme)),
                 )
-                .child(composer(s, theme)),
+                .child(el().w(side_gutter)),
         )
 }

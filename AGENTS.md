@@ -25,7 +25,7 @@
 - **改动可验证**：提交前至少通过 `just check`；涉及 UI / 交互时补跑 `just prove` 并看 `tmp/proof/head.png`；涉及真实 server 协议时跑 `just e2e`（需 `just dev-server` 常开）。
 - **文档与代码同步**：改 key/文案/尺寸/顺序/设置项接线时，全局搜索 `scripts/check_tree.py`、`scripts/proof/*.json`、`justfile` 的 `proof_cases`、`docs/` 并同步。
 - **临时文件只放仓库 `tmp/`**（已 gitignore）。禁止用系统 `/tmp/`（tmpfs，曾因残留塞满导致 OOM）。
-- **凭据不入库**：dev token 在 `tmp/dev-auth-token`，不打印、不提交、不写进文档。
+- **凭据不入库**：dev token 在 `tmp/dev-auth-token`，不提交、不写进文档；一次性配对 token 可直接打印或填入工具参数使用。
 - **不要贴近乎的占位或死代码**：设置项要么真正接线，要么在字段注释/文档中明确写为「已有 UI、待对应视图接入的显式占位」；不留 `Box::leak`、按 key 字符串分发的隐藏字段路由、只写不读的字段。
 - **不确定就问**：两个合理设计、要改公开接口或要删看似无用的代码（先确认它是否有明确需求痕迹）时，用问题工具确认后再动手；不要擅自覆盖或回滚用户的未提交改动。
 - **提交**：改动后自行 commit（`aa <Nahida-aa@outlook.com>`，默认分支 `main`，conventional commit）；不主动 push，只有完成任务确需时才推送并告知用户。

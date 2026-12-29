@@ -8,29 +8,29 @@
 //! - `ClientSettings` 持久化键对齐 `apps/web/src/clientPersistenceStorage.ts` 的
 //!   `t3code:client-settings:v1`。
 //!
-//! 状态目录由 `crate::state_paths` 解析（默认 `~/.t3/{dev,userdata}`，`T3CODE_HOME`
+//! 状态目录由 `crate::app::state_paths` 解析（默认 `~/.t3/{dev,userdata}`，`T3CODE_HOME`
 //! 与测试覆盖 `AA_T3CODE_STATE` 的语义对齐 t3code desktop）。
 //! headless（`--tree` / `--snap` / `--script`）不读写，保证 proof 可重复。
 
 use std::path::PathBuf;
 
-use crate::state_files::JsonFileError;
 use t3_client::platform::storage_document::ConnectionCatalogDocument;
 use t3_contracts::settings::ClientSettings;
+use t3_shared::atomic_write::JsonFileError;
 
 pub fn catalog_path() -> Option<PathBuf> {
-    crate::state_paths::state_path(crate::state_paths::CONNECTION_CATALOG_FILE_NAME)
+    crate::app::state_paths::state_path(crate::app::state_paths::CONNECTION_CATALOG_FILE_NAME)
 }
 
 pub fn client_settings_path() -> Option<PathBuf> {
-    crate::state_paths::state_path(crate::state_paths::CLIENT_SETTINGS_FILE_NAME)
+    crate::app::state_paths::state_path(crate::app::state_paths::CLIENT_SETTINGS_FILE_NAME)
 }
 
 pub fn load_catalog() -> ConnectionCatalogDocument {
     let Some(path) = catalog_path() else {
         return ConnectionCatalogDocument::default();
     };
-    match crate::state_files::load_json(&path) {
+    match t3_shared::atomic_write::load_json(&path) {
         Ok(Some(doc)) => doc,
         Ok(None) => ConnectionCatalogDocument::default(),
         Err(error) => {
@@ -47,14 +47,14 @@ pub fn save_catalog(doc: &ConnectionCatalogDocument) -> Result<(), JsonFileError
     let Some(path) = catalog_path() else {
         return Ok(());
     };
-    crate::state_files::save_json(&path, doc)
+    t3_shared::atomic_write::save_json(&path, doc)
 }
 
 pub fn load_client_settings() -> ClientSettings {
     let Some(path) = client_settings_path() else {
         return ClientSettings::default();
     };
-    match crate::state_files::load_json(&path) {
+    match t3_shared::atomic_write::load_json(&path) {
         Ok(Some(settings)) => settings,
         Ok(None) => ClientSettings::default(),
         Err(error) => {
@@ -71,7 +71,7 @@ pub fn save_client_settings(settings: &ClientSettings) -> Result<(), JsonFileErr
     let Some(path) = client_settings_path() else {
         return Ok(());
     };
-    crate::state_files::save_json(&path, settings)
+    t3_shared::atomic_write::save_json(&path, settings)
 }
 
 #[cfg(test)]
@@ -98,7 +98,7 @@ mod tests {
             http_base_url: "https://host.example".into(),
         });
         doc.set_pinned("env-1", true);
-        crate::state_files::save_json(&catalog, &doc).unwrap();
+        t3_shared::atomic_write::save_json(&catalog, &doc).unwrap();
         let loaded: ConnectionCatalogDocument =
             serde_json::from_str(&std::fs::read_to_string(&catalog).unwrap()).unwrap();
         assert_eq!(loaded, doc);
@@ -114,7 +114,7 @@ mod tests {
             ..ClientSettings::default()
         };
         settings.set_weight("env-1", 100);
-        crate::state_files::save_json(&file, &settings).unwrap();
+        t3_shared::atomic_write::save_json(&file, &settings).unwrap();
         let raw = std::fs::read_to_string(&file).unwrap();
         assert!(raw.contains("loadBalancingEnabled"));
         assert!(raw.contains("loadBalancingWeights"));

@@ -1,6 +1,6 @@
 //! 桌面端 `UiPrefs` 文件持久化适配。
 //!
-//! 偏好模型与校验在 `t3_ui::prefs`；这里只负责桌面状态目录（`crate::state_paths`）
+//! 偏好模型与校验在 `t3_ui::prefs`；这里只负责桌面状态目录（`crate::app::state_paths`）
 //! 下的 `ui.json` 原子读写。文件损坏或缺失时回退默认值。
 //! headless（`--tree` / `--snap` / `--script`）不读写，保证 proof 可重复。
 
@@ -10,7 +10,7 @@ pub use t3_ui::prefs::UiPrefs;
 
 /// 持久化文件路径；无状态目录时为 `None`（此时不持久化）。
 pub fn state_path() -> Option<PathBuf> {
-    crate::state_paths::state_path(crate::state_paths::UI_PREFS_FILE_NAME)
+    crate::app::state_paths::state_path(crate::app::state_paths::UI_PREFS_FILE_NAME)
 }
 
 pub fn load() -> UiPrefs {
@@ -32,7 +32,7 @@ pub fn save(prefs: &UiPrefs) {
 }
 
 pub fn load_from(path: &Path) -> Option<UiPrefs> {
-    let prefs: UiPrefs = match crate::state_files::load_json(path) {
+    let prefs: UiPrefs = match t3_shared::atomic_write::load_json(path) {
         Ok(Some(prefs)) => prefs,
         Ok(None) => return None,
         Err(error) => {
@@ -46,8 +46,8 @@ pub fn load_from(path: &Path) -> Option<UiPrefs> {
     Some(prefs.validated())
 }
 
-pub fn save_to(path: &Path, prefs: &UiPrefs) -> Result<(), crate::state_files::JsonFileError> {
-    crate::state_files::save_json(path, prefs)
+pub fn save_to(path: &Path, prefs: &UiPrefs) -> Result<(), t3_shared::atomic_write::JsonFileError> {
+    t3_shared::atomic_write::save_json(path, prefs)
 }
 
 #[cfg(test)]

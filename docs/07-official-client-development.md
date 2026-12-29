@@ -531,3 +531,12 @@
         - `environments/mod.rs`：`Environments` 区块（环境列表/添加/重命名/负载均衡/PR sharing）；
         - `environments/map.rs`：从原 `environments/map.rs` 迁入 `environments/environments/`。
       - proof key 与页面结构保持不变；`just check` / `just prove`（28 条断言）通过。
+- [x] JSON 文件错误/读写归入 `t3_shared::atomic_write` + 桌面 `state_paths` 移入 `app/`（2026-12-29）：
+      - `JsonFileError`、`load_json`、`save_json` 从 `apps/desktop/src/state_files.rs` 迁入
+        `crates/t3_shared/src/atomic_write.rs`（`t3_shared` 新增 `serde_json` 依赖）；桌面
+        `state_files.rs` 删除，`prefs.rs` / `environments.rs` 直接使用
+        `t3_shared::atomic_write::{load_json, save_json, JsonFileError}`。
+      - `apps/desktop/src/state_paths.rs` 移至 `apps/desktop/src/app/state_paths.rs`，由
+        `apps/desktop/src/app/mod.rs` 声明；桌面端内部引用统一更新为 `crate::app::state_paths`，
+        `main.rs` 的 `t3_ui::app` 导入改名为 `ui_app` 避免与平台 `app` 模块冲突。
+      - `just check` 与 `just prove`（28 条断言）通过。

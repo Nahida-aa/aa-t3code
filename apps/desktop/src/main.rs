@@ -1,27 +1,30 @@
 //! aa-t3code 桌面端薄入口：声明平台存储模块，组装 Rune `AppSpec` 并注入平台宿主。
 //!
 //! 共享状态、视图与交互在 `t3_ui::app` / `sidebar` / `chat` / `settings`；本 crate 只保留
-//! 桌面平台适配（状态路径、原子文件读写、`UiHost` 实现）与进程入口。
+//! 桌面平台适配（`app/state_paths` 状态路径、`DesktopHost` 文件读写实现）与进程入口。
 
 #![forbid(unsafe_code)]
 
+mod app;
 mod environments;
 mod host;
 mod prefs;
-mod state_files;
-mod state_paths;
 
 use rune::{App, AppSpec, Titlebar};
-use t3_ui::app;
+use t3_ui::app as ui_app;
 
 fn main() {
-    let mut spec = AppSpec::without_init("aa-t3code", (app::WINDOW_W, app::WINDOW_H), app::view);
-    spec.poll = Some(app::poll);
-    spec.scenes = app::SCENES;
+    let mut spec = AppSpec::without_init(
+        "aa-t3code",
+        (ui_app::WINDOW_W, ui_app::WINDOW_H),
+        ui_app::view,
+    );
+    spec.poll = Some(ui_app::poll);
+    spec.scenes = ui_app::SCENES;
     App::new(spec)
-        .init(move || app::initial(Box::new(host::DesktopHost)))
+        .init(move || ui_app::initial(Box::new(host::DesktopHost)))
         .titlebar(
-            Titlebar::new(app::TITLEBAR_H)
+            Titlebar::new(ui_app::TITLEBAR_H)
                 .controls(false)
                 .own_frame(true),
         )

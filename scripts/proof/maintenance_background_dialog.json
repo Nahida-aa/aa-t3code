@@ -1,0 +1,8 @@
+[
+  {"t": 0.50, "type": "wait", "key": "maintenance-page", "wait_s": 30.0},
+  {"t": 0.70, "type": "tap", "key": "maintenance-background-configure"},
+  {"t": 0.90, "type": "wait", "key": "background-activity-dialog", "wait_s": 5.0},
+  {"t": 1.10, "type": "tap", "key": "background-activity-git-fetch-increase"},
+  {"t": 1.25, "type": "tap", "key": "background-activity-provider-health-increase"},
+  {"t": 1.40, "type": "tap", "key": "background-activity-pause-on-battery-switch"}
+]

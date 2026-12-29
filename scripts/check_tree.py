@@ -43,6 +43,7 @@ def main() -> int:
     timeline_demo = "--timeline-demo" in sys.argv[1:]
     provider_demo = "--providers-demo" in sys.argv[1:]
     maintenance_demo = "--maintenance-demo" in sys.argv[1:]
+    maintenance_background_demo = "--maintenance-background-demo" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -302,6 +303,7 @@ def main() -> int:
         or timeline_demo
         or provider_demo
         or maintenance_demo
+        or maintenance_background_demo
     )
     if not settings_modes:
         check(stats is not None, "缺少状态统计行")
@@ -1016,9 +1018,47 @@ def main() -> int:
         continue_switch = a11y_nodes.get("maintenance-continue-threads-switch")
         check(continue_switch is not None and "checked" in (continue_switch.get("states") or []),
               f"continue threads 默认应为开启: {continue_switch}")
+        check("maintenance-background-activity" in by_key, "Maintenance 缺少 Background activity 行")
+        profile_trigger = a11y_nodes.get("maintenance-background-profile-trigger")
+        check(profile_trigger is not None and profile_trigger.get("value") == "Balanced",
+              f"Background activity 行未展示 Balanced 预设: {profile_trigger}")
         keep_awake = a11y_nodes.get("maintenance-keep-awake-switch")
         check(keep_awake is not None and "checked" in (keep_awake.get("states") or []),
               f"keep awake 默认应为开启: {keep_awake}")
+    if maintenance_background_demo:
+        check("maintenance-background-activity" in by_key, "Maintenance 缺少 Background activity 行")
+        check("background-activity-dialog" in by_key, "Background activity 弹窗未打开")
+        check("background-activity-dialog-title" in by_key, "Background activity 弹窗缺少标题")
+        check("Background Activity" in " ".join(texts), "Background activity 弹窗标题文案缺失")
+        for key in (
+            "background-activity-policy-row",
+            "background-activity-git-fetch-row",
+            "background-activity-provider-health-row",
+            "background-activity-host-active-row",
+            "background-activity-host-idle-row",
+            "background-activity-booleans",
+            "background-activity-pause-host-locked-switch",
+            "background-activity-pause-host-low-power-switch",
+            "background-activity-pause-client-low-power-switch",
+            "background-activity-pause-on-battery-switch",
+            "background-activity-reset",
+            "background-activity-done",
+        ):
+            check(key in by_key, f"Background activity 弹窗缺少 {key}")
+        check("35" in " ".join(texts), "Git fetch interval 步进后未显示 35 秒")
+        check("330" in " ".join(texts), "Provider health interval 步进后未显示 330 秒")
+        policy_trigger = a11y_nodes.get("background-activity-policy-trigger")
+        check(policy_trigger is not None and policy_trigger.get("value") == "Balanced",
+              f"共享策略未显示 Balanced: {policy_trigger}")
+        battery_switch = a11y_nodes.get("background-activity-pause-on-battery-switch")
+        check(battery_switch is not None and "checked" in (battery_switch.get("states") or []),
+              f"点击后 Pause on battery 未开启: {battery_switch}")
+        check("Uses custom intervals. Shared policy: Balanced." in " ".join(texts),
+              "自定义后 Background activity 行摘要未更新为 Uses custom intervals")
+        for title in ("Shared policy", "Git fetch interval", "Provider health interval",
+                      "Host power monitor", "Idle host monitor", "Pause on battery"):
+            check(title in " ".join(texts), f"Background activity 弹窗缺少字段 {title}")
+
     if provider_demo:
         check("settings-view" in by_key, "Providers 场景未打开设置模态")
         check("settings-nav-providers" in by_key, "设置导航缺少 Providers 入口")
@@ -1131,6 +1171,7 @@ def main() -> int:
             (timeline_demo, " + 时间线分类与 minimap"),
             (provider_demo, " + Providers 设置"),
             (maintenance_demo, " + Maintenance 设置"),
+            (maintenance_background_demo, " + Background activity 弹窗"),
         ] if flag),
         "",
     )

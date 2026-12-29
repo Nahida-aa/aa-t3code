@@ -2,12 +2,12 @@
 //! - `Automatically update provider CLIs`；
 //! - `Provider health check interval`（30s 步进、0 为禁用、可 Reset 为预设值）。
 
-use rune::tok::type_;
-use rune::{El, Tx, el, row, text};
+use rune::{El, Tx, row, text};
 
 use crate::app::AppState;
 use crate::settings::primitives::{
-    ROW_DESC, action_button, selection_color, settings_row, settings_section, switch_el_default,
+    IntervalFieldLabels, ROW_DESC, action_button, interval_seconds_field, settings_row,
+    settings_section, switch_el_default,
 };
 use crate::settings::send_settings_update;
 use crate::theme::{self, Palette};
@@ -29,49 +29,20 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
     let overridden = provider_health_interval_is_overridden(&resolved);
 
     let mut interval_control = row()
-        .key("provider-health-interval-control")
         .gap(6.0)
         .items_center()
-        .child(stepper_button(
-            "provider-health-decrease",
-            "-",
-            "Decrease provider health check interval",
-            seconds == 0,
-            p,
-            move |s: &mut AppState, _: &mut Tx| {
-                update_health_interval(
-                    s,
-                    Some(seconds.saturating_sub(PROVIDER_HEALTH_INTERVAL_STEP_SECONDS)),
-                );
+        .child(interval_seconds_field(
+            "provider-health",
+            seconds,
+            0,
+            PROVIDER_HEALTH_INTERVAL_STEP_SECONDS,
+            IntervalFieldLabels {
+                decrease: "Decrease provider health check interval",
+                input: "Provider health check interval in seconds",
+                increase: "Increase provider health check interval",
             },
-        ))
-        .child(
-            el().key("provider-health-value")
-                .w(56.0)
-                .h(28.0)
-                .radius(6.0)
-                .border(1.0, p.input)
-                .center()
-                .child(
-                    text(seconds.to_string())
-                        .font(theme::ui_font(type_::LABEL, false))
-                        .color(p.fg)
-                        .selectable(true)
-                        .selection_color(selection_color(p)),
-                ),
-        )
-        .child(stepper_button(
-            "provider-health-increase",
-            "+",
-            "Increase provider health check interval",
-            false,
             p,
-            move |s: &mut AppState, _: &mut Tx| {
-                update_health_interval(
-                    s,
-                    Some(seconds.saturating_add(PROVIDER_HEALTH_INTERVAL_STEP_SECONDS)),
-                );
-            },
+            |s: &mut AppState, value: u64| update_health_interval(s, Some(value)),
         ))
         .child(
             text(if seconds == 1 { "second" } else { "seconds" })
@@ -126,33 +97,6 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
         p,
     )
     .key("providers-advanced")
-}
-
-fn stepper_button(
-    key: &'static str,
-    glyph: &'static str,
-    aria_label: &'static str,
-    dimmed: bool,
-    p: Palette,
-    handler: impl Fn(&mut AppState, &mut Tx) + 'static,
-) -> El {
-    row()
-        .key(key)
-        .w(28.0)
-        .h(28.0)
-        .radius(6.0)
-        .border(1.0, p.input)
-        .center()
-        .fill(p.card)
-        .hover(p.hover)
-        .role("button")
-        .label(aria_label)
-        .on_press(handler)
-        .child(
-            text(glyph)
-                .font(theme::ui_font(type_::BODY, false))
-                .color(if dimmed { p.muted.alpha(0.45) } else { p.fg }),
-        )
 }
 
 fn update_health_interval(s: &mut AppState, seconds: Option<u64>) {

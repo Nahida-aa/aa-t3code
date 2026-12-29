@@ -17,6 +17,7 @@
 | 设置操作按钮 | `t3_ui::settings::styled_action_button`（`action_button` / `env_action_button`） | SettingsRow 操作、Environments 行内按钮 |
 | Typography 字体族行 | `font_family_row`（`FontFamilySlot`） | Interface / Monospace / Prompt / Terminal 四行 |
 | 侧边栏线程过滤 | `thread_visible` | 侧边栏可见计数与线程行列表（同一判断，只算一次） |
+| Background activity | `t3_ui::settings::background_activity` + `t3_shared::background_activity`（对齐 `BackgroundActivitySettingsRow` / Dialog） | 预设选择清空 overrides；弹窗各字段走 `backgroundActivityOverridePatch` 保留其余 resolved 值；interval 控件统一用 `settings::interval_seconds_field`，不重复手写 stepper |
 | Maintenance 设置 | `t3_ui::settings::maintenance` + `t3_contracts::server_settings::ServerSettingsSnapshot`（对齐 `MaintenanceSettingsPanel.tsx` Updates/Background/Diagnostics） | 所有开关必须真实写回 `server.updateSettings`；diagnostics 展示 config snapshot 真实数据，不写死版本 |
 | Providers 设置 | `t3_ui::settings::providers` + `t3_shared::provider`（对齐 `ProviderSettingsPanel.tsx` / `ProviderInstanceRow.tsx` / `providerStatus.ts`） | 开关写入走 `server.updateSettings` 的 `providerInstanceMutation`；`ProviderInstanceConfig` 必须 flatten 保留未知字段（environment/usageAccess）；health check interval 走 `backgroundActivity` custom overrides，Reset 需移除 override 并保留其它字段 |
 | 时间线轮次导航条 | `t3_ui::chat::timeline_minimap` + `t3_shared::timeline::derive_timeline_minimap_items`（对齐 `TimelineMinimap.tsx` / `timelineMinimapItems.ts`） | 只标用户消息轮次；位于居中聊天 lane 左侧 gutter（48pt 阈值），不要和 sidebar resize rail/滚动条混用 |

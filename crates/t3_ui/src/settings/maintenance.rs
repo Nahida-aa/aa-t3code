@@ -3,13 +3,14 @@
 use rune::{El, Tx, col};
 
 use crate::app::AppState;
+use crate::settings::background_activity;
 use crate::settings::primitives::{
     settings_page_container, settings_row, settings_section, switch_el_default,
 };
 use crate::settings::send_settings_update;
 use crate::theme::Palette;
 
-pub(crate) fn view(s: &AppState, p: Palette) -> El {
+pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<rune::El>) -> El {
     let info = &s.server_info;
 
     let updates = settings_section(
@@ -69,28 +70,31 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
         "maintenance-background-section",
         "Background",
         None,
-        vec![settings_row(
-            "maintenance-keep-awake",
-            "Keep awake while agents work",
-            "Stop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.",
-            None,
-            Some(switch_el_default(
-                "maintenance-keep-awake-switch".into(),
+        vec![
+            background_activity::view_row(s, p, overlays),
+            settings_row(
+                "maintenance-keep-awake",
                 "Keep awake while agents work",
-                s.server_settings.keep_awake_while_agents_work,
+                "Stop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.",
+                None,
+                Some(switch_el_default(
+                    "maintenance-keep-awake-switch".into(),
+                    "Keep awake while agents work",
+                    s.server_settings.keep_awake_while_agents_work,
+                    p,
+                    |s: &mut AppState, _: &mut Tx| {
+                        let next = !s.server_settings.keep_awake_while_agents_work;
+                        s.server_settings.keep_awake_while_agents_work = next;
+                        send_settings_update(
+                            s,
+                            serde_json::json!({ "patch": { "keepAwakeWhileAgentsWork": next } }),
+                            "更新 agent 工作时保持唤醒设置…".into(),
+                        );
+                    },
+                )),
                 p,
-                |s: &mut AppState, _: &mut Tx| {
-                    let next = !s.server_settings.keep_awake_while_agents_work;
-                    s.server_settings.keep_awake_while_agents_work = next;
-                    send_settings_update(
-                        s,
-                        serde_json::json!({ "patch": { "keepAwakeWhileAgentsWork": next } }),
-                        "更新 agent 工作时保持唤醒设置…".into(),
-                    );
-                },
-            )),
-            p,
-        )],
+            ),
+        ],
         p,
     );
 

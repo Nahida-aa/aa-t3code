@@ -725,3 +725,19 @@
         timeline/environments proof）全部通过；确认 `947f29f183` Wayland native_view_under 不再阻塞当前构建。
       - `f45386f510` 将 rune-devtools 改为 tooling feature 门控；当前根依赖仍使用默认 feature（含
         devtools），headless tooling 正常；后续精简 feature 时需显式保留。
+
+- [x] Maintenance Background activity 完成（2026-12-30）：
+      - `t3_shared::background_activity` 新增 profile option 归一化、`background_activity_profile_settings`、
+        `background_activity_shared_policy_settings`、`reset_background_activity_settings`、
+        `BackgroundActivityOverridePatch` / `background_activity_override_patch` 与时间换算 helper，
+        补 3 个单测（预设归一化、custom 保留、字段 patch）。
+      - 新增 `t3_ui::settings::background_activity`：Maintenance 行（Balanced/Performance/Battery saver/
+        Advanced 下拉 + Configure）与完整 `Background Activity` 弹窗（共享策略、Git fetch、Provider health、
+        Host power active/idle 四个 interval、四个 pause 开关、Reset all/Done）；所有修改写回
+        `server.updateSettings.backgroundActivity`。
+      - 抽出 `settings::primitives::interval_seconds_field`（`-`/值/`+`），Providers Advanced 的
+        provider health check interval 复用同一控件；`AppState` 增加 profile/policy select 状态与弹窗 open。
+      - 新增 `maintenance_background_dialog` proof 场景（打开弹窗、Git fetch +5s、Provider health +30s、
+        Pause on battery 开关），`just prove` 扩展为 33 条断言，全部通过；`just check` 通过。
+      - 尚待接入：Maintenance 的 Compact idle threads、Storage cleanup、Agent feedback / View diagnostics；
+        Labs 的实验开关与 About 的真实版本/法律链接。

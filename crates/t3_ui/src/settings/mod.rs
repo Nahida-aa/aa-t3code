@@ -6,6 +6,7 @@
 //! `load_balancing`。
 
 mod appearance;
+mod background_activity;
 mod environments;
 mod general;
 mod maintenance;
@@ -175,12 +176,14 @@ pub fn open(s: &mut AppState) {
     s.settings_section = SettingsSection::General;
     s.settings_search.text.clear();
     s.local_env_confirm_open = false;
+    s.background_activity_dialog_open = false;
 }
 
 pub fn close(s: &mut AppState) {
     s.settings_open = false;
     s.settings_search.text.clear();
     s.local_env_confirm_open = false;
+    s.background_activity_dialog_open = false;
 }
 
 pub(crate) fn section_matches(section: SettingsSection, query: &str) -> bool {
@@ -479,7 +482,7 @@ pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mu
             body = body.child(sharing_access::view(s, p));
         }
         SettingsSection::Maintenance => {
-            body = body.child(maintenance::view(s, p));
+            body = body.child(maintenance::view(s, p, overlays));
         }
         SettingsSection::Labs => {
             body = body.child(settings_page_container(
@@ -614,6 +617,7 @@ pub fn build_dialog(s: &AppState, theme: &theme::Theme, layer: &mut Vec<El>) {
     display_select_menu(s, p, layer);
     layer.extend(page_overlays);
     local_env_confirm_dialog(s, p, layer);
+    background_activity::dialog(s, p, layer);
 }
 
 /// 初始设置状态（供 `base_state` 构造）。

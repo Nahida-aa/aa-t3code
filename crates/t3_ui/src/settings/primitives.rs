@@ -424,3 +424,96 @@ pub fn number_stepper<S: 'static>(
             move |s: &mut S, _: &mut Tx| inc(s, step as i32),
         ))
 }
+
+/// `IntervalSecondsField` 的标签与无障碍文案。
+pub struct IntervalFieldLabels {
+    pub decrease: &'static str,
+    pub input: &'static str,
+    pub increase: &'static str,
+}
+
+/// t3code `IntervalSecondsField`：`-` / 数值框 / `+` 步进控件。
+/// keys 由 `key` 派生：`{key}-decrease` / `{key}-value` / `{key}-increase`。
+pub fn interval_seconds_field<S: 'static>(
+    key: &str,
+    value: u64,
+    min: u64,
+    step: u64,
+    labels: IntervalFieldLabels,
+    p: Palette,
+    on_change: impl Fn(&mut S, u64) + Clone + 'static,
+) -> El {
+    let value_label = value.to_string();
+    row()
+        .key(format!("{key}-control"))
+        .gap(6.0)
+        .items_center()
+        .child(interval_stepper_button(
+            key,
+            "decrease",
+            "-",
+            labels.decrease,
+            value <= min,
+            p,
+            {
+                let on_change = on_change.clone();
+                move |s: &mut S, _: &mut Tx| {
+                    on_change(s, value.saturating_sub(step).max(min));
+                }
+            },
+        ))
+        .child(
+            el().key(format!("{key}-value"))
+                .w(56.0)
+                .h(28.0)
+                .radius(6.0)
+                .border(1.0, p.input)
+                .center()
+                .child(
+                    text(value_label)
+                        .font(theme::ui_font(type_::LABEL, false))
+                        .color(p.fg)
+                        .selectable(true)
+                        .selection_color(selection_color(p)),
+                ),
+        )
+        .child(interval_stepper_button(
+            key,
+            "increase",
+            "+",
+            labels.increase,
+            false,
+            p,
+            move |s: &mut S, _: &mut Tx| {
+                on_change(s, value.saturating_add(step));
+            },
+        ))
+}
+
+fn interval_stepper_button<S: 'static>(
+    key: &str,
+    suffix: &str,
+    glyph: &'static str,
+    aria_label: &'static str,
+    dimmed: bool,
+    p: Palette,
+    handler: impl Fn(&mut S, &mut Tx) + 'static,
+) -> El {
+    row()
+        .key(format!("{key}-{suffix}"))
+        .w(28.0)
+        .h(28.0)
+        .radius(6.0)
+        .border(1.0, p.input)
+        .center()
+        .fill(p.card)
+        .hover(p.hover)
+        .role("button")
+        .label(aria_label)
+        .on_press(handler)
+        .child(
+            text(glyph)
+                .font(theme::ui_font(type_::BODY, false))
+                .color(if dimmed { p.muted.alpha(0.45) } else { p.fg }),
+        )
+}

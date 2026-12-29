@@ -209,6 +209,162 @@ pub fn background_activity_override_settings(
     }
 }
 
+fn overrides_match_preset(
+    resolved: &ResolvedBackgroundActivity,
+    preset: &ResolvedBackgroundActivity,
+) -> bool {
+    resolved.automatic_git_fetch_interval_ms == preset.automatic_git_fetch_interval_ms
+        && resolved.provider_health_refresh_interval_ms
+            == preset.provider_health_refresh_interval_ms
+        && resolved.host_power_monitor_active_interval_ms
+            == preset.host_power_monitor_active_interval_ms
+        && resolved.host_power_monitor_idle_interval_ms
+            == preset.host_power_monitor_idle_interval_ms
+        && resolved.pause_when_host_locked == preset.pause_when_host_locked
+        && resolved.pause_when_host_low_power == preset.pause_when_host_low_power
+        && resolved.pause_when_client_low_power == preset.pause_when_client_low_power
+        && resolved.pause_when_on_battery == preset.pause_when_on_battery
+}
+
+/// 对齐 `resolveBackgroundActivityProfileOption`：解析出的值仍完全等于基础预设时
+/// 归一化为该预设，否则显示 `"advanced"`。
+pub fn background_activity_profile_option(resolved: &ResolvedBackgroundActivity) -> &'static str {
+    let base = preset(&resolved.profile);
+    if overrides_match_preset(resolved, &base) {
+        normalize_profile(&resolved.profile).unwrap_or(DEFAULT_BACKGROUND_ACTIVITY_PROFILE)
+    } else {
+        "advanced"
+    }
+}
+
+/// 对齐 `backgroundActivityProfileSettings`：选择预设时清空 overrides。
+pub fn background_activity_profile_settings(profile: &str) -> BackgroundActivitySettings {
+    BackgroundActivitySettings {
+        schema_version: BACKGROUND_ACTIVITY_SCHEMA_VERSION,
+        profile: normalize_profile(profile)
+            .unwrap_or(DEFAULT_BACKGROUND_ACTIVITY_PROFILE)
+            .into(),
+        base_profile: None,
+        overrides: BackgroundActivityOverrides::default(),
+    }
+}
+
+/// 对齐 `resetBackgroundActivitySettings`。
+pub fn reset_background_activity_settings() -> BackgroundActivitySettings {
+    background_activity_profile_settings(DEFAULT_BACKGROUND_ACTIVITY_PROFILE)
+}
+
+/// 对齐 `backgroundActivitySharedPolicySettings`：切换共享策略时保留自定义 overrides。
+pub fn background_activity_shared_policy_settings(
+    current: &BackgroundActivitySettings,
+    resolved: &ResolvedBackgroundActivity,
+    profile: &str,
+) -> BackgroundActivitySettings {
+    let base = normalize_profile(profile).unwrap_or(DEFAULT_BACKGROUND_ACTIVITY_PROFILE);
+    let overrides = if background_activity_profile_option(resolved) == "advanced" {
+        current.overrides.clone()
+    } else {
+        BackgroundActivityOverrides::default()
+    };
+    if overrides.is_empty() {
+        background_activity_profile_settings(base)
+    } else {
+        BackgroundActivitySettings {
+            schema_version: BACKGROUND_ACTIVITY_SCHEMA_VERSION,
+            profile: "custom".into(),
+            base_profile: Some(base.into()),
+            overrides,
+        }
+    }
+}
+
+/// 对话框各字段的 override patch（`None` 表示保留 resolved 值）。
+#[derive(Clone, Debug, Default)]
+pub struct BackgroundActivityOverridePatch {
+    pub automatic_git_fetch_interval_seconds: Option<u64>,
+    pub provider_health_refresh_interval_seconds: Option<u64>,
+    pub host_power_monitor_active_interval_seconds: Option<u64>,
+    pub host_power_monitor_idle_interval_seconds: Option<u64>,
+    pub pause_when_host_locked: Option<bool>,
+    pub pause_when_host_low_power: Option<bool>,
+    pub pause_when_client_low_power: Option<bool>,
+    pub pause_when_on_battery: Option<bool>,
+}
+
+/// 对齐 `backgroundActivityOverrideSettings` 的通用 patch：先把当前 resolved 完整写入
+/// overrides，再按 patch 覆盖对应字段。
+pub fn background_activity_override_patch(
+    current: &BackgroundActivitySettings,
+    resolved: &ResolvedBackgroundActivity,
+    patch: BackgroundActivityOverridePatch,
+) -> BackgroundActivitySettings {
+    let seconds_ms = |seconds: u64| seconds.saturating_mul(1_000);
+    let overrides = BackgroundActivityOverrides {
+        automatic_git_fetch_interval: Some(
+            patch
+                .automatic_git_fetch_interval_seconds
+                .map(seconds_ms)
+                .unwrap_or(resolved.automatic_git_fetch_interval_ms),
+        ),
+        provider_health_refresh_interval: Some(
+            patch
+                .provider_health_refresh_interval_seconds
+                .map(seconds_ms)
+                .unwrap_or(resolved.provider_health_refresh_interval_ms),
+        ),
+        host_power_monitor_active_interval: Some(
+            patch
+                .host_power_monitor_active_interval_seconds
+                .map(seconds_ms)
+                .unwrap_or(resolved.host_power_monitor_active_interval_ms),
+        ),
+        host_power_monitor_idle_interval: Some(
+            patch
+                .host_power_monitor_idle_interval_seconds
+                .map(seconds_ms)
+                .unwrap_or(resolved.host_power_monitor_idle_interval_ms),
+        ),
+        pause_when_host_locked: Some(
+            patch
+                .pause_when_host_locked
+                .unwrap_or(resolved.pause_when_host_locked),
+        ),
+        pause_when_host_low_power: Some(
+            patch
+                .pause_when_host_low_power
+                .unwrap_or(resolved.pause_when_host_low_power),
+        ),
+        pause_when_client_low_power: Some(
+            patch
+                .pause_when_client_low_power
+                .unwrap_or(resolved.pause_when_client_low_power),
+        ),
+        pause_when_on_battery: Some(
+            patch
+                .pause_when_on_battery
+                .unwrap_or(resolved.pause_when_on_battery),
+        ),
+    };
+    BackgroundActivitySettings {
+        schema_version: BACKGROUND_ACTIVITY_SCHEMA_VERSION,
+        profile: "custom".into(),
+        base_profile: Some(background_activity_base_profile(current)),
+        overrides,
+    }
+}
+
+pub fn automatic_git_fetch_interval_seconds(resolved: &ResolvedBackgroundActivity) -> u64 {
+    duration_seconds(resolved.automatic_git_fetch_interval_ms)
+}
+
+pub fn host_power_monitor_active_interval_seconds(resolved: &ResolvedBackgroundActivity) -> u64 {
+    duration_seconds(resolved.host_power_monitor_active_interval_ms)
+}
+
+pub fn host_power_monitor_idle_interval_seconds(resolved: &ResolvedBackgroundActivity) -> u64 {
+    duration_seconds(resolved.host_power_monitor_idle_interval_ms)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -282,5 +438,84 @@ mod tests {
         let reset = background_activity_override_settings(&current, &resolved, Some(None));
         assert_eq!(reset.overrides.provider_health_refresh_interval, None);
         assert_eq!(reset.profile, "custom");
+    }
+    #[test]
+    fn profile_option_normalizes_preset_and_marks_custom() {
+        let balanced = background_activity_settings_for_test("balanced");
+        assert_eq!(
+            background_activity_profile_option(&resolve_background_activity(&balanced)),
+            "balanced"
+        );
+        let custom = background_activity_override_patch(
+            &balanced,
+            &resolve_background_activity(&balanced),
+            BackgroundActivityOverridePatch {
+                automatic_git_fetch_interval_seconds: Some(45),
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            background_activity_profile_option(&resolve_background_activity(&custom)),
+            "advanced"
+        );
+        assert_eq!(
+            background_activity_profile_settings("performance").profile,
+            "performance"
+        );
+        assert_eq!(reset_background_activity_settings().profile, "balanced");
+    }
+
+    #[test]
+    fn shared_policy_preserves_custom_overrides_only_when_custom() {
+        let balanced = background_activity_settings_for_test("balanced");
+        let perf = background_activity_shared_policy_settings(
+            &balanced,
+            &resolve_background_activity(&balanced),
+            "performance",
+        );
+        assert_eq!(perf.profile, "performance");
+        assert!(perf.overrides.is_empty());
+
+        let custom = background_activity_override_patch(
+            &balanced,
+            &resolve_background_activity(&balanced),
+            BackgroundActivityOverridePatch {
+                pause_when_on_battery: Some(true),
+                ..Default::default()
+            },
+        );
+        let switched = background_activity_shared_policy_settings(
+            &custom,
+            &resolve_background_activity(&custom),
+            "battery-saver",
+        );
+        assert_eq!(switched.profile, "custom");
+        assert_eq!(switched.base_profile.as_deref(), Some("battery-saver"));
+        assert_eq!(switched.overrides.pause_when_on_battery, Some(true));
+    }
+
+    #[test]
+    fn override_patch_sets_interval_and_booleans() {
+        let current = background_activity_settings_for_test("balanced");
+        let resolved = resolve_background_activity(&current);
+        let patched = background_activity_override_patch(
+            &current,
+            &resolved,
+            BackgroundActivityOverridePatch {
+                automatic_git_fetch_interval_seconds: Some(35),
+                provider_health_refresh_interval_seconds: Some(330),
+                pause_when_on_battery: Some(true),
+                ..Default::default()
+            },
+        );
+        let next = resolve_background_activity(&patched);
+        assert_eq!(automatic_git_fetch_interval_seconds(&next), 35);
+        assert_eq!(provider_health_interval_seconds(&next), 330);
+        assert!(next.pause_when_on_battery);
+        assert!(next.pause_when_host_locked);
+    }
+
+    fn background_activity_settings_for_test(profile: &str) -> BackgroundActivitySettings {
+        background_activity_profile_settings(profile)
     }
 }

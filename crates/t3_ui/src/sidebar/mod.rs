@@ -200,13 +200,10 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
     for row_data in visible_threads {
         let selected = s.selected_thread.as_deref() == Some(row_data.id.as_str());
         let id = row_data.id.clone();
-        // t3code 默认三行布局（threadRowLayout.ts:79）：
-        // top = 项目图标 + 项目名 + 时间；middle = 标题；bottom = 状态 + provider。
-        let status_color = match row_data.status.as_str() {
-            "failed" | "error" => oklch(0.65, 0.19, 25.0),
-            "running" | "active" => oklch(0.74, 0.16, 145.0),
-            _ => st.muted,
-        };
+        // t3code 默认行布局（packages/shared/src/sidebarRowLayout.ts:49）：
+        // top = [projectIcon, projectName, spacer, time]；middle = [title]。
+        // bottom 行仅在有 environment/PR/issues/agents 等数据时出现，不硬塞状态+provider。
+        // 详见 docs/t3code/sidebar/todo.md。
         body = body.child(
             col()
                 .key(format!("thread-{}", row_data.id))
@@ -256,22 +253,6 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
                     text(row_data.title.clone())
                         .font(theme::ui_font(type_::BODY, false))
                         .color(st.fg),
-                )
-                .child(
-                    row()
-                        .w_full()
-                        .gap(6.0)
-                        .items_center()
-                        .child(
-                            text(row_data.status.clone())
-                                .font(theme::ui_font(type_::LABEL, false))
-                                .color(status_color),
-                        )
-                        .child(
-                            text(row_data.provider.clone())
-                                .font(theme::ui_font(type_::LABEL, false))
-                                .color(st.muted),
-                        ),
                 ),
         );
     }

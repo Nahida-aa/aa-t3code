@@ -22,7 +22,7 @@ use crate::prefs::{self, UiPrefs};
 use crate::settings;
 use crate::settings::{ConnectLaunch, EnvironmentsView, ServerInfo, SettingsSection};
 use t3_shared::sidebar_width::clamp_sidebar_width;
-use t3_shared::timestamp::format_thread_timestamp;
+use t3_shared::timestamp::format_compact_relative_time;
 
 pub const WINDOW_W: f32 = 1200.0;
 pub const WINDOW_H: f32 = 760.0;
@@ -62,7 +62,7 @@ pub(crate) struct ThreadRow {
     pub(crate) title: String,
     pub(crate) project_title: String,
     pub(crate) status: String,
-    pub(crate) provider: String,
+    /// 上游 `formatCompactRelativeTime` 的行右侧标签（`now` / `33m` / `3h` / `2d`）。
     pub(crate) updated_at: String,
 }
 
@@ -499,34 +499,37 @@ fn project_rows(shell: &ShellState) -> Vec<ProjectRow> {
         .collect()
 }
 
-fn thread_row(value: &serde_json::Value, shell: &ShellState, timestamp_format: &str) -> ThreadRow {
+fn thread_row(value: &serde_json::Value, shell: &ShellState, now_ms: u64) -> ThreadRow {
     let id = json_str(value, "id");
     let title = json_str(value, "title");
     let title = if title.is_empty() { id.clone() } else { title };
     let project_id = json_str(value, "projectId");
     let status = json_str(value, "status");
-    let provider = json_str(value, "providerInstanceId");
-    // ISO 时间 "2026-12-27T20:34:11.247Z" → "12-27 20:34"（对齐 t3code 行首右侧时间）
-    let updated_at = format_thread_timestamp(&json_str(value, "updatedAt"), timestamp_format);
+    // 对齐 t3code `packages/client-runtime/src/relativeTime.ts` 的
+    // `formatCompactRelativeTime`（行右侧紧凑时间 `now` / `33m` / `3h` / `2d`）。
+    let updated_at = format_compact_relative_time(&json_str(value, "updatedAt"), now_ms);
     ThreadRow {
         project_title: shell.project_title(&project_id).unwrap_or("").to_owned(),
         id,
         project_id,
         title,
         status,
-        provider,
         updated_at,
     }
 }
 
 /// 从领域状态 `ShellState` 派生视图行，并在选中线程/项目被删除时回退。
 pub(crate) fn refresh_shell_rows(s: &mut AppState) {
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
     s.projects = project_rows(&s.shell);
     s.threads = s
         .shell
         .threads
         .iter()
-        .map(|t| thread_row(t, &s.shell, &s.timestamp_format))
+        .map(|t| thread_row(t, &s.shell, now_ms))
         .collect();
     if let Some(scope) = s.project_scope.clone()
         && !s.projects.iter().any(|p| p.id == scope)
@@ -1138,7 +1141,6 @@ mod tests {
             title: "Fix Login".into(),
             project_title: "t3code".into(),
             status: "ready".into(),
-            provider: String::new(),
             updated_at: String::new(),
         };
         assert!(thread_visible(&s, &row, ""));

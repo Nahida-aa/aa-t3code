@@ -749,3 +749,12 @@
         Pause on battery 开关），`just prove` 扩展为 33 条断言，全部通过；`just check` 通过。
       - 尚待接入：Maintenance 的 Compact idle threads、Storage cleanup、Agent feedback / View diagnostics；
         Labs 的实验开关与 About 的真实版本/法律链接。
+- [x] 侧边栏对齐第一步 + 差异清单（2026-12-30）：新增 `docs/t3code/sidebar/todo.md`，逐项记录
+      与上游 `Sidebar.tsx` / `SidebarChrome.tsx` / `SidebarThreadHeader.tsx` /
+      `SidebarThreadGroup.tsx` / `SidebarThreadRow.tsx` / `threadRowLayout.ts` /
+      `relativeTime.ts` 的差异，并区分必要项与非必要项（T3 Code 字标、后退/前进箭头、
+      分组、状态徽标、footer 其余图标等列为非必要/待接入，不做无功能占位）。
+      必要改动：`t3_shared::timestamp::format_compact_relative_time` 复刻上游
+      `formatCompactRelativeTime`（`now` / `33m` / `3h` / `2d`），`ThreadRow.updated_at`
+      改用相对时间；移除线程行中硬塞的第三行 `status + provider`，对齐上游默认行布局
+      `top: [projectIcon, projectName, spacer, time]` + `middle: [title]`。

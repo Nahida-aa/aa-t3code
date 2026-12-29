@@ -1,0 +1,61 @@
+# t3code 侧边栏对齐清单
+
+对照基准：本机 t3code 桌面端 Electron（`apps/web/src/components/Sidebar.tsx`、
+`sidebar/SidebarChrome.tsx`、`sidebar/SidebarThreadHeader.tsx`、`sidebar/SidebarThreadGroup.tsx`、
+`sidebar/SidebarThreadRow.tsx`、`ui/sidebar.tsx`、`packages/shared/src/sidebarRowLayout.ts`、
+`packages/client-runtime/src/threadRowLayout.ts`、`relativeTime.ts`）。
+
+## 非必要项（记录差异，暂不实现）
+
+- [ ] **T3 Code 字标**：上游 `SidebarChrome.tsx:182-220` 顶部有 `T3Wordmark` + 灰色 `Code`；
+      我们的顶部栏只有窗口三键 + 折叠按钮。用户判定为非必要。
+- [ ] **后退/前进箭头**：上游 `SidebarChrome.tsx:92-97`、`138-180` 在字标右侧有
+      `ArrowLeftIcon` / `ArrowRightIcon` 导航按钮（带快捷键 tooltip、disabled 态）；
+      我们没有。依赖 `navigationHistory`，属于非必要Navigation 功能。
+- [ ] **折叠按钮位置**：上游 `AppSidebarLayout.tsx:397-427` 把 `SidebarTrigger` 放在
+      `data-sidebar-control` overlay（窗口三键右侧、侧边栏外），折叠后仍存在；
+      我们放在侧边栏 header 内，折叠后由 `chrome` 另一处绘制。
+- [ ] **项目范围 chip**：上游 `Sidebar.tsx:3900-3927` 在搜索行下方有
+      `Show all projects` outline chip（ListFilter + 项目名 + X，点击清空范围）；
+      我们在 projects 按钮上用橙色小点表示筛选生效。
+- [ ] **分组标题（Working / Pinned / Settled）**：上游按状态分区并带计数与折叠箭头
+      （`SidebarThreadGroup.tsx`），我们目前线程平铺无分区。
+- [ ] **状态徽标**：上游 `SidebarThreadRow.tsx:1736-1741` 的 `time` 槽位是
+      `statusNode ?? activityTime`，运行中显示 `Working 48s`、完成显示 `Done`；
+      我们用固定第三行 `status + provider`。
+- [ ] **项目范围菜单**：上游 `SidebarProjectScopeMenu.tsx`（18KB）支持多项目筛选、
+      环境过滤、添加项目、打开项目设置；我们的 `projects_menu.rs` 只有基础项目选择。
+- [ ] **更新胶囊 / 架构警告 / 宿主压力警告**：`SidebarUpdatePill.tsx`（26KB）、
+      `SidebarProviderUpdatePill.tsx`、`SidebarHostPressureWarning.tsx`。
+- [ ] **拖拽排序与项目文件夹**：`SidebarThreadGroup.tsx`（24KB）、
+      `SidebarProjectFolderHeader.tsx`、`SidebarFolderDrop.tsx`。
+- [ ] **搜索历史 / 全文消息搜索**：`SidebarSearchResults.tsx`、`SidebarRecentSearches`。
+- [ ] **桌面端特有样式**：`--workspace-topbar-height: max(40px, env(titlebar-area-height, 52px))`
+      (`index.css:199`)、`SidebarStageBackdrop`（媒体/环境识别背景）、
+      `SidebarBrandWidthProbe` 动态最小宽度。
+
+## 必要项（本轮对齐）
+
+- [x] **时间格式**：上游行右侧是紧凑相对时间 `now` / `33m` / `3h` / `2d`
+      （`packages/client-runtime/src/relativeTime.ts:95-117`、`SidebarThreadRow.tsx:212`）；
+      我们显示绝对时间 `12-29 19:07`。
+- [x] **行的第三行内容**：默认布局 `packages/shared/src/sidebarRowLayout.ts:49-62` 为
+      `top: [projectIcon, projectName, spacer, time]`、`middle: [title]`、
+      `bottom: [environment:wide, spacer, terminals, subagents, pullRequest, issues, agents]`；
+      我们在 `bottom` 无数据时硬塞 `status + provider`，应移除以对齐默认布局。
+- [x] **行/选中/hover 颜色**：已按上游 `packages/shared/src/themePalettes.ts`
+      `T3_CODE_DARK_THEME_COLORS` 对齐（JS 注入的 `--app-theme-*` 优先于 `index.css:1479`
+      的默认变量）：`sidebar_row_hover #131313`、`sidebar_row_active #1a1b1b`、
+      `sidebar_row_selected #111111`、`sidebar_muted #a3a3a3`、
+      `sidebar_fg #f1f3f7`、`sidebar_border #141414`。
+      行元数据 `--secondary-label: #8f8f8f` 与 `sidebar_muted` 的细微差异暂不单列字段。
+- [ ] **footer 图标组**：上游 `SidebarChrome.tsx:311-362` 为
+      Settings / Pull requests / Issues / Usage / Wrapped 2026 五个图标；我们只有 Settings。
+      其余 4 项依赖对应视图与 server 能力，尚无接线，按 AGENTS.md 不做无功能占位按钮。
+      图标源可从上游 `lucide-react@0.564.0` 直接取得。
+
+## 参考
+
+- 视觉对照截图：`tmp/proof/head.png`（我们的）、桌面端 Electron 实拍见
+  `docs/t3code/browser-inspection.md`。
+- 未解决的 grain 亮度差异见 `docs/issues/surface-grain-brightness.md`。

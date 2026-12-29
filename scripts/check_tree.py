@@ -1007,6 +1007,14 @@ def main() -> int:
         check("Work Codex" in " ".join(texts), "provider 列表未展示自定义 displayName")
         check("Not installed" in " ".join(texts), "Claude 详情未展示未安装状态")
         check("0 available" in " ".join(texts), "Claude 详情未展示模型数量")
+        check("providers-advanced" in by_key, "Providers 页缺少 Advanced 分组")
+        check("provider-auto-update" in by_key, "Providers Advanced 缺少自动更新行")
+        check("Automatically update provider CLIs" in " ".join(texts),
+              "Providers Advanced 缺少自动更新标题")
+        switch_a11y = a11y_nodes.get("provider-auto-update-switch")
+        check(switch_a11y is not None and switch_a11y.get("role") == "switch"
+              and "checked" in (switch_a11y.get("states") or []),
+              f"provider 自动更新开关未反映 settings.autoUpdateProviders: {switch_a11y}")
         row_el = by_key.get("provider-row-codex")
         detail_el = by_key.get("provider-detail-claudeAgent")
         if row_el and detail_el:

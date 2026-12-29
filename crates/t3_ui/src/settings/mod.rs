@@ -9,6 +9,7 @@ mod appearance;
 mod environments;
 mod general;
 mod primitives;
+mod providers;
 mod sharing_access;
 
 pub mod load_balancing;
@@ -53,6 +54,7 @@ pub enum SettingsSection {
     General,
     Appearance,
     Environments,
+    Providers,
     SharingAccess,
     Maintenance,
     Labs,
@@ -65,6 +67,7 @@ impl SettingsSection {
             Self::General => "general",
             Self::Appearance => "appearance",
             Self::Environments => "connections",
+            Self::Providers => "providers",
             Self::SharingAccess => "access",
             Self::Maintenance => "maintenance",
             Self::Labs => "labs",
@@ -77,6 +80,7 @@ impl SettingsSection {
             Self::General => "General",
             Self::Appearance => "Appearance",
             Self::Environments => "Environments",
+            Self::Providers => "Providers",
             Self::SharingAccess => "Sharing & access",
             Self::Maintenance => "Maintenance",
             Self::Labs => "Labs",
@@ -89,6 +93,7 @@ impl SettingsSection {
             Self::General => &icons::SETTINGS_2,
             Self::Appearance => &icons::PALETTE,
             Self::Environments => &icons::SERVER,
+            Self::Providers => &icons::SERVER,
             Self::SharingAccess => &icons::SHIELD_CHECK,
             Self::Maintenance => &icons::WRENCH,
             Self::Labs => &icons::FLASK_CONICAL,
@@ -102,6 +107,9 @@ impl SettingsSection {
             Self::Appearance => "appearance theme dark accent color interface",
             Self::Environments => {
                 "connections environments server url label environment id local environment local-environment restart agents remote"
+            }
+            Self::Providers => {
+                "providers agents models codex claude cursor opencode authentication installed"
             }
             Self::SharingAccess => {
                 "sharing access clients pairing link approval preview tunnel permissions"
@@ -122,6 +130,7 @@ pub(crate) const NAV_GROUPS: &[(Option<&str>, &[SettingsSection])] = &[
         None,
         &[SettingsSection::General, SettingsSection::Appearance],
     ),
+    (Some("Agents"), &[SettingsSection::Providers]),
     (
         Some("Connections"),
         &[
@@ -453,6 +462,9 @@ pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mu
         SettingsSection::Environments => {
             body = body.child(environments::view(s, p, overlays));
         }
+        SettingsSection::Providers => {
+            body = body.child(providers::view(s, p));
+        }
         SettingsSection::SharingAccess => {
             body = body.child(sharing_access::view(s, p));
         }
@@ -661,6 +673,17 @@ pub fn apply_config(s: &mut AppState, config: &ServerConfig) {
         cwd: config.cwd.clone(),
         machine_kind: resolve_environment_machine_kind(&env.platform, config.settings.as_ref()),
     };
+    s.provider_snapshot = t3_contracts::provider::ProviderSnapshot::from_config(config);
+    if let Some(selected) = &s.selected_provider_instance
+        && !s.provider_snapshot.instances.contains_key(selected)
+        && !s
+            .provider_snapshot
+            .providers
+            .iter()
+            .any(|provider| &provider.instance_id == selected)
+    {
+        s.selected_provider_instance = None;
+    }
 }
 
 /// `packages/contracts/src/server.ts:1324 resolveEnvironmentMachineKind`。
@@ -696,19 +719,21 @@ mod tests {
 
     #[test]
     fn settings_nav_matches_t3code_v0_1_18_groups() {
-        assert_eq!(NAV_GROUPS.len(), 3);
+        assert_eq!(NAV_GROUPS.len(), 4);
         assert_eq!(NAV_GROUPS[0].0, None);
-        assert_eq!(NAV_GROUPS[1].0, Some("Connections"));
+        assert_eq!(NAV_GROUPS[1].0, Some("Agents"));
+        assert_eq!(NAV_GROUPS[1].1, &[SettingsSection::Providers]);
+        assert_eq!(NAV_GROUPS[2].0, Some("Connections"));
         assert_eq!(
-            NAV_GROUPS[1].1,
+            NAV_GROUPS[2].1,
             &[
                 SettingsSection::Environments,
                 SettingsSection::SharingAccess
             ]
         );
-        assert_eq!(NAV_GROUPS[2].0, None);
+        assert_eq!(NAV_GROUPS[3].0, None);
         assert_eq!(
-            NAV_GROUPS[2].1,
+            NAV_GROUPS[3].1,
             &[
                 SettingsSection::Maintenance,
                 SettingsSection::Labs,
@@ -721,6 +746,8 @@ mod tests {
             "lucide-shield-check"
         );
         assert_eq!(SettingsSection::Environments.id(), "connections");
+        assert_eq!(SettingsSection::Providers.id(), "providers");
+        assert_eq!(SettingsSection::Providers.label(), "Providers");
         assert_eq!(SettingsSection::SharingAccess.id(), "access");
         assert_eq!(SettingsSection::SharingAccess.label(), "Sharing & access");
     }

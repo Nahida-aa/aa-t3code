@@ -131,7 +131,15 @@ prove base="":
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/timeline_demo.json" "--timeline-demo"
-    @echo "proof: head.png + tree.json + 30 条 --script 断言全部通过"
+    ./target/debug/aa-t3code-desktop \
+        --scene provider-demo \
+        --script "{{justfile_directory()}}/scripts/proof/providers_demo.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/providers_demo.json" \
+        --at 30.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/providers_demo.json" "--providers-demo"
+    @echo "proof: head.png + tree.json + 31 条 --script 断言全部通过"
     if [ -n "{{base}}" ]; then \
         git show "{{base}}:apps/desktop/src/main.rs" > /dev/null; \
         echo "base={{base}} (compare manually with head.png)"; \

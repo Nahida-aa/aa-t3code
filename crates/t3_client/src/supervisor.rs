@@ -41,6 +41,8 @@ pub enum Control {
     SelectThread(Option<String>),
     /// 发起一个一元命令 RPC；结果由 `ClientEvent::CommandResult` 回报。
     DispatchCommand { payload: Value },
+    /// 发起任意一元 RPC（如 `server.updateSettings`）。
+    RequestUnary { tag: &'static str, payload: Value },
 }
 
 /// 监管者句柄：UI 侧用它表达「当前在看哪个线程」以及发送命令。
@@ -57,6 +59,11 @@ impl SupervisorHandle {
     /// 用 `orchestration.dispatchCommand` 发送一条命令；`payload` 需自带幂等 `commandId`。
     pub fn dispatch_command(&self, payload: Value) {
         let _ = self.control.send(Control::DispatchCommand { payload });
+    }
+
+    /// 发起一元 RPC；结果由 `ClientEvent::CommandResult` 回报。
+    pub fn request_unary(&self, tag: &'static str, payload: Value) {
+        let _ = self.control.send(Control::RequestUnary { tag, payload });
     }
 }
 
@@ -117,6 +124,11 @@ fn run_with_control(
                         if let Err(e) =
                             conn.request_unary(crate::commands::DISPATCH_COMMAND, payload, None)
                         {
+                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
+                        }
+                    }
+                    Control::RequestUnary { tag, payload } => {
+                        if let Err(e) = conn.request_unary(tag, payload, None) {
                             let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
                         }
                     }

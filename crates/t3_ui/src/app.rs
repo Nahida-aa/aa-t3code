@@ -920,6 +920,7 @@ fn scene_provider_demo(s: &mut AppState) {
     s.provider_snapshot = t3_contracts::provider::ProviderSnapshot {
         providers,
         instances,
+        auto_update_providers: true,
     };
 }
 

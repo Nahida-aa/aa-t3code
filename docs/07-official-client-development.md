@@ -661,10 +661,12 @@
         补充默认开关、toggle 无损写回、状态派生单测。
       - `t3_client` 支持通用一元 RPC：`Control::RequestUnary` /
         `SupervisorHandle::request_unary` + `commands::UPDATE_SETTINGS = "server.updateSettings"`。
-      - `t3_ui` 新增 `settings/providers.rs`（Agents 分组 → Providers 导航，双栏列表 +
-        详情/模型列表/开关），`AppState` 保存 `provider_snapshot` 与
-        `selected_provider_instance`，`apply_config` 解析 snapshot；开关写回
-        `providerInstanceMutation.upsert`。
+      - `t3_ui` 新增 `settings/providers/mod.rs` + `advanced.rs`（Agents 分组 → Providers 导航，
+        双栏列表 + 详情/模型列表/启用开关；Advanced 分组接入 `settings.autoUpdateProviders`
+        开关），`AppState` 保存 `provider_snapshot`（含 `auto_update_providers`）与
+        `selected_provider_instance`，`apply_config` 解析 snapshot；provider 开关写回
+        `providerInstanceMutation.upsert`，自动更新写回 `patch.autoUpdateProviders`。
+      - `settings_row` 标题与描述补 `.wrap()`，避免长文案产生布局溢出警告。
       - 新增 `provider-demo` 场景与 `scripts/proof/providers_demo.json`，`check_tree.py --providers-demo`
         验证导航、双栏布局、点击切换 provider 详情、状态文案与模型数量；`just prove` 扩展为
         31 条断言。

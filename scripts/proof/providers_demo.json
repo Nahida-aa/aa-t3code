@@ -1,0 +1,5 @@
+[
+  {"t": 0.50, "type": "wait", "key": "providers-page", "wait_s": 30.0},
+  {"t": 0.70, "type": "tap", "key": "provider-row-claudeAgent"},
+  {"t": 1.00, "type": "wait", "key": "provider-detail-claudeAgent", "wait_s": 5.0}
+]

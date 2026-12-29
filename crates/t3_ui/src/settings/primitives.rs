@@ -149,6 +149,7 @@ pub fn settings_row(
             text(title.to_owned())
                 .font(theme::ui_font(type_::BODY, false))
                 .color(p.fg)
+                .wrap()
                 .selectable(true)
                 .selection_color(selection_color(p)),
         )
@@ -156,6 +157,7 @@ pub fn settings_row(
             text(description.to_owned())
                 .font(theme::ui_font(type_::LABEL, false))
                 .color(p.muted)
+                .wrap()
                 .selectable(true)
                 .selection_color(selection_color(p)),
         );

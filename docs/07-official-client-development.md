@@ -643,3 +643,35 @@
       `T3_CODE_DARK_THEME_COLORS.sidebar`（`#000000`）当成最终值，导致我们侧边栏与主画布同色。
       将 `t3_code_dark().sidebar` 改为 `#111111`，同步 `t3_shared`/`t3_ui` 单测、
       `check_tree.py` 侧边栏背景断言与注释；docs/08 同步实测事实。
+- [x] 更正上一条：默认 `T3 Code` 深色侧边栏回到 `#000000`（2026-12-29）：继续在真实 t3code
+      前端 DOM 上验证，发现侧边栏容器带 `data-app-sidebar`，其 `@variant dark` 作用域
+      `--card: #000; --sidebar: var(--card)` 使 `bg-sidebar` 的实际计算值是 `rgb(0, 0, 0)`，
+      上一条读到的 `#111111` 只是根级 `--sidebar`（未作用在侧边栏容器上）。因此把
+      `t3_code_dark().sidebar` 改回 `#000000` 并同步所有断言/文档；侧边栏与主画布的视觉
+      差异来自 `surface-grain`（SVG fractalNoise，opacity 0.035）与侧边栏行/边框层级。
+      Rune 可用 `Pixels` + `PixelsWrap::Repeat` 复刻该噪点纹理（当前尚未接入）。
+- [x] Settings 对齐第一阶段：Providers（2026-12-29）：
+      - 新增 `crates/t3_contracts/src/provider.rs`：`ServerProvider` / `ServerProviderAuth` /
+        `ServerProviderModel` / `ProviderInstanceConfig` / `ProviderSnapshot::from_config`，
+        `ProviderInstanceConfig` 用 `extra` flatten 保留 `environment`、`usageAccess` 等未知字段，
+        补 snapshot 解析与 Unknown 字段保留单测。
+      - 新增 `crates/t3_shared/src/provider.rs`：对齐上游 `resolveProviderInstanceEnabled`、
+        `withProviderEnabled`、`deriveProviderInstanceRows`、状态摘要（Off/Not installed/
+        Not signed in/Needs attention/Unavailable/Signed in/Ready）与 `derive_provider_rows`；
+        补充默认开关、toggle 无损写回、状态派生单测。
+      - `t3_client` 支持通用一元 RPC：`Control::RequestUnary` /
+        `SupervisorHandle::request_unary` + `commands::UPDATE_SETTINGS = "server.updateSettings"`。
+      - `t3_ui` 新增 `settings/providers.rs`（Agents 分组 → Providers 导航，双栏列表 +
+        详情/模型列表/开关），`AppState` 保存 `provider_snapshot` 与
+        `selected_provider_instance`，`apply_config` 解析 snapshot；开关写回
+        `providerInstanceMutation.upsert`。
+      - 新增 `provider-demo` 场景与 `scripts/proof/providers_demo.json`，`check_tree.py --providers-demo`
+        验证导航、双栏布局、点击切换 provider 详情、状态文案与模型数量；`just prove` 扩展为
+        31 条断言。
+      - Settings 对照审计（当前仅完成 Providers 首屏）：
+        已有面板 General / Appearance / Environments / Sharing & access / Maintenance / Labs / About
+        + 新增 Providers；上游仍缺少 Agents（Tools / Threads / Browser / Devices / Scheduled tasks）、
+        Code（Projects / Source control & issues / Worktrees）、Preferences（Chat / Diffs & PRs /
+        Keybindings / Voice / SnapShots）等，且 Maintenance/Labs/About 仍含静态占位。
+        Provider 后续待做：刷新状态/更新 CLI、新增与移除实例、登录/安装流程、模型收藏/偏好、
+        project provider overrides、usage limit sources、text generators、autoUpdate/health interval。

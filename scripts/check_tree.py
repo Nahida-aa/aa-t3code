@@ -41,6 +41,7 @@ def main() -> int:
     general_display = "--general-display" in sys.argv[1:]
     general_select_open = "--general-select-open" in sys.argv[1:]
     timeline_demo = "--timeline-demo" in sys.argv[1:]
+    provider_demo = "--providers-demo" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -164,10 +165,7 @@ def main() -> int:
         check(sidebar is not None, "缺少 sidebar 面板")
         if sidebar:
             if not appearance_theme and not appearance_light:
-                check(
-                    sidebar.get("fill") == "#111111ff",
-                    f"侧边栏背景不是 #111111: {sidebar.get('fill')}",
-                )
+                check(sidebar.get("fill") == "#000000ff", f"侧边栏背景不是纯黑: {sidebar.get('fill')}")
             check(
                 sidebar["rect"][0] == 0.0
                 and sidebar["rect"][1] == 0.0
@@ -301,6 +299,7 @@ def main() -> int:
         or general_display
         or general_select_open
         or timeline_demo
+        or provider_demo
     )
     if not settings_modes:
         check(stats is not None, "缺少状态统计行")
@@ -996,6 +995,23 @@ def main() -> int:
             mode_system is not None and mode_system.get("borderColor") == "#d4d4d8ff",
             f"System 模式卡片未恢复未选中态: {mode_system}",
         )
+    if provider_demo:
+        check("settings-view" in by_key, "Providers 场景未打开设置模态")
+        check("settings-nav-providers" in by_key, "设置导航缺少 Providers 入口")
+        check("providers-page" in by_key, "Providers 页未渲染")
+        for row in ("codex", "claudeAgent", "cursor"):
+            check(f"provider-row-{row}" in by_key, f"Providers 列表缺少 {row}")
+        check("provider-detail-claudeAgent" in by_key, "点击后未展示 Claude 详情")
+        check("provider-detail-codex" not in by_key, "切换后仍展示旧 provider 详情")
+        check("provider-switch-claudeAgent" in by_key, "Claude 详情缺少启用开关")
+        check("Work Codex" in " ".join(texts), "provider 列表未展示自定义 displayName")
+        check("Not installed" in " ".join(texts), "Claude 详情未展示未安装状态")
+        check("0 available" in " ".join(texts), "Claude 详情未展示模型数量")
+        row_el = by_key.get("provider-row-codex")
+        detail_el = by_key.get("provider-detail-claudeAgent")
+        if row_el and detail_el:
+            check(detail_el["rect"][0] >= row_el["rect"][0] + row_el["rect"][2] - 0.01,
+                  f"provider 详情未位于列表右侧双栏: row={row_el['rect']} detail={detail_el['rect']}")
     if timeline_demo:
         expected = [
             "turn-item-demo-user",
@@ -1076,6 +1092,8 @@ def main() -> int:
             (local_env_toggle, " + 关闭本地环境"),
             (local_env_cancel, " + 取消关闭本地环境"),
             (appearance_light, " + Light 外观"),
+            (timeline_demo, " + 时间线分类与 minimap"),
+            (provider_demo, " + Providers 设置"),
         ] if flag),
         "",
     )

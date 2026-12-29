@@ -121,6 +121,8 @@ pub struct AppState {
     /// 本地环境开关的确认弹窗（`Turn off/on local environment?`）。
     pub(crate) local_env_confirm_open: bool,
     pub(crate) server_info: ServerInfo,
+    pub(crate) provider_snapshot: t3_contracts::provider::ProviderSnapshot,
+    pub(crate) selected_provider_instance: Option<String>,
     /// t3code `ConnectionCatalogDocument` 与 `ClientSettings` 的本地持久化状态。
     pub(crate) env_catalog: ConnectionCatalogDocument,
     pub(crate) env_client_settings: ClientSettings,
@@ -373,6 +375,8 @@ fn state_from_prefs(
         local_environment_enabled: prefs.local_environment_enabled,
         local_env_confirm_open: false,
         server_info,
+        provider_snapshot: t3_contracts::provider::ProviderSnapshot::default(),
+        selected_provider_instance: None,
         env_catalog,
         env_client_settings,
         env_view: EnvironmentsView::from_pref(&prefs.environments_view),
@@ -666,9 +670,10 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let t = theme.tok();
     cx.titlebar_height(TITLEBAR_H);
 
-    // 全高侧边栏（theme.sidebar.bg，默认深色 #111111）+ 右侧主区域
-    // （theme.palette.bg，默认深色 #000000）：对齐 index.css 标准深色变量，
-    // 侧边栏比主画布浅一档，中间 1px 分割线全高。
+    // 全高侧边栏（theme.sidebar.bg）+ 右侧主区域（theme.palette.bg）：
+    // 默认 T3 Code 深色下两者同为 #000000（对齐 index.css `[data-app-sidebar]`
+    // 与 `:root` 深色变量），视觉层次由 `surface-grain` 噪点与侧边栏行/边框提供，
+    // 中间 1px 分割线全高。
     // 设置以模态对话框叠在会话之上（t3code AppRouteModal），会话内容仍在背景中。
     let mut layer = Vec::new();
     crate::sidebar::projects_menu::projects_menu(s, &theme, &mut layer);
@@ -847,10 +852,82 @@ fn scene_timeline_demo(s: &mut AppState) {
     }
     s.timeline.reset(items);
 }
+/// 演示/快照场景：预置 provider snapshot 并打开 Providers 设置页。
+fn scene_provider_demo(s: &mut AppState) {
+    s.rx = None;
+    s.handle = None;
+    s.projects.clear();
+    s.threads.clear();
+    s.selected_thread = None;
+    s.settings_open = true;
+    s.settings_section = crate::settings::SettingsSection::Providers;
+    s.selected_provider_instance = Some("codex".into());
+    let providers: Vec<t3_contracts::provider::ServerProvider> =
+        serde_json::from_value(serde_json::json!([
+            {
+                "instanceId": "codex",
+                "driver": "codex",
+                "displayName": "Codex",
+                "enabled": true,
+                "installed": true,
+                "version": "0.55.0",
+                "status": "ready",
+                "auth": {
+                    "status": "authenticated",
+                    "type": "chatgpt",
+                    "label": "ChatGPT Pro Subscription"
+                },
+                "models": [
+                    { "slug": "gpt-5.4", "name": "GPT-5.4", "isCustom": false, "isDefault": true },
+                    { "slug": "gpt-5.4-mini", "name": "GPT-5.4 mini", "isCustom": false }
+                ]
+            },
+            {
+                "instanceId": "claudeAgent",
+                "driver": "claudeAgent",
+                "displayName": "Claude",
+                "enabled": true,
+                "installed": false,
+                "status": "warning",
+                "auth": { "status": "unauthenticated", "type": "oauth" },
+                "models": []
+            },
+            {
+                "instanceId": "cursor",
+                "driver": "cursor",
+                "displayName": "Cursor",
+                "enabled": false,
+                "installed": true,
+                "version": "1.2.3",
+                "status": "ready",
+                "auth": { "status": "authenticated", "type": "cursor" },
+                "models": []
+            }
+        ]))
+        .unwrap();
+    let instances: std::collections::BTreeMap<
+        String,
+        t3_contracts::provider::ProviderInstanceConfig,
+    > = serde_json::from_value(serde_json::json!({
+        "codex": {
+            "driver": "codex",
+            "displayName": "Work Codex",
+            "enabled": true,
+            "usageAccess": "allowed"
+        }
+    }))
+    .unwrap();
+    s.provider_snapshot = t3_contracts::provider::ProviderSnapshot {
+        providers,
+        instances,
+    };
+}
+
 pub type UiScene = (&'static str, fn(&mut AppState));
 pub const SCENES: &[UiScene] = &[
     ("two-environments", scene_two_environments),
     ("timeline-demo", scene_timeline_demo),
+    ("provider-demo", scene_provider_demo),
 ];
 
 static CLOSED_LOAD_BALANCING_SELECT: rune_kit::SelectState = rune_kit::SelectState::new();

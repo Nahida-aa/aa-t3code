@@ -179,13 +179,14 @@ pub struct ThemePalette {
 }
 
 /// 标准深色主题：`index.css` `:root/@variant dark` 的 `--background: #000` 为主画布，
-/// `--sidebar: var(--card)` 取 `color-mix(in srgb, neutral-950 97%, white)` = `#111111`，
-/// 因此侧边栏比主画布浅一档（`getStandardThemeColors("dark")` 也把 canvas 覆盖为 `#000000`）。
+/// `[data-app-sidebar]/@variant dark` 的 `--card: #000; --sidebar: var(--card)` 同样为
+/// `#000000`（浏览器实测侧边栏 `bg-sidebar` 计算值 `rgb(0, 0, 0)`）；
+/// 侧边栏与画布的视觉差异来自 `surface-grain` 噪点与侧边栏行/边框层级。
 /// 控件边框/开关关闭轨道统一使用 `input`（上游 `border-input` / `data-unchecked:bg-input`）。
 fn t3_code_dark() -> ThemePalette {
     ThemePalette {
         canvas: "#000000",
-        sidebar: "#111111",
+        sidebar: "#000000",
         surface: "#111111",
         surface_raised: "#111111",
         surface_overlay: "#111111",
@@ -396,7 +397,7 @@ mod tests {
     fn default_palette_matches_t3_code_dark_tokens() {
         let p = ThemeId::T3Code.palette(Appearance::Dark);
         assert_eq!(p.canvas, "#000000");
-        assert_eq!(p.sidebar, "#111111");
+        assert_eq!(p.sidebar, "#000000");
         assert_eq!(p.fg, "#f5f5f5");
         assert_eq!(p.muted, "#818181");
         assert_eq!(p.icon_muted, "#818181");

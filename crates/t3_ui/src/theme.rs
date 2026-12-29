@@ -2,9 +2,9 @@
 //! `TypographySettings` 的 Color scheme、Interface、Typography 设置与调色板。
 //!
 //! 默认主题 `T3 Code` 对应 `index.css` 的标准深色变量（canvas `#000000`、
-//! sidebar `#111111`、foreground `#f5f5f5`、border `rgb(255 255 255 / 8%)`；
-//! `--sidebar: var(--card)` 取 `color-mix(in srgb, neutral-950 97%, white)`，
-//! 比纯黑主画布浅一档；`getStandardThemeColors("dark")` 也把 canvas 覆盖为 `#000000`）；
+//! sidebar `#000000`、foreground `#f5f5f5`、border `rgb(255 255 255 / 8%)`；
+//! `[data-app-sidebar]/@variant dark` 的 `--sidebar: var(--card)` = `#000000`，
+//! 与根级 `--background` 同色；视觉层次来自 `surface-grain` 噪点与侧边栏行/边框）；
 //! 内置主题 `T3 Chat` / `Grove` / `Ocean` / `Ember` / `Iris` 的颜色由
 //! `packages/shared/src/themePalettes.ts` 的 OKLCH 值预先转成 sRGB。
 
@@ -215,8 +215,8 @@ mod tests {
         let t = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Dark, 100, true);
         assert_eq!(t.appearance, Appearance::Dark);
         assert_eq!(t.palette.bg, color("#000000"));
-        assert_eq!(t.palette.nav, color("#111111"));
-        assert_eq!(t.sidebar.bg, color("#111111"));
+        assert_eq!(t.palette.nav, color("#000000"));
+        assert_eq!(t.sidebar.bg, color("#000000"));
         assert_eq!(t.palette.fg, color("#f5f5f5"));
         assert_eq!(t.palette.border, color("#191919"));
         assert_eq!(t.palette.input, color("#1e1e1e"));
@@ -276,7 +276,7 @@ mod tests {
         // 事实源：packages/shared/src/themePalettes.ts 与 themeColors.ts
         // （标准深色 canvas 由 getStandardThemeColors("dark") 覆盖为 #000000）。
         let expected: &[(ThemeId, Appearance, &str, &str)] = &[
-            (ThemeId::T3Code, Appearance::Dark, "#000000", "#111111"),
+            (ThemeId::T3Code, Appearance::Dark, "#000000", "#000000"),
             (ThemeId::T3Code, Appearance::Light, "#fcfcfc", "#fafafa"),
             (ThemeId::T3Chat, Appearance::Dark, "#1f1a24", "#171018"),
             (ThemeId::T3Chat, Appearance::Light, "#fdf7fd", "#f2e1f4"),

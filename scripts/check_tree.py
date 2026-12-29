@@ -104,6 +104,24 @@ def main() -> int:
                 abs(panel["rect"][2] - 241.0) < 0.01,
                 f"右面板宽度不是 1px 分割线 + 240pt: {panel['rect']}",
             )
+        rp_handle = by_key.get("right-panel-resize")
+        rp_divider = by_key.get("right-panel-divider")
+        check(rp_handle is not None, "缺少 right-panel-resize 手柄")
+        if rp_handle and rp_divider:
+            rp_handle_cx = rp_handle["rect"][0] + rp_handle["rect"][2] / 2.0
+            rp_divider_cx = rp_divider["rect"][0] + rp_divider["rect"][2] / 2.0
+            check(
+                abs(rp_handle_cx - rp_divider_cx) < 0.01,
+                f"右面板拖拽手柄中心未对齐分割线中心: handle={rp_handle['rect']} divider={rp_divider['rect']}",
+            )
+            rp_bar = by_key.get("right-panel-resize-bar")
+            check(rp_bar is not None and abs(rp_bar["rect"][2] - 3.0) < 0.01, "右面板悬停高亮条宽度不是 3px")
+            if rp_bar:
+                rp_bar_cx = rp_bar["rect"][0] + rp_bar["rect"][2] / 2.0
+                check(
+                    abs(rp_bar_cx - rp_divider_cx) < 0.01,
+                    f"右面板悬停高亮条中心未对齐分割线中心: bar={rp_bar['rect']} divider={rp_divider['rect']}",
+                )
 
     root = by_key.get("root")
     main = by_key.get("main")
@@ -211,6 +229,22 @@ def main() -> int:
                 handle["rect"][1] == 0.0 and abs(handle["rect"][3] - 760.0) < 0.01,
                 f"拖拽手柄不是全高: {handle['rect']}",
             )
+            if divider:
+                handle_cx = handle["rect"][0] + handle["rect"][2] / 2.0
+                divider_cx = divider["rect"][0] + divider["rect"][2] / 2.0
+                check(
+                    abs(handle_cx - divider_cx) < 0.01,
+                    f"侧边栏拖拽手柄中心未对齐分割线中心: handle={handle['rect']} divider={divider['rect']}",
+                )
+            bar = by_key.get("sidebar-resize-bar")
+            check(bar is not None and abs(bar["rect"][2] - 3.0) < 0.01, "侧边栏悬停高亮条宽度不是 3px")
+            if bar and divider:
+                bar_cx = bar["rect"][0] + bar["rect"][2] / 2.0
+                divider_cx = divider["rect"][0] + divider["rect"][2] / 2.0
+                check(
+                    abs(bar_cx - divider_cx) < 0.01,
+                    f"侧边栏悬停高亮条中心未对齐分割线中心: bar={bar['rect']} divider={divider['rect']}",
+                )
 
     composer = by_key.get("composer")
     settings_view = by_key.get("settings-view")
@@ -318,6 +352,13 @@ def main() -> int:
                 and abs(divider["rect"][3] - 760.0) < 0.01,
                 f"拖拽后分割线异常: {divider['rect']}",
             )
+            if handle:
+                handle_cx = handle["rect"][0] + handle["rect"][2] / 2.0
+                divider_cx = divider["rect"][0] + divider["rect"][2] / 2.0
+                check(
+                    abs(handle_cx - divider_cx) < 0.01,
+                    f"拖拽后侧边栏手柄中心未对齐分割线中心: handle={handle['rect']} divider={divider['rect']}",
+                )
     if settings or settings_nav or min_width:
         check(settings_view is not None, "点击 Settings 按钮后未打开设置模态对话框")
         scrim = by_key.get("settings-dialog-scrim")

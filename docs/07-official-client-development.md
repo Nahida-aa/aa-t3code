@@ -589,3 +589,12 @@
       为 `sidebar-resize` 与 `right-panel-resize` 加 `El::cursor(Cursor::ResizeEw)`（官方悬停 cursor
       API）；新增 `resize_handles_show_horizontal_resize_cursor` 单测，用 `rune::Runtime` +
       `pointer_move` 验证两个拖拽 rail 的当前光标为 `Cursor::ResizeEw`。
+
+- [x] 面板拖拽 rail 与分割线同中心（2026-12-29）：此前 `sidebar-resize` 在侧边栏右缘内 4px
+      （中心比 1px 分割线偏左 1.5px）、`right-panel-resize` 在右面板体内左侧 4px（中心比分割线
+      偏右 2.5px），悬停高亮块明显偏向一侧。新增 `crates/t3_ui/src/chrome/panel_resize.rs`
+      统一构造：15px 全高命中区（透明、`hover_group` + `Cursor::ResizeEw`）+ 3px 居中的高亮条
+      （`group_fill(border)`，分割线左右各 1px），rail 以 `center = divider_left + 0.5` 居中并作为
+      根视图 overlay 叠在主区域/面板之上，命中区可跨分割线两侧。`check_tree.py` 增加侧边栏
+      （含拖拽后）与右面板的 handle/高亮条中心与分割线中心对齐断言；Runtime 单测更名为
+      `resize_handles_center_on_dividers_and_show_resize_cursor`，覆盖分割线两侧悬停 cursor。

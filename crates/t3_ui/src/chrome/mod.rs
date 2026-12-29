@@ -1,5 +1,6 @@
 //! 视图共享 chrome：窗口按钮、侧边栏图标按钮与项目图标，以及标题栏/右面板。
 
+pub(crate) mod panel_resize;
 pub(crate) mod right_panel;
 pub(crate) mod titlebar;
 

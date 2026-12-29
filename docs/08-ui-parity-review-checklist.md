@@ -79,7 +79,11 @@
   （Rune 的 `cx.system_dark()` 不被 `set_color_scheme` 覆盖），同时 `Tx::set_color_scheme`
   仅用于同步原生 chrome。
 - Rune 的 `on_drag` 不会自动给光标；可拖拽分割线 rail 必须显式 `El::cursor(Cursor::ResizeEw)`，
-  否则悬停仍是箭头。已覆盖 `sidebar-resize` / `right-panel-resize`（单测 `resize_handles_show_horizontal_resize_cursor`）。
+  否则悬停仍是箭头。rail 统一用 `chrome::panel_resize::vertical_resize_handle`：15px 命中区 +
+  3px 居中高亮条（`hover_group`/`group_fill`），中心必须等于 1px 分割线几何中心
+  （`divider_x + 0.5`），并作为根视图 overlay 叠在面板之后（不要塞进面板内部，否则中心偏向一侧）。
+  已覆盖 `sidebar-resize` / `right-panel-resize`（单测 `resize_handles_center_on_dividers_and_show_resize_cursor`，
+  check_tree 对齐断言含拖拽后）。
 - `ConnectionsSettings` 的 `Environments` 标题行：`titleAction` = `ToggleGroup`
   `Map` / `List`（`bg-input/40 p-0.5` + `h-6 px-2.5 text-xs`），`headerAction` =
   `Add environment`；宽屏默认 Map（`pickedEnvironmentsView ?? "map"`），窄屏强制 List。

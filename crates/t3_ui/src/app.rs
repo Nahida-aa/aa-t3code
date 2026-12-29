@@ -670,6 +670,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     if s.settings_open {
         settings::build_dialog(s, &theme, &mut layer);
     }
+    let viewport_w = cx.window_size().0;
     row()
         .key("root")
         .w_full()
@@ -694,6 +695,17 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             crate::chrome::right_panel::right_panel(s, &theme)
         } else {
             el()
+        })
+        // 拖拽 rail 叠在面板与主区域之上，命中区跨分割线两侧（悬停高亮与分割线同中心）。
+        .child(if s.sidebar_open {
+            crate::sidebar::resize_handle(s, viewport_w, &theme)
+        } else {
+            el().key("sidebar-resize-closed")
+        })
+        .child(if s.right_panel_open {
+            crate::chrome::right_panel::resize_handle(s, viewport_w, &theme)
+        } else {
+            el().key("right-panel-resize-closed")
         })
         .children(layer)
 }
@@ -894,17 +906,25 @@ mod tests {
     }
 
     #[test]
-    fn resize_handles_show_horizontal_resize_cursor() {
+    fn resize_handles_center_on_dividers_and_show_resize_cursor() {
         let mut s = empty_state();
         s.right_panel_open = true;
         let sidebar_width = clamp_sidebar_width(s.sidebar_width, WINDOW_W, s.interface_font_size);
-        let right_handle_x = WINDOW_W - s.right_panel_width + 2.0;
+        // 1px 分割线中心 = 面板右缘 - 0.5；拖拽 rail 的命中区应跨分割线两侧（含主区域一侧）。
+        let sidebar_center = sidebar_width - 0.5;
+        let right_center = WINDOW_W - s.right_panel_width - 0.5;
         let mut rt = rune::Runtime::new(s, view, (WINDOW_W, WINDOW_H), rune::Env::new(true, 1.0));
         rt.frame(0.0);
-        rt.pointer_move(sidebar_width - 2.0, 100.0);
+        rt.pointer_move(sidebar_center - 4.0, 100.0);
         assert_eq!(rt.cursor(), rune::Cursor::ResizeEw);
-        rt.pointer_move(right_handle_x, 100.0);
+        rt.pointer_move(sidebar_center + 4.0, 100.0);
         assert_eq!(rt.cursor(), rune::Cursor::ResizeEw);
+        rt.pointer_move(right_center - 4.0, 100.0);
+        assert_eq!(rt.cursor(), rune::Cursor::ResizeEw);
+        rt.pointer_move(right_center + 4.0, 100.0);
+        assert_eq!(rt.cursor(), rune::Cursor::ResizeEw);
+        rt.pointer_move(600.0, 400.0);
+        assert_ne!(rt.cursor(), rune::Cursor::ResizeEw);
     }
 
     #[test]

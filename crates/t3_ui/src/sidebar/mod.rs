@@ -6,7 +6,7 @@ use crate::theme;
 use aa_ui_rune::icons;
 use rune::tok::type_;
 use rune::{
-    Color, Cursor, Cx, Drag, El, Phase, TextStyle, Tx, col, el, icon, oklch, row, text, text_input,
+    Color, Cx, Drag, El, Phase, TextStyle, Tx, col, el, icon, oklch, row, text, text_input,
 };
 use t3_shared::sidebar_width::{
     DEFAULT_SIDEBAR_WIDTH as SIDEBAR_DEFAULT_W, clamp_sidebar_width, should_collapse_on_drag,
@@ -286,41 +286,35 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
         ));
     panel = panel.child(footer);
 
-    // 1px 分隔线属于布局；4px 拖拽 rail 绝对定位压在分隔线上（默认透明，悬停高亮）。
+    // 1px 分割线属于侧边栏布局；拖拽 rail 是根视图 overlay（以分割线中心对齐，见 `resize_handle`）。
     let divider = el().key("sidebar-divider").w(1.0).h_full().fill(st.border);
-    let handle = el()
-        .key("sidebar-resize")
-        .pin(Some(width - 4.0), Some(0.0), None, Some(0.0))
-        .w(4.0)
-        .fill(Color::TRANSPARENT)
-        .hover(st.border)
-        .cursor(Cursor::ResizeEw)
-        .role("button")
-        .label("拖动调整侧边栏宽度")
-        .on_drag(move |s: &mut AppState, d: &mut Drag, _: &mut Tx| {
-            match d.phase {
-                Phase::Down => d.data = s.sidebar_width,
-                Phase::Move => {
-                    // 渲染宽度限幅；原始宽度保存在 d.data + d.dx，供拖过阈值折叠判断。
-                    s.sidebar_width =
-                        clamp_sidebar_width(d.data + d.dx, viewport_w, s.interface_font_size);
-                }
-                Phase::Up => {
-                    // 双击复位宽度（aacode SidebarResetWidth）；拖动过 4pt 不会计为双击。
-                    if d.clicks == 2 {
-                        s.sidebar_width = SIDEBAR_DEFAULT_W;
-                    } else if should_collapse_on_drag(d.data + d.dx, s.interface_font_size) {
-                        s.sidebar_open = false;
-                    }
-                    persist_ui(s);
-                }
+    row().w(width).h_full().gap(0.0).child(panel).child(divider)
+}
+
+/// 侧边栏右缘拖拽 rail：以 1px 分割线中心（`width - 0.5`）对齐，叠在根视图最上层。
+pub(crate) fn resize_handle(s: &AppState, viewport_w: f32, theme: &theme::Theme) -> El {
+    let width = clamp_sidebar_width(s.sidebar_width, viewport_w, s.interface_font_size);
+    super::chrome::panel_resize::vertical_resize_handle(
+        "sidebar-resize",
+        "拖动调整侧边栏宽度",
+        width - 0.5,
+        theme.sidebar.border,
+        move |s: &mut AppState, d: &mut Drag, _: &mut Tx| match d.phase {
+            Phase::Down => d.data = s.sidebar_width,
+            Phase::Move => {
+                // 渲染宽度限幅；原始宽度保存在 d.data + d.dx，供拖过阈值折叠判断。
+                s.sidebar_width =
+                    clamp_sidebar_width(d.data + d.dx, viewport_w, s.interface_font_size);
             }
-        });
-    row()
-        .w(width)
-        .h_full()
-        .gap(0.0)
-        .child(panel)
-        .child(divider)
-        .child(handle)
+            Phase::Up => {
+                // 双击复位宽度（aacode SidebarResetWidth）；拖动过 4pt 不会计为双击。
+                if d.clicks == 2 {
+                    s.sidebar_width = SIDEBAR_DEFAULT_W;
+                } else if should_collapse_on_drag(d.data + d.dx, s.interface_font_size) {
+                    s.sidebar_open = false;
+                }
+                persist_ui(s);
+            }
+        },
+    )
 }

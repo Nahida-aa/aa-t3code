@@ -3,7 +3,7 @@
 use crate::theme;
 use aa_ui_rune::icons;
 use rune::tok::type_;
-use rune::{Color, Cursor, Drag, El, Phase, Tx, col, el, row, text};
+use rune::{Drag, El, Phase, Tx, col, el, row, text};
 
 use crate::app::{AppState, TITLEBAR_H, persist_ui};
 
@@ -45,14 +45,7 @@ pub(crate) fn right_panel(s: &AppState, theme: &theme::Theme) -> El {
     if !right_controls.is_empty() {
         header = header.children(right_controls).child(el().w(2.0));
     }
-    let panel_w = if s.shared_panel_width {
-        s.right_panel_width
-    } else {
-        s.per_thread_panel_widths
-            .get(s.selected_thread.as_deref().unwrap_or(""))
-            .copied()
-            .unwrap_or(s.right_panel_width)
-    };
+    let panel_w = panel_width(s);
     let st = theme.sidebar;
     row()
         .key("right-panel")
@@ -76,38 +69,49 @@ pub(crate) fn right_panel(s: &AppState, theme: &theme::Theme) -> El {
                         .color(t.text_secondary)
                         .pl(12.0)
                         .pt(12.0),
-                )
-                .child(
-                    el().key("right-panel-resize")
-                        .pin(Some(0.0), Some(0.0), None, Some(0.0))
-                        .w(4.0)
-                        .h_full()
-                        .fill(Color::TRANSPARENT)
-                        .hover(st.border)
-                        .cursor(Cursor::ResizeEw)
-                        .role("button")
-                        .label("拖动调整右面板宽度")
-                        .on_drag(move |s: &mut AppState, d: &mut Drag, _: &mut Tx| {
-                            let set_w = |s: &mut AppState, w: f32| {
-                                let w = w.clamp(180.0, 480.0);
-                                if s.shared_panel_width {
-                                    s.right_panel_width = w;
-                                } else {
-                                    s.per_thread_panel_widths
-                                        .insert(s.selected_thread.clone().unwrap_or_default(), w);
-                                }
-                            };
-                            match d.phase {
-                                Phase::Down => d.data = panel_w,
-                                Phase::Move => set_w(s, d.data - d.dx),
-                                Phase::Up => {
-                                    if d.clicks == 2 {
-                                        set_w(s, 240.0);
-                                    }
-                                    persist_ui(s);
-                                }
-                            }
-                        }),
                 ),
         )
+}
+
+fn panel_width(s: &AppState) -> f32 {
+    if s.shared_panel_width {
+        s.right_panel_width
+    } else {
+        s.per_thread_panel_widths
+            .get(s.selected_thread.as_deref().unwrap_or(""))
+            .copied()
+            .unwrap_or(s.right_panel_width)
+    }
+}
+
+/// 右面板左缘拖拽 rail：以 1px 分割线中心（`viewport_w - panel_w - 0.5`）对齐，叠在根视图最上层。
+pub(crate) fn resize_handle(s: &AppState, viewport_w: f32, theme: &theme::Theme) -> El {
+    let center_x = viewport_w - panel_width(s) - 0.5;
+    super::panel_resize::vertical_resize_handle(
+        "right-panel-resize",
+        "拖动调整右面板宽度",
+        center_x,
+        theme.sidebar.border,
+        |s: &mut AppState, d: &mut Drag, _: &mut Tx| {
+            let set_w = |s: &mut AppState, w: f32| {
+                let w = w.clamp(180.0, 480.0);
+                if s.shared_panel_width {
+                    s.right_panel_width = w;
+                } else {
+                    s.per_thread_panel_widths
+                        .insert(s.selected_thread.clone().unwrap_or_default(), w);
+                }
+            };
+            match d.phase {
+                Phase::Down => d.data = panel_width(s),
+                Phase::Move => set_w(s, d.data - d.dx),
+                Phase::Up => {
+                    if d.clicks == 2 {
+                        set_w(s, 240.0);
+                    }
+                    persist_ui(s);
+                }
+            }
+        },
+    )
 }

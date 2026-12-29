@@ -43,6 +43,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `sidebar/projects_menu.rs` | Projects 范围弹出菜单 | 与侧边栏 `sidebar-projects` 锚点对应 |
 | `chat/mod.rs` / `chat/timeline.rs` / `chat/composer.rs` | 聊天统计行、timeline、消息输入与发送（`chat_view`） | 只读状态 + 回调修改；不用 `session` 命名避免与 provider session 概念混淆 |
 | `chrome/mod.rs` / `chrome/titlebar.rs` / `chrome/right_panel.rs` | 共享窗口按钮/图标按钮/项目图标；标题栏；右面板 | 共用 `chrome` 内的唯一入口 |
+| `chrome/panel_resize.rs` | 面板分割线拖拽 rail 唯一构造（15px 命中区 + 3px 居中高亮条，`Cursor::ResizeEw`；由根视图 overlay 放置） | 中心必须等于 1px 分割线中心 `left + 0.5` |
 | `settings/mod.rs` | 设置模态壳：导航、页面分发（含 Maintenance/Labs/About）、select/弹层装配、`build_dialog`、共享类型与常量；re-export `primitives` 视觉原语与 `load_balancing` 组件 | 通用行/按钮/开关走 `primitives`；不要按 key 字符串在回调里分发字段 |
 | `settings/primitives.rs` | Settings 视觉原语：`settings_group` / `settings_section*` / `settings_row` / `setting_row` / `action_button` / `switch_el*` / `folded_settings_section` / `number_stepper` / `settings_page_container` / `custom_row` / `environment_row_shell` | 通过 `t3_ui::settings::*` 导出 |
 | `settings/load_balancing.rs` | `LoadBalancingSettings` 区块组件 + `LoadPreference` 权重桶归一/摘要、`LoadBalancingHost`（`SelectState` 宿主 trait）；对齐上游 `LoadBalancingSettings.tsx`（环境数 < 2 隐藏） | |

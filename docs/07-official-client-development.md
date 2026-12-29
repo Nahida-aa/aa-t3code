@@ -540,3 +540,13 @@
         `apps/desktop/src/app/mod.rs` 声明；桌面端内部引用统一更新为 `crate::app::state_paths`，
         `main.rs` 的 `t3_ui::app` 导入改名为 `ui_app` 避免与平台 `app` 模块冲突。
       - `just check` 与 `just prove`（28 条断言）通过。
+- [x] `t3_shared` 契约与 `fs` feature 边界整理（2026-12-29）：
+      - 对齐上游 `packages/shared/src/atomicWrite.ts` 的定位（跨宿主非 GUI 共享核心，而非全端
+        浏览器安全的纯逻辑）：`t3_shared` 默认不依赖 Rune/文件系统；`atomic_write`（原子写 +
+        JSON 读写）移到可选 `fs` feature 之后，`serde_json` 改为 optional 依赖；wasm 目标启用
+        `fs` 时触发明确的 `compile_error!`。
+      - 桌面 `apps/desktop` 显式启用 `t3_shared = { ..., features = ["fs"] }`；`t3_ui` 与 web 等
+        保持默认（纯逻辑）。
+      - `just check` / `just test` 改为 `cargo test --workspace --offline`，补上此前漏跑的
+        `t3_shared` 单测（通过桌面端 feature 统一，`atomic_write` 测试一并运行）。
+      - 同步更新 `AGENTS.md`、`.agents/repo-map.md`、`.agents/conventions.md`、`docs/08` 的契约描述。

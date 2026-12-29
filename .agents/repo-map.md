@@ -9,7 +9,7 @@ apps/web/            web 客户端占位包（aa-t3code-web，wasm cdylib 结构
 crates/t3_client/   所有客户端共享的 Rust 客户端运行时（对应 t3code client-runtime）：auth、连接监管、状态机、投影、命令、onboarding、platform 文档
 crates/t3_contracts/ serde 类型：ServerConfig / ShellStreamItem / ThreadStreamItem / projection / ClientSettings
 crates/t3_protocol/ WS 帧、effect/rpc JSON 消息、分块与心跳
-crates/t3_shared/   全客户端共享的纯逻辑/数据模型（不依赖 Rune）：UiPrefs、主题色板、侧边栏宽度、项目算法、时间格式化
+crates/t3_shared/   全客户端共享的非 GUI 核心（默认不依赖 Rune/文件系统）：UiPrefs、主题色板、侧边栏宽度、项目算法、时间格式化；可选 `fs` feature 提供宿主文件持久化（仅桌面/CLI 等启用）
 crates/t3_ui/       Rune GUI 共享层：状态/视图（app、sidebar、chat、settings、chrome）与组件（theme、settings 原语、project_tile），可被桌面/web/iOS/Android 的 Rune 端共享
 aa_ui_rune/         跨项目 Rune 原语（aa-stack/packages/ui/aa_ui_rune）：icons、window_buttons、icon_button
 scripts/            proof 交互脚本与 check_tree.py 结构断言
@@ -18,10 +18,10 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 
 约束：**非渲染逻辑一律在 `crates/t3_client`**；`crates/t3_ui::app::view` 只读 `AppState`，网络/状态机在后台线程通过 `Receiver<ClientEvent>` 回传，`poll` 更新状态与视图。`t3_ui` 不直接访问桌面路径/文件系统：偏好、目录、client settings 的加载/保存由各端薄 app 实现 `t3_ui::app::UiHost` 注入。
 
-**多客户端边界**：共享 crate（`t3_contracts` / `t3_protocol` / `t3_client` / `t3_shared`）是**所有客户端**的共同基础，不得依赖 Rune、具体 UI 或无条件的桌面文件系统/原生 HTTP；平台能力由各客户端 app 适配。当前 `t3_client` 仍直接依赖原生 `ureq` / `tungstenite`，且 `t3_client::onboarding` 内含 HTTP 调用——接入 web/WASM 前应参考 `opencode-kit` 用 `[target.'cfg(target_arch = "wasm32")'.dependencies]` 或 feature 拆分传输与纯协议/状态。Rune 支持桌面、web(WASM)、iOS、Android，因此 GUI 端可共享 `t3_ui` 与共享视图/状态库；但**每个目标端仍应有独立薄 app 包**（`apps/desktop`、占位 `apps/web`、未来 `apps/ios`、`apps/android`、`apps/cli`）：web 需要 wasm `cdylib` + wasm-bindgen，iOS 需要 `staticlib` + Xcode，Android 需要 `cdylib` + Gradle，CLI 不能依赖 Rune GPU 依赖图。`apps/desktop/src/app/state_paths.rs` 与 `DesktopHost` 的文件读写是桌面端平台适配，不假定被 web/mobile/CLI 复用；共享 UI/视图从各端 app 提升到库 crate（如 `opencode-desktop` 作为 lib 被 `apps/web` 在 wasm32 依赖）。命名区分只在真实目标边界使用，共享库内靠 `cfg`/feature 处理差异。
+**多客户端边界**：共享 crate（`t3_contracts` / `t3_protocol` / `t3_client` / `t3_shared`）是**所有客户端**的共同基础，不得依赖 Rune、具体 UI 或无条件的桌面文件系统/原生 HTTP；平台能力由各客户端 app 适配。`t3_shared` 默认不启用文件系统，`atomic_write` 位于可选 `fs` feature 之后（仅桌面/CLI 等有文件系统的 app 显式开启，wasm 目标启用会触发 `compile_error!`）。当前 `t3_client` 仍直接依赖原生 `ureq` / `tungstenite`，且 `t3_client::onboarding` 内含 HTTP 调用——接入 web/WASM 前应参考 `opencode-kit` 用 `[target.'cfg(target_arch = "wasm32")'.dependencies]` 或 feature 拆分传输与纯协议/状态。Rune 支持桌面、web(WASM)、iOS、Android，因此 GUI 端可共享 `t3_ui` 与共享视图/状态库；但**每个目标端仍应有独立薄 app 包**（`apps/desktop`、占位 `apps/web`、未来 `apps/ios`、`apps/android`、`apps/cli`）：web 需要 wasm `cdylib` + wasm-bindgen，iOS 需要 `staticlib` + Xcode，Android 需要 `cdylib` + Gradle，CLI 不能依赖 Rune GPU 依赖图。`apps/desktop/src/app/state_paths.rs` 与 `DesktopHost` 的文件读写是桌面端平台适配，不假定被 web/mobile/CLI 复用；共享 UI/视图从各端 app 提升到库 crate（如 `opencode-desktop` 作为 lib 被 `apps/web` 在 wasm32 依赖）。命名区分只在真实目标边界使用，共享库内靠 `cfg`/feature 处理差异。
 
 **client-runtime 对应关系**：`crates/t3_client` 就是 t3code `packages/client-runtime` 的 Rust 对应层（纯客户端逻辑、不依赖 Rune）：`auth` ↔ 认证/发现，`connection`/`supervisor` ↔ 连接监管，`state`/`shell`/`timeline` ↔ 领域状态与投影，`commands` ↔ operations；`apps/desktop` 只做渲染与平台交互，对应上游 `apps/web` / `apps/desktop`。
-**UI 归属**：跨客户端纯逻辑/数据模型 → `crates/t3_shared`（不依赖 Rune，含 CLI 在内的所有客户端共用）；跨项目通用 Rune 原语 → `aa_ui_rune`；Rune GUI 共享状态/视图/组件与 t3code 视觉语义 → `crates/t3_ui`（绑定 Rune/rune-kit，可被桌面/web/iOS/Android 的 Rune 端共享，CLI 不用）；各端平台入口、打包与存储适配 → `apps/*` 薄包。非渲染运行时逻辑放 `t3_client`/`t3_contracts`。
+**UI 归属**：跨客户端纯逻辑/数据模型 → `crates/t3_shared`（默认不依赖 Rune/文件系统，含 CLI 在内的所有客户端共用；宿主文件持久化 `atomic_write` 由可选 `fs` feature 提供、仅桌面/CLI 等 app 开启）；跨项目通用 Rune 原语 → `aa_ui_rune`；Rune GUI 共享状态/视图/组件与 t3code 视觉语义 → `crates/t3_ui`（绑定 Rune/rune-kit，可被桌面/web/iOS/Android 的 Rune 端共享，CLI 不用）；各端平台入口、打包与存储适配 → `apps/*` 薄包。非渲染运行时逻辑放 `t3_client`/`t3_contracts`。
 
 ## apps/desktop 文件职责（薄入口 + 桌面平台适配）
 
@@ -31,7 +31,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `host.rs` | `DesktopHost` 实现 `t3_ui::app::UiHost`，把偏好/目录/client settings 读写接到桌面文件存储 | 只做平台存储适配；共享视图不含文件系统耦合 |
 | `app/mod.rs` | 桌面平台适配子模块声明（对齐上游 `apps/desktop/src/app/*`） | 只放桌面端平台适配，不放共享 UI/状态 |
 | `app/state_paths.rs` | 当前 Rune 桌面端的状态目录解析（对应上游 `DesktopStatePaths.ts`）：`~/.t3/{dev,userdata}`、`T3CODE_HOME`（支持 `~`）、测试覆盖 `AA_T3CODE_STATE` | 桌面端私有平台适配；共享 crate 与其他客户端不依赖此模块；app 内其他模块不自行读 HOME/环境变量 |
-| `prefs.rs` | 桌面端 `UiPrefs` 文件持久化（状态目录下 `ui.json`，读写走 `t3_shared::atomic_write`） | 偏好模型/校验在 `t3_shared::prefs`（`t3_ui::prefs` re-export）；有 UI 暂无消费者的字段必须写显式占位注释 |
+| `prefs.rs` | 桌面端 `UiPrefs` 文件持久化（状态目录下 `ui.json`，读写走 `t3_shared::atomic_write`） | 桌面 `Cargo.toml` 显式启用 `t3_shared` 的 `fs` feature；偏好模型/校验在 `t3_shared::prefs`（`t3_ui::prefs` re-export）；有 UI 暂无消费者的字段必须写显式占位注释 |
 | `environments.rs` | 桌面端 `ConnectionCatalogDocument` / `ClientSettings` 文件读写 | 路径来自 `crate::app::state_paths`；JSON 读写走 `t3_shared::atomic_write`；文档结构在 `t3_client::platform::storage_document`，`ClientSettings` 契约在 `t3_contracts::settings`，配对流在 `t3_client::onboarding` |
 
 ## crates/t3_ui 文件职责（Rune GUI 共享状态/视图/组件）
@@ -56,11 +56,11 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `theme.rs` | Rune 主题渲染：`t3_shared::theme` 的 hex 色板转 `Color`、`Theme::tok()`、`Palette -> rune_kit::Kit` 适配 `kit()`、`preview_colors()`、字体槽 `FontSlot` / `ui_font` / `set_active_fonts`、`color()`；re-export 共享主题偏好类型/常量 |
 | `project_tile.rs` | `project_tile_named`（颜色/算法来自 `t3_shared::project`，并 re-export 其函数与 `PROJECT_ICON_COLORS`） |
 
-## crates/t3_shared 文件职责（跨客户端纯共享层，不依赖 Rune）
+## crates/t3_shared 文件职责（跨客户端共享非 GUI 核心，默认不依赖 Rune/文件系统）
 
 | 文件 | 职责 |
 | --- | --- |
-| `atomic_write.rs` | 原子字节写 `write_file_atomically`（临时文件 + fsync + rename、Unix 权限保留、symlink 跟随、失败清理）与 JSON 文件读写 `load_json` / `save_json` / `JsonFileError`（对齐上游 `atomicWrite.ts`） |
+| `atomic_write.rs` | **可选 `fs` feature**（非默认）：原子字节写 `write_file_atomically`（临时文件 + fsync + rename、Unix 权限保留、symlink 跟随、失败清理）与 JSON 文件读写 `load_json` / `save_json` / `JsonFileError`（对齐上游 `packages/shared/src/atomicWrite.ts`）；默认关闭，web/WASM 不得启用 |
 | `prefs.rs` | `UiPrefs` 模型、默认值、合法范围校验与界面偏好常量（不触碰文件系统） |
 | `theme.rs` | `ThemeId` / `AppearanceMode` / `Appearance`、对比度/玻璃透明度常量与 `ThemePalette` 色板数据（hex 字符串） |
 | `sidebar_width.rs` | 侧边栏默认/最小宽度、视口约束与拖拽折叠判断（t3code `threadSidebarWidth.ts`） |
@@ -94,7 +94,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
   - 连接/订阅文档：`docs/internals/09_connection-runtime.md`、`10_web-ui.md`
   - 客户端状态：`packages/client-runtime/src/**`
   - 设置/侧边栏 UI：`apps/web/src/components/settings/**`、`components/sidebar/**`、`index.css`
-- Rune：`/home/aa/repos/ui_ls/learn_ls/rune/`（pin `947f29f1830b3cbe9ac3ce450c071ee974880bd3`）
+- Rune：`/home/aa/repos/ui_ls/learn_ls/rune/`（pin `d04aa428d1ea50281e3973116af439692e8b488f`）
   - 迁移指南：`REACT.md`；元素/拖拽/文本 API：`crates/rune-el/src/**`
   - headless 验证：`crates/rune-headless`、`rune/src/tooling/headless`
 - 本地参考实现：`/home/aa/repos/ide_ls/aacode/`（只读）

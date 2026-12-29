@@ -1,6 +1,6 @@
 # aa-t3code Agent 指南
 
-本仓库是**直连 t3code server 的多客户端项目**：Rune 原生桌面客户端（当前 `apps/desktop`）先落地，**web、CLI、移动端同为客户端**，初期目标是把各客户端做齐。Rune 本身支持 macOS/Windows/Linux、web(WASM)、iOS、Android，因此 Rune GUI 端可共享 `crates/t3_ui` 与应用库；CLI 不依赖 Rune。客户端运行时在 `crates/t3_client`，跨客户端纯逻辑/数据模型（偏好、主题色板、侧边栏宽度等）在 `crates/t3_shared`，各端的平台适配（状态路径、文件/存储、网络传输）通过各端 app 包与 target-specific 依赖/feature 隔离。日常主要由 agent 开发，因此把事实源、验证门槛与复用纪律写在这里；细节在 `.agents/`：
+本仓库是**直连 t3code server 的多客户端项目**：Rune 原生桌面客户端（当前 `apps/desktop`）先落地，**web、CLI、移动端同为客户端**，初期目标是把各客户端做齐。Rune 本身支持 macOS/Windows/Linux、web(WASM)、iOS、Android，因此 Rune GUI 端可共享 `crates/t3_ui` 与应用库；CLI 不依赖 Rune。客户端运行时在 `crates/t3_client`，跨客户端纯逻辑/数据模型（偏好、主题色板、侧边栏宽度等）在 `crates/t3_shared`（默认不依赖文件系统；宿主文件持久化 `atomic_write` 由可选 `fs` feature 提供，仅桌面/CLI 等有文件系统的 app 开启，web/WASM 不得开启），各端的平台适配（状态路径、文件/存储、网络传输）通过各端 app 包与 target-specific 依赖/feature 隔离。日常主要由 agent 开发，因此把事实源、验证门槛与复用纪律写在这里；细节在 `.agents/`：
 
 - `.agents/workflow.md` — 从读代码到提交的工作流原则、验证矩阵、失败处理
 - `.agents/repo-map.md` — 分层/文件地图与每一层该去哪里查上游事实
@@ -18,7 +18,7 @@
 
 - **好代码优先于最小 diff**：流程灵活但必须正确；接受并鼓励在需要时做重构级改动（跨文件、跨 crate、调整分层），不要为了少改而保留错误抽象、重复实现或临时补丁。范围由设计正确性决定，不由 diff 大小决定。
 - **先找唯一入口再写第二份**：同类 UI 元素/选项/输入框/路径解析只能有一份构造器。新增或改样式前先 `grep` 所有同类出现位置，抽公共函数再改（详见 docs/08 §1 与 `.agents/conventions.md`）。
-- **多客户端分层**：所有客户端共享 `crates/t3_contracts` / `t3_protocol` / 客户端运行时 `t3_client` / 纯逻辑与模型 `t3_shared`（不依赖 Rune）；共享 crate 不得假设单一平台（当前 `t3_client` 的 `ureq`/`tungstenite` 需按 `target_arch = "wasm32"` 等拆分，参考 opencode-kit）。**一个目标端一个薄 app 包**（桌面 `apps/desktop`、web `apps/web`、移动端 `apps/ios`/`apps/android`、CLI `apps/cli`），平台入口/打包（Xcode/Gradle/wasm-bindgen）与 target-specific 依赖放各端 app；Rune GUI 的视图/状态尽量抽到共享库（`crates/t3_ui` 及按需的 app 库），CLI 不依赖 Rune。命名区分只在真实客户端/目标边界使用，共享库内避免 `Desktop*` 前缀，用 `cfg(target_arch/os)` 与 feature 处理差异。
+- **多客户端分层**：所有客户端共享 `crates/t3_contracts` / `t3_protocol` / 客户端运行时 `t3_client` / 纯逻辑与模型 `t3_shared`（默认不依赖 Rune 或文件系统；`atomic_write` 由可选 `fs` feature 门控，桌面启用、wasm 目标启用会编译报错）；共享 crate 不得假设单一平台（当前 `t3_client` 的 `ureq`/`tungstenite` 需按 `target_arch = "wasm32"` 等拆分，参考 opencode-kit）。**一个目标端一个薄 app 包**（桌面 `apps/desktop`、web `apps/web`、移动端 `apps/ios`/`apps/android`、CLI `apps/cli`），平台入口/打包（Xcode/Gradle/wasm-bindgen）与 target-specific 依赖放各端 app；Rune GUI 的视图/状态尽量抽到共享库（`crates/t3_ui` 及按需的 app 库），CLI 不依赖 Rune。命名区分只在真实客户端/目标边界使用，共享库内避免 `Desktop*` 前缀，用 `cfg(target_arch/os)` 与 feature 处理差异。
 - **写控件前先查 rune-kit**：任何 select / 菜单 / 开关 / 弹层 / 输入框，先查 `.agents/rune-kit-components.md` 与 `rune-kit-core` 导出；能用 rune-kit 的不手写，不把重复实现放进 `t3_ui` 或 `aa_ui_rune`。t3code 组件统一用 `t3_ui::theme::kit(&palette)` 构造 `Kit`；不要写 `Kit::neutral(...)`。
 - **行为改动必须有测试**：每个 bug 修复或行为变化都补针对该场景的测试（优先用真实数据/真实路径复现）；只改实现不加测试视为未完成。
 - **不许为通过验证放宽断言**：proof 的 `check_tree.py` / `scripts/proof/*.json` 是回归保护，不是障碍。修实现或修脚本目标，不放宽期望。
@@ -49,7 +49,7 @@ just dev-hot    # rune dev 热更新开发
 | 改动类型 | 主要位置 |
 | --- | --- |
 | 协议帧 / RPC 编解码 | `crates/t3_protocol`, `crates/t3_contracts` |
-| 跨客户端纯逻辑 / 数据模型（无 Rune） | `crates/t3_shared`（`atomic_write` 原子文件写、`prefs::UiPrefs` 模型与校验、`theme` 偏好与色板数据、`sidebar_width`、`project` monogram/配色、`timestamp`） |
+| 跨客户端纯逻辑 / 数据模型（无 Rune） | `crates/t3_shared`（默认纯逻辑：`prefs::UiPrefs` 模型与校验、`theme` 偏好与色板数据、`sidebar_width`、`project` monogram/配色、`timestamp`；可选 `fs` feature 下的 `atomic_write` 原子文件写与 JSON 读写，仅桌面/CLI 等宿主启用） |
 | 连接、订阅状态机、游标、命令 | `crates/t3_client`（纯 Rust，不依赖 Rune；**所有客户端共享**，对应 t3code `packages/client-runtime`） |
 | Rune GUI 共享状态/生命周期/根视图 | `crates/t3_ui/src/app.rs`（`AppState`、`UiHost`、`poll`、`view`）；平台入口在 `apps/desktop/src/main.rs`（仅组装 `AppSpec`） |
 | Rune GUI 共享功能模块（按功能建目录） | `crates/t3_ui/src/settings/`（导航、General、Appearance、Environments 列表/`map` 地图、Sharing & access）、`sidebar/`、`chat/`、`chrome/`（偏好的纯模型/校验在 `t3_shared::prefs`，`t3_ui::prefs` 仅 re-export） |

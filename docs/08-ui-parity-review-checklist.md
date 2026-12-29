@@ -48,7 +48,7 @@
 `aa_ui_rune/src/icons.rs` 单测已覆盖 lucide 片段的描边属性。
 
 **分层路由**：新增可复用组件前先判断归属——与具体 app/t3code 无关的放 `aa_ui_rune`；
-跨客户端纯逻辑/数据模型放 `crates/t3_shared`（不依赖 Rune）；t3code Rune 视觉/语义绑定的放 `crates/t3_ui`；只供单个页面使用的留在对应 `t3_ui` 功能模块；平台入口/存储适配在各端薄 app。
+跨客户端纯逻辑/数据模型放 `crates/t3_shared`（默认不依赖 Rune/文件系统；宿主文件持久化 `atomic_write` 由可选 `fs` feature 提供、仅桌面/CLI 等 app 启用）；t3code Rune 视觉/语义绑定的放 `crates/t3_ui`；只供单个页面使用的留在对应 `t3_ui` 功能模块；平台入口/存储适配在各端薄 app。
 但在新建任何交互控件前，必须先查 rune-kit 是否已有（`.agents/rune-kit-components.md`）：
 能用 `rune_kit::Select` / `Combobox` / `Menu` / `Dialog` / `Switch` 等就不手写、也不抽到
 `t3_ui` / `aa_ui_rune`；应用内 `Kit` 一律来自 `t3_ui::theme::kit(&palette)`，禁止

@@ -12,9 +12,9 @@
 
 ## 状态与持久化
 
-- **跨客户端纯逻辑**（数据模型、校验、主题色板、几何/时间/算法、原子文件写等，不依赖 Rune）放 `crates/t3_shared`；`t3_ui` 只保留 Rune 渲染/视图/状态，且不直接读写平台存储。
+- **跨客户端纯逻辑**（数据模型、校验、主题色板、几何/时间/算法等，不依赖 Rune/文件系统）放 `crates/t3_shared`；宿主文件原子写/JSON 读写也在 `t3_shared::atomic_write`，但位于可选 `fs` feature 之后（默认不编译，仅桌面/CLI 等有文件系统的 app 开启，web/WASM 不得开启）；`t3_ui` 只保留 Rune 渲染/视图/状态，且不直接读写平台存储。
 - `AppState`（共享在 `t3_ui::app`）由 `state_from_prefs(UiPrefs, UiHost, ...)` 构造；平台存储只能通过 `UiHost` 注入，不要在 `t3_ui` 直接读写文件/路径。测试用 `UiPrefs::default()` + 内存 `UiHost`，并显式重置依赖环境的字段（`window_control_layout`、`env_catalog` 等），不要手抄 50 个字段。
-- 本地状态 JSON 落盘统一走 `t3_shared::atomic_write::{save_json, load_json}`（临时文件 + `sync_all` + rename；保留原权限与 symlink；读取/解码错误 `JsonFileError` 显式返回并由调用方打印警告），不要直接 `std::fs::write` 或 `let _ =` 吞错误；`crate::app::state_paths` 只负责目录解析。
+- 本地状态 JSON 落盘统一走 `t3_shared::atomic_write::{save_json, load_json}`（需 app 侧启用 `t3_shared` 的 `fs` feature；临时文件 + `sync_all` + rename；保留原权限与 symlink；读取/解码错误 `JsonFileError` 显式返回并由调用方打印警告），不要直接 `std::fs::write` 或 `let _ =` 吞错误；`crate::app::state_paths` 只负责目录解析。
 - 状态目录统一通过 `crate::app::state_paths::state_dir()` / `state_path(file)` 解析（默认 `~/.t3/{dev,userdata}`，`T3CODE_HOME` 支持 `~`，`AA_T3CODE_STATE` 仅作测试整目录覆盖）；不要在别处再猜扩展名或自己读 `HOME`。这是当前桌面客户端的平台适配，web/mobile/CLI 各自提供平台存储适配，不假定复用本地目录规则。
 - 一个偏好只能有一个字段承载；`UiPrefs` 曾同时存在 `interface_font_size` 与 `font_size_interface`（后者只写不读）。删除重复字段比保留兼容别名更符合当前阶段（未发布标准版，不做向后兼容 shim）。
 - 有设置 UI 但暂无渲染消费者的项：在字段上写明「显式占位 + 待哪个视图接入」，并在 `docs/07` 记载；不要假装接线。

@@ -35,8 +35,8 @@ t3_client = { path = "crates/t3_client" }
 t3_ui = { path = "crates/t3_ui" }
 
 # 与本地 rune 克隆 HEAD 保持同一 rev（aa-audio-edit 仍为旧 rev，跟进时再对齐）。
-rune = { git = "https://github.com/anomalyco/rune", rev = "d04aa428d1ea50281e3973116af439692e8b488f" }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "d04aa428d1ea50281e3973116af439692e8b488f", default-features = false }
+rune = { git = "https://github.com/anomalyco/rune", rev = "fae33333e03aef1b3c4aa2a9f8b656b482c37c19" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "fae33333e03aef1b3c4aa2a9f8b656b482c37c19", default-features = false }
 
 # 跨 app 复用的 Rune 基础组件（独立 workspace，不污染主 lock）。
 aa_ui_rune = { path = "/home/aa/repos/lib_ls/aa-stack/packages/ui/aa_ui_rune" }

@@ -717,3 +717,11 @@
       Perlin 4 octaves（baseFrequency 0.9、stitchTiles、opacity 0.035、256×256）生成
       白色低 alpha 噪点 `Pixels`，在 `sidebar::sidebar` 用 `El::pixels_tile` 平铺于侧边栏
       表面（去掉 header/footer 的不透明 fill 以免遮盖 grain），主画布保持纯色。
+- [x] Rune 升级到 `fae33333e03aef1b3c4aa2a9f8b656b482c37c19`（2026-12-29）：
+      - 同步 `Cargo.toml` 与 `aa_ui_rune/Cargo.toml` 的 rune rev；相较 `d04aa428d1` 纳入 147 个提交，
+        包括 scroll_to_bottom/focus-reveal 按 viewport 隔离、虚拟列表命中与超高行修正、Markdown
+        拖选/表格/高亮缓存、单行输入粘贴换行处理、SegmentedControl 选中描边、web canvas 滚动与首帧等。
+      - Linux `cargo check --workspace`、`just check`、`just prove`（32 条断言，含 providers/maintenance/
+        timeline/environments proof）全部通过；确认 `947f29f183` Wayland native_view_under 不再阻塞当前构建。
+      - `f45386f510` 将 rune-devtools 改为 tooling feature 门控；当前根依赖仍使用默认 feature（含
+        devtools），headless tooling 正常；后续精简 feature 时需显式保留。

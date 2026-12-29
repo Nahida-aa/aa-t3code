@@ -42,3 +42,7 @@ node <repo>/tmp/t3bin/bin.mjs auth pairing create --base-dir /home/aa/.t3 --json
 - 截图空白区域采样：侧边栏与主画布均为 `(3~4, 3~4, 3~4)`，两侧底色一致；视觉上的层次来自侧边栏行 hover/selected、输入框、边框与 1px 分割线。
 
 设置页主题卡片顺序：`STANDARD_THEME_CARDS[0]` = `T3 Code`（`id: "default"`，对应 system/light/dark 无 `data-theme-id`），第二张是 `BUILT_IN_THEMES[0]` = `t3-chat`（`T3 Chat`）。
+
+## 5. 浏览器 ≠ 桌面端的主题
+
+主题偏好存在各客户端自己的 `localStorage`（`t3code:theme-halves:v1`，见 `apps/web/src/hooks/useTheme.ts` 与 `themePalette.ts`），**桌面端和 preview 浏览器不共享**。preview 浏览器 profile 的 `localStorage` 为空，所以走默认 `T3 Code` 卡片（两侧同色 `#000000`）；桌面端的偏好在 `/home/aa/.config/t3code-v2/Local Storage/leveldb/`，其中存在自定义主题（如 `ovx-theme-*` / `Catppuccin Mocha`），因此桌面端选了非默认主题时侧边栏与主画布会不同色。对比 UI 前先在两端 `Settings → Appearance` 对齐所选主题卡片。

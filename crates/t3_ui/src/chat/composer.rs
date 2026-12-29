@@ -1,12 +1,13 @@
 //! 底部消息输入框与发送按钮。
 
 use crate::theme;
-use rune::tok::{self, type_};
+use rune::tok::type_;
 use rune::{El, TextStyle, Tx, row, text, text_input};
 
 use crate::app::AppState;
 
-pub(crate) fn composer(s: &AppState, t: &tok::Theme) -> El {
+pub(crate) fn composer(s: &AppState, theme: &theme::Theme) -> El {
+    let t = theme.tok();
     let input = text_input(
         &s.composer,
         theme::ui_font_slot(

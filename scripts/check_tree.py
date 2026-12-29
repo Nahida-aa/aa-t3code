@@ -37,6 +37,7 @@ def main() -> int:
     local_env_cancel = "--local-env-cancel" in sys.argv[1:]
     appearance = "--appearance" in sys.argv[1:]
     appearance_theme = "--appearance-theme" in sys.argv[1:]
+    appearance_light = "--appearance-light" in sys.argv[1:]
     general_display = "--general-display" in sys.argv[1:]
     general_select_open = "--general-select-open" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
@@ -106,7 +107,7 @@ def main() -> int:
 
     root = by_key.get("root")
     main = by_key.get("main")
-    if not appearance_theme:
+    if not appearance_theme and not appearance_light:
         check(root is not None and root.get("fill") == "#000000ff", "根背景不是主画布 #000000")
         check(main is not None and main.get("fill") == "#000000ff", "主区域背景不是 #000000")
 
@@ -143,7 +144,7 @@ def main() -> int:
         handle = by_key.get("sidebar-resize")
         check(sidebar is not None, "缺少 sidebar 面板")
         if sidebar:
-            if not appearance_theme:
+            if not appearance_theme and not appearance_light:
                 check(sidebar.get("fill") == "#000000ff", f"侧边栏背景不是纯黑: {sidebar.get('fill')}")
             check(
                 sidebar["rect"][0] == 0.0
@@ -159,7 +160,7 @@ def main() -> int:
                 and abs(divider["rect"][3] - 760.0) < 0.01,
                 f"分割线不是 1px 全高: {divider['rect']}",
             )
-            if not appearance_theme:
+            if not appearance_theme and not appearance_light:
                 check(
                     divider.get("fill") == "#141414ff",
                     f"分割线颜色不是 #141414: {divider.get('fill')}",
@@ -258,6 +259,7 @@ def main() -> int:
         or local_env_cancel
         or appearance
         or appearance_theme
+        or appearance_light
         or general_display
         or general_select_open
     )
@@ -362,8 +364,8 @@ def main() -> int:
         header = by_key.get("settings-header")
         if panel:
             check(
-                panel.get("borderColor") == "#141414ff",
-                f"设置模态边框未对齐 sm:border (rgb(255 255 255 / 8%) over #000): {panel.get('borderColor')}",
+                panel.get("borderColor") == "#191919ff",
+                f"设置模态边框未对齐 T3 Code dark border token (#191919): {panel.get('borderColor')}",
             )
             check(
                 abs(panel.get("radius", 0.0) - 16.0) < 0.01,
@@ -664,7 +666,7 @@ def main() -> int:
             )
             check(
                 confirm_dialog.get("fill") == "#000000ff"
-                and confirm_dialog.get("borderColor") == "#141414ff"
+                and confirm_dialog.get("borderColor") == "#191919ff"
                 and abs(confirm_dialog.get("radius", 0.0) - 16.0) < 0.01,
                 f"本地环境确认弹窗表面未对齐 AlertDialog: fill={confirm_dialog.get('fill')} border={confirm_dialog.get('borderColor')} radius={confirm_dialog.get('radius')}",
             )
@@ -687,14 +689,14 @@ def main() -> int:
         confirm_cancel = by_key.get("local-env-confirm-cancel")
         if confirm_submit:
             check(
-                confirm_submit.get("fill") == "#ef4444ff"
-                and confirm_submit.get("borderColor") == "#ef4444ff",
+                confirm_submit.get("fill") == "#fb414aff"
+                and confirm_submit.get("borderColor") == "#fb414aff",
                 f"关闭本地环境为 destructive 操作，确认按钮应为红色: fill={confirm_submit.get('fill')} border={confirm_submit.get('borderColor')}",
             )
         if confirm_cancel:
             check(
                 confirm_cancel.get("fill") == "#111111ff"
-                and confirm_cancel.get("borderColor") == "#2a2a2aff",
+                and confirm_cancel.get("borderColor") == "#1e1e1eff",
                 f"AlertDialog Cancel 按钮应为 outline 样式: fill={confirm_cancel.get('fill')} border={confirm_cancel.get('borderColor')}",
             )
         confirm_footer = by_key.get("local-env-confirm-footer")
@@ -711,7 +713,7 @@ def main() -> int:
             )
             check(
                 confirm_footer.get("fill") == "#111111ff"
-                and confirm_footer.get("borderColor") == "#141414ff",
+                and confirm_footer.get("borderColor") == "#191919ff",
                 f"确认弹窗 footer 样式异常: fill={confirm_footer.get('fill')} border={confirm_footer.get('borderColor')}",
             )
         confirm_a11y = a11y_nodes.get("local-env-confirm-dialog")
@@ -740,8 +742,8 @@ def main() -> int:
         toggled_sw = by_key.get("local-environment-switch")
         if toggled_sw:
             check(
-                toggled_sw.get("fill") == "#2b2b2bff",
-                f"关闭本地环境后开关轨道应为 off 颜色: {toggled_sw.get('fill')}",
+                toggled_sw.get("fill") == "#1e1e1eff",
+                f"关闭本地环境后开关轨道应为 off 颜色 (input token #1e1e1e): {toggled_sw.get('fill')}",
             )
         toggled_sw_a11y = a11y_nodes.get("local-environment-switch")
         check(
@@ -865,7 +867,7 @@ def main() -> int:
             lang_a11y is not None and "expanded" in (lang_a11y.get("states") or []),
             "Language 触发器打开后缺少 aria-expanded",
         )
-    if appearance or appearance_theme:
+    if appearance or appearance_theme or appearance_light:
         for key in [
             "appearance-colors-section",
             "appearance-mode-picker",
@@ -914,6 +916,40 @@ def main() -> int:
                 f"appearance-mode-{idx}" in by_key and name in texts,
                 f"Appearance 缺少外观模式 {name}",
             )
+    if appearance_light:
+        check("Light" in texts and "Appearance mode" in texts, "切换 Light 后未显示 Appearance 页签")
+        root = by_key.get("root")
+        main = by_key.get("main")
+        sidebar = by_key.get("sidebar")
+        divider = by_key.get("sidebar-divider")
+        check(
+            root is not None and root.get("fill") == "#fcfcfcff",
+            f"切换到 Light 后主画布未变为 #fcfcfc: {root.get('fill') if root else None}",
+        )
+        check(
+            main is not None and main.get("fill") == "#fcfcfcff",
+            f"切换到 Light 后主区域未变为 #fcfcfc: {main.get('fill') if main else None}",
+        )
+        check(
+            sidebar is not None and sidebar.get("fill") == "#fafafaff",
+            f"切换到 Light 后侧边栏未变为 #fafafa: {sidebar.get('fill') if sidebar else None}",
+        )
+        check(
+            divider is not None and divider.get("fill") == "#e4e4e7ff",
+            f"切换到 Light 后分割线未变为 #e4e4e7: {divider.get('fill') if divider else None}",
+        )
+        mode_light = by_key.get("appearance-mode-1")
+        mode_system = by_key.get("appearance-mode-0")
+        check(
+            mode_light is not None
+            and mode_light.get("borderColor") == "#1b4ed8ff"
+            and mode_light.get("fill") == "#f4f4f5ff",
+            f"Light 模式卡片未处于选中态: {mode_light}",
+        )
+        check(
+            mode_system is not None and mode_system.get("borderColor") == "#d4d4d8ff",
+            f"System 模式卡片未恢复未选中态: {mode_system}",
+        )
     if appearance_theme:
         check("T3 Chat" in texts, "切换主题后未选中 T3 Chat")
         root = by_key.get("root")
@@ -956,6 +992,7 @@ def main() -> int:
             (local_env_confirm, " + 本地环境确认弹窗"),
             (local_env_toggle, " + 关闭本地环境"),
             (local_env_cancel, " + 取消关闭本地环境"),
+            (appearance_light, " + Light 外观"),
         ] if flag),
         "",
     )

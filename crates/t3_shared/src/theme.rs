@@ -76,12 +76,12 @@ impl ThemeId {
     }
 }
 
-/// t3code `AppearanceMode`：`System` / `Light` / `Dark`（默认跟随系统，headless 按深色）。
+/// t3code `AppearanceMode`：`System` / `Light` / `Dark`（默认跟随系统）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AppearanceMode {
+    #[default]
     System,
     Light,
-    #[default]
     Dark,
 }
 
@@ -94,9 +94,9 @@ impl AppearanceMode {
 
     pub fn from_pref(value: &str) -> Self {
         match value {
-            "system" => Self::System,
             "light" => Self::Light,
-            _ => Self::Dark,
+            "dark" => Self::Dark,
+            _ => Self::System,
         }
     }
 
@@ -116,11 +116,19 @@ impl AppearanceMode {
         }
     }
 
-    /// 当前原生客户端没有系统外观变化订阅，System 按深色解析。
-    pub fn resolve(self) -> Appearance {
+    /// 解析实际外观：`System` 跟随宿主的 `system_dark`（Rune `cx.system_dark()`，
+    /// 与原生 `ColorScheme` / opencode `Scheme::is_dark` 一致）。
+    pub fn resolve(self, system_dark: bool) -> Appearance {
         match self {
             Self::Light => Appearance::Light,
-            Self::System | Self::Dark => Appearance::Dark,
+            Self::Dark => Appearance::Dark,
+            Self::System => {
+                if system_dark {
+                    Appearance::Dark
+                } else {
+                    Appearance::Light
+                }
+            }
         }
     }
 }
@@ -153,8 +161,6 @@ pub struct ThemePalette {
     pub icon_muted: &'static str,
     pub border: &'static str,
     pub input: &'static str,
-    pub control_border: &'static str,
-    pub switch_off: &'static str,
     pub accent: &'static str,
     pub accent_surface: &'static str,
     pub accent_fg: &'static str,
@@ -165,16 +171,16 @@ pub struct ThemePalette {
     pub success: &'static str,
     pub destructive: &'static str,
     pub sidebar_border: &'static str,
-    pub sidebar_control_surface: &'static str,
     pub sidebar_fg: &'static str,
     pub sidebar_muted: &'static str,
+    pub sidebar_row_hover: &'static str,
+    pub sidebar_row_active: &'static str,
+    pub sidebar_row_selected: &'static str,
 }
 
-/// `:root` + `@variant dark` (`index.css:1470-1491`) + 模态边框 `--border`。
-/// `:root` + `@variant dark` (`index.css:1398-1442`) 与
-/// `[data-app-sidebar]` `@variant dark` (`index.css:1470-1491`)：
-/// 主画布和侧边栏都是纯黑 `#000`（注释明确 "The canvas is true black, matching the sidebar"），
-/// 8% 白边框 `#141414`，卡片 `#111111`，侧边栏控件底色 `#0a0a0a`。
+/// `T3_CODE_DARK_THEME_COLORS`（`themePalettes.ts`）与 `getStandardThemeColors("dark")`
+/// 覆盖后的主画布：canvas 保持纯黑 `#000000`（与侧边栏一致），
+/// 控件边框/开关关闭轨道统一使用 `input`（上游 `border-input` / `data-unchecked:bg-input`）。
 fn t3_code_dark() -> ThemePalette {
     ThemePalette {
         canvas: "#000000",
@@ -183,55 +189,56 @@ fn t3_code_dark() -> ThemePalette {
         surface_raised: "#111111",
         surface_overlay: "#111111",
         fg: "#f5f5f5",
-        muted: "#a3a3a3",
-        icon_muted: "#8a8a8a",
-        border: "#141414",
-        input: "#2e2e2e",
-        control_border: "#2a2a2a",
-        switch_off: "#2b2b2b",
+        muted: "#818181",
+        icon_muted: "#818181",
+        border: "#191919",
+        input: "#1e1e1e",
         accent: "#346bf1",
-        accent_surface: "#191a1d",
-        accent_fg: "#f7f9ff",
-        action: "#8b9cff",
-        action_fg: "#000000",
+        accent_surface: "#141414",
+        accent_fg: "#ffffff",
+        action: "#346bf1",
+        action_fg: "#ffffff",
         hover: "#141414",
         selected: "#111111",
         success: "#10b981",
-        destructive: "#ef4444",
+        destructive: "#fb414a",
         sidebar_border: "#141414",
-        sidebar_control_surface: "#0a0a0a",
         sidebar_fg: "#f1f3f7",
         sidebar_muted: "#a3a3a3",
+        sidebar_row_hover: "#131313",
+        sidebar_row_active: "#1a1b1b",
+        sidebar_row_selected: "#111111",
     }
 }
 
+/// `T3_CODE_LIGHT_THEME_COLORS`（`themePalettes.ts`）。
 fn t3_code_light() -> ThemePalette {
     ThemePalette {
         canvas: "#fcfcfc",
         sidebar: "#fafafa",
         surface: "#ffffff",
-        surface_raised: "#f4f4f5",
+        surface_raised: "#fcfcfc",
         surface_overlay: "#ffffff",
-        fg: "#18181b",
-        muted: "#71717a",
-        icon_muted: "#71717a",
+        fg: "#27272a",
+        muted: "#71717b",
+        icon_muted: "#71717b",
         border: "#e4e4e7",
         input: "#d4d4d8",
-        control_border: "#d4d4d8",
-        switch_off: "#d4d4d8",
-        accent: "#4f46e5",
+        accent: "#1b4ed8",
         accent_surface: "#f4f4f5",
         accent_fg: "#ffffff",
-        action: "#4f46e5",
+        action: "#1b4ed8",
         action_fg: "#ffffff",
         hover: "#f4f4f5",
-        selected: "#f4f4f5",
+        selected: "#fafafa",
         success: "#10b981",
-        destructive: "#dc2626",
+        destructive: "#fb2c36",
         sidebar_border: "#e4e4e7",
-        sidebar_control_surface: "#f4f4f5",
-        sidebar_fg: "#18181b",
-        sidebar_muted: "#71717a",
+        sidebar_fg: "#27272a",
+        sidebar_muted: "#71717b",
+        sidebar_row_hover: "#fcfcfc",
+        sidebar_row_active: "#ffffff",
+        sidebar_row_selected: "#ffffff",
     }
 }
 
@@ -266,8 +273,6 @@ fn tinted(
         icon_muted,
         border,
         input,
-        control_border: input,
-        switch_off: input,
         accent,
         accent_surface,
         accent_fg,
@@ -278,9 +283,11 @@ fn tinted(
         success: "#10b981",
         destructive: "#ef4444",
         sidebar_border,
-        sidebar_control_surface: sidebar_control,
         sidebar_fg: fg,
         sidebar_muted: icon_muted,
+        sidebar_row_hover: sidebar_control,
+        sidebar_row_active: sidebar_control,
+        sidebar_row_selected: sidebar_control,
     }
 }
 
@@ -373,12 +380,64 @@ mod tests {
     }
 
     #[test]
+    fn appearance_mode_resolve_follows_system_or_explicit() {
+        assert_eq!(AppearanceMode::System.resolve(true), Appearance::Dark);
+        assert_eq!(AppearanceMode::System.resolve(false), Appearance::Light);
+        assert_eq!(AppearanceMode::Light.resolve(true), Appearance::Light);
+        assert_eq!(AppearanceMode::Light.resolve(false), Appearance::Light);
+        assert_eq!(AppearanceMode::Dark.resolve(true), Appearance::Dark);
+        assert_eq!(AppearanceMode::Dark.resolve(false), Appearance::Dark);
+        assert_eq!(AppearanceMode::default(), AppearanceMode::System);
+        assert_eq!(AppearanceMode::from_pref("unknown"), AppearanceMode::System);
+    }
+
+    #[test]
     fn default_palette_matches_t3_code_dark_tokens() {
         let p = ThemeId::T3Code.palette(Appearance::Dark);
         assert_eq!(p.canvas, "#000000");
         assert_eq!(p.sidebar, "#000000");
         assert_eq!(p.fg, "#f5f5f5");
-        assert_eq!(p.border, "#141414");
+        assert_eq!(p.muted, "#818181");
+        assert_eq!(p.icon_muted, "#818181");
+        assert_eq!(p.border, "#191919");
+        assert_eq!(p.input, "#1e1e1e");
+        assert_eq!(p.accent, "#346bf1");
+        assert_eq!(p.action, "#346bf1");
+        assert_eq!(p.accent_fg, "#ffffff");
+        assert_eq!(p.action_fg, "#ffffff");
+        assert_eq!(p.accent_surface, "#141414");
+        assert_eq!(p.hover, "#141414");
+        assert_eq!(p.selected, "#111111");
+        assert_eq!(p.destructive, "#fb414a");
+        assert_eq!(p.sidebar_border, "#141414");
+        assert_eq!(p.sidebar_fg, "#f1f3f7");
+        assert_eq!(p.sidebar_muted, "#a3a3a3");
+        assert_eq!(p.sidebar_row_hover, "#131313");
+        assert_eq!(p.sidebar_row_active, "#1a1b1b");
+        assert_eq!(p.sidebar_row_selected, "#111111");
         assert_eq!(p.success, "#10b981");
+    }
+
+    #[test]
+    fn light_palette_matches_t3_code_light_tokens() {
+        let p = ThemeId::T3Code.palette(Appearance::Light);
+        assert_eq!(p.canvas, "#fcfcfc");
+        assert_eq!(p.sidebar, "#fafafa");
+        assert_eq!(p.surface, "#ffffff");
+        assert_eq!(p.surface_raised, "#fcfcfc");
+        assert_eq!(p.fg, "#27272a");
+        assert_eq!(p.muted, "#71717b");
+        assert_eq!(p.border, "#e4e4e7");
+        assert_eq!(p.input, "#d4d4d8");
+        assert_eq!(p.accent, "#1b4ed8");
+        assert_eq!(p.action, "#1b4ed8");
+        assert_eq!(p.accent_surface, "#f4f4f5");
+        assert_eq!(p.selected, "#fafafa");
+        assert_eq!(p.destructive, "#fb2c36");
+        assert_eq!(p.sidebar_border, "#e4e4e7");
+        assert_eq!(p.sidebar_fg, "#27272a");
+        assert_eq!(p.sidebar_row_hover, "#fcfcfc");
+        assert_eq!(p.sidebar_row_active, "#ffffff");
+        assert_eq!(p.sidebar_row_selected, "#ffffff");
     }
 }

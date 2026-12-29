@@ -146,7 +146,7 @@ pub(crate) fn environment_row(data: EnvironmentRowData<'_>, p: Palette) -> El {
 }
 
 /// t3code `EnvironmentRow` 的 `MenuPopup`：Rename / Routes / Remove from this device。
-pub(crate) fn env_more_menu(s: &AppState, layer: &mut Vec<El>) {
+pub(crate) fn env_more_menu(s: &AppState, p: Palette, layer: &mut Vec<El>) {
     let Some((env_id, anchor)) = s.env_routes_open.clone() else {
         return;
     };
@@ -190,7 +190,7 @@ pub(crate) fn env_more_menu(s: &AppState, layer: &mut Vec<El>) {
             s.env_routes_open = None;
         })
         .on_close(|s: &mut AppState| s.env_routes_open = None)
-        .build(&crate::theme::kit(&s.theme().palette), layer);
+        .build(&crate::theme::kit(&p), layer);
 }
 
 pub(crate) fn env_action_button(
@@ -227,7 +227,7 @@ pub(crate) fn env_text_field(
                 .h(32.0)
                 .px(10.0)
                 .radius(6.0)
-                .border(1.0, p.control_border)
+                .border(1.0, p.input)
                 .items_center()
                 .child(
                     text_input(field, TextStyle::new(13.0, 400.0))

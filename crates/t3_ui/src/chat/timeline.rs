@@ -1,13 +1,14 @@
 //! 会话 timeline：t3code `Timeline` 的静态消息区（统计行 + 线程行）。
 
 use crate::theme;
-use rune::tok::{self, type_};
+use rune::tok::type_;
 use rune::{El, col, text};
 use rune_kit::Markdown;
 
 use crate::app::AppState;
 
-pub(crate) fn timeline(s: &AppState, t: &tok::Theme) -> El {
+pub(crate) fn timeline(s: &AppState, theme: &theme::Theme) -> El {
+    let t = theme.tok();
     let mut col_el = col()
         .key("timeline")
         .w_full()
@@ -23,7 +24,7 @@ pub(crate) fn timeline(s: &AppState, t: &tok::Theme) -> El {
                 .color(t.text_secondary),
         );
     }
-    let kit = theme::kit(&s.theme().palette);
+    let kit = theme::kit(&theme.palette);
     for (idx, item) in s.timeline.items.iter().enumerate() {
         let label = item.item.label().to_owned();
         let md = item.item.markdown();

@@ -1,7 +1,7 @@
 //! 聊天主区域：统计行、timeline 与 composer 的组合。
 
 use crate::theme;
-use rune::tok::{self, type_};
+use rune::tok::type_;
 use rune::{El, col, row, text};
 
 use crate::app::AppState;
@@ -12,7 +12,8 @@ mod timeline;
 use self::composer::composer;
 use self::timeline::timeline;
 
-pub(crate) fn chat_view(s: &AppState, t: &tok::Theme) -> El {
+pub(crate) fn chat_view(s: &AppState, theme: &theme::Theme) -> El {
+    let t = theme.tok();
     col()
         .key("chat-view")
         .w_full()
@@ -56,8 +57,8 @@ pub(crate) fn chat_view(s: &AppState, t: &tok::Theme) -> El {
                         .grow(1.0)
                         .min_h(0.0)
                         .gap(10.0)
-                        .child(timeline(s, t)),
+                        .child(timeline(s, theme)),
                 )
-                .child(composer(s, t)),
+                .child(composer(s, theme)),
         )
 }

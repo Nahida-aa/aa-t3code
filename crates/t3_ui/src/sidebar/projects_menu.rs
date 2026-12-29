@@ -5,12 +5,13 @@ use rune::{Align, Color, El, Side, Tx, el, icon, row, text};
 use rune_kit::{PopupItem, PopupList};
 
 use crate::app::{AppState, select_project_scope};
+use crate::theme::Theme;
 
 use crate::chrome::project_tile;
 
 /// t3code `SidebarProjectScopeMenu`：锚定在 Projects 按钮下方的弹出菜单。
 /// `baseKeys` 顺序为 Add project、All projects、各项目（含 monogram 与选中标记）。
-pub(crate) fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
+pub(crate) fn projects_menu(s: &AppState, theme: &Theme, layer: &mut Vec<El>) {
     if !s.projects_menu_open {
         return;
     }
@@ -33,7 +34,7 @@ pub(crate) fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
                             .size(8.0, 8.0)
                             .radius(4.0)
                             .fill(if s.project_scope.is_none() {
-                                s.theme().palette.action
+                                theme.palette.action
                             } else {
                                 Color::TRANSPARENT
                             }),
@@ -69,5 +70,5 @@ pub(crate) fn projects_menu(s: &AppState, layer: &mut Vec<El>) {
             }
         })
         .on_close(|s: &mut AppState| s.projects_menu_open = false)
-        .build(&crate::theme::kit(&s.theme().palette), layer);
+        .build(&crate::theme::kit(&theme.palette), layer);
 }

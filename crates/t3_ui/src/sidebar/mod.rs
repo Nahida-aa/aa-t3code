@@ -4,7 +4,7 @@ pub(crate) mod projects_menu;
 
 use crate::theme;
 use aa_ui_rune::icons;
-use rune::tok::{self, type_};
+use rune::tok::type_;
 use rune::{
     Color, Cx, Drag, El, Phase, TextStyle, Tx, col, el, icon, oklch, row, text, text_input,
 };
@@ -129,10 +129,10 @@ fn sidebar_search_row(s: &AppState, st: theme::SidebarStyle) -> El {
 /// 左侧栏：对齐 t3code 桌面侧边栏——
 /// 纯黑背景、独立于主画布的 1px 全高分割线、固定顶部 chrome 与底部 footer，
 /// 仅项目/线程列表滚动；右缘 rail 可拖拽宽度（双击复位、拖过阈值折叠）。
-pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El {
+pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme) -> El {
     let viewport_w = cx.window_size().0;
     let width = clamp_sidebar_width(s.sidebar_width, viewport_w, s.interface_font_size);
-    let st = s.theme().sidebar;
+    let st = theme.sidebar;
     let panel_w = (width - 1.0).max(0.0);
     let mut panel = col()
         .key("sidebar")
@@ -152,7 +152,7 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, t: &tok::Theme) -> El
         .fill(st.bg)
         .window_drag();
     // 左侧窗口按钮按系统布局插入（aacode 由 sidebar_header 画该侧按钮）。
-    let left_controls = caption_buttons(s, t, false);
+    let left_controls = caption_buttons(s, theme, false);
     if !left_controls.is_empty() {
         header = header.children(left_controls).child(el().w(2.0));
     }

@@ -550,3 +550,31 @@
       - `just check` / `just test` 改为 `cargo test --workspace --offline`，补上此前漏跑的
         `t3_shared` 单测（通过桌面端 feature 统一，`atomic_write` 测试一并运行）。
       - 同步更新 `AGENTS.md`、`.agents/repo-map.md`、`.agents/conventions.md`、`docs/08` 的契约描述。
+
+- [x] 外观/主题系统对齐 t3code 最新 token（2026-12-29）：
+      - `AppearanceMode` 默认改为 `System`（未知偏好值回退 `System`），`resolve(system_dark)` 与
+        Rune `cx.system_dark()`（始终保持 OS 外观、不被 `ColorScheme` 覆盖）/上游 `Scheme::is_dark`
+        一致；`view` 每帧按 `s.theme(cx.system_dark())` 解析；`Appearance` 模式卡片点击同时
+        `Tx::set_color_scheme(theme::color_scheme(mode))` 同步原生 chrome；桌面入口启动时在非
+        headless 下按 `ui.json` 的 `appearance_mode` 调 `.color_scheme(...)`（headless 固定
+        `ColorScheme::System`，保持 proof 可重复）。
+      - 移除 `ThemeColors` 中间层，`Theme { palette, sidebar, appearance }` 直接由 `ThemePalette`
+        构造；删除重复 token `control_border` / `switch_off` / `sidebar_control_surface`，控件统一
+        使用 `Palette.input`（对齐上游 `border-input` 与 `switch data-unchecked:bg-input`），侧边栏
+        行状态独立为 `sidebar_row_hover/active/selected`。
+      - T3 Code 深/浅色 token 对齐 `T3_CODE_DARK_THEME_COLORS` / `T3_CODE_LIGHT_THEME_COLORS`
+        （dark canvas 保持 web `getStandardThemeColors("dark")` 覆盖的 `#000000`）：dark
+        `muted #818181`、`border #191919`、`input #1e1e1e`、`accent/action #346bf1`、
+        `accent_surface/hover #141414`、`destructive #fb414a`、sidebar row `#131313/#1a1b1b/#111111`，
+        `sidebar_border #141414`；light `canvas #fcfcfc`、`sidebar #fafafa`、`fg #27272a`、
+        `border #e4e4e7`、`accent #1b4ed8`、`destructive #fb2c36`、sidebar row
+        `#fcfcfc/#ffffff/#ffffff`。`apply_contrast` 对齐 `appearanceContrast.ts`
+        （`base=min(c,100)%`、`border-boost=max(c-100,0)/4%`），作用于 `border/input/divider` 与
+        `sidebar.border`。
+      - `Theme::from_prefs(..., system_dark)` / `color_scheme()` / `AppState::theme(system_dark)`
+        显式穿透；所有视图改为接收 `&Theme`（settings 子页接收 `Palette`），不再在视图内隐式读
+        全局偏好。
+      - proof/`check_tree.py` 同步新 token：settings/确认弹窗边框 `#191919`、destructive 按钮
+        `#fb414a`、outline 按钮边框与开关关闭轨道 `#1e1e1e`；新增 `appearance_light` proof
+        （点击 Light 模式卡片，断言 light canvas/sidebar/divider 与选中态）；`just check` 与
+        `just prove`（29 条断言）通过。

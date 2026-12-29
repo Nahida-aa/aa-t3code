@@ -6,7 +6,7 @@
 //! 内置主题 `T3 Chat` / `Grove` / `Ocean` / `Ember` / `Iris` 的颜色由
 //! `packages/shared/src/themePalettes.ts` 的 OKLCH 值预先转成 sRGB。
 
-use rune::{Color, tok};
+use rune::{Color, ColorScheme, tok};
 use rune_kit::{Kit, Radius, StateColors};
 
 pub use t3_shared::theme::{
@@ -20,37 +20,16 @@ pub fn color(hex_value: &str) -> Color {
     rune::hex(hex_value).expect("hard-coded hex color")
 }
 
-/// 实际用于渲染的一组颜色（对应 t3code `--app-theme-*` 与语义 token）。
-#[derive(Clone, Copy, Debug)]
-pub struct ThemeColors {
-    pub canvas: Color,
-    pub sidebar: Color,
-    pub surface: Color,
-    pub surface_raised: Color,
-    pub surface_overlay: Color,
-    pub fg: Color,
-    pub muted: Color,
-    pub icon_muted: Color,
-    pub border: Color,
-    pub input: Color,
-    pub control_border: Color,
-    pub switch_off: Color,
-    pub accent: Color,
-    pub accent_surface: Color,
-    pub accent_fg: Color,
-    pub action: Color,
-    pub action_fg: Color,
-    pub hover: Color,
-    pub selected: Color,
-    pub success: Color,
-    pub destructive: Color,
-    pub sidebar_border: Color,
-    pub sidebar_control_surface: Color,
-    pub sidebar_fg: Color,
-    pub sidebar_muted: Color,
+/// 把 `AppearanceMode` 映射到原生窗口 `ColorScheme`（同步标题栏/原生 chrome 明暗）。
+pub fn color_scheme(mode: AppearanceMode) -> ColorScheme {
+    match mode {
+        AppearanceMode::System => ColorScheme::System,
+        AppearanceMode::Light => ColorScheme::Light,
+        AppearanceMode::Dark => ColorScheme::Dark,
+    }
 }
 
-/// 设置页使用的调色板（从 `ThemeColors` 派生，避免第二套配色）。
+/// 设置页使用的调色板（直接由 `ThemePalette` 构造，避免第二套配色）。
 #[derive(Clone, Copy)]
 pub struct Palette {
     pub bg: Color,
@@ -68,8 +47,6 @@ pub struct Palette {
     pub surface_overlay: Color,
     pub border: Color,
     pub input: Color,
-    pub control_border: Color,
-    pub switch_off: Color,
     pub action: Color,
     pub action_fg: Color,
     pub accent_fg: Color,
@@ -78,30 +55,28 @@ pub struct Palette {
 }
 
 impl Palette {
-    pub fn from_colors(c: ThemeColors) -> Self {
+    pub fn from_palette(src: ThemePalette) -> Self {
         Self {
-            bg: c.canvas,
-            nav: c.sidebar,
-            divider: c.sidebar_border,
-            fg: c.fg,
-            muted: c.muted,
-            icon_muted: c.icon_muted,
-            hover: c.hover,
-            selected: c.selected,
-            card: c.surface,
-            accent: c.accent,
-            accent_surface: c.accent_surface,
-            surface_raised: c.surface_raised,
-            surface_overlay: c.surface_overlay,
-            border: c.border,
-            input: c.input,
-            control_border: c.control_border,
-            switch_off: c.switch_off,
-            action: c.action,
-            action_fg: c.action_fg,
-            accent_fg: c.accent_fg,
-            success: c.success,
-            destructive: c.destructive,
+            bg: color(src.canvas),
+            nav: color(src.sidebar),
+            divider: color(src.sidebar_border),
+            fg: color(src.fg),
+            muted: color(src.muted),
+            icon_muted: color(src.icon_muted),
+            hover: color(src.hover),
+            selected: color(src.selected),
+            card: color(src.surface),
+            accent: color(src.accent),
+            accent_surface: color(src.accent_surface),
+            surface_raised: color(src.surface_raised),
+            surface_overlay: color(src.surface_overlay),
+            border: color(src.border),
+            input: color(src.input),
+            action: color(src.action),
+            action_fg: color(src.action_fg),
+            accent_fg: color(src.accent_fg),
+            success: color(src.success),
+            destructive: color(src.destructive),
         }
     }
 }
@@ -119,15 +94,15 @@ pub struct SidebarStyle {
 }
 
 impl SidebarStyle {
-    pub fn from_colors(c: ThemeColors) -> Self {
+    pub fn from_palette(src: ThemePalette) -> Self {
         Self {
-            bg: c.sidebar,
-            fg: c.sidebar_fg,
-            muted: c.sidebar_muted,
-            border: c.sidebar_border,
-            hover: c.sidebar_control_surface,
-            active: c.sidebar_control_surface,
-            selected: c.sidebar_control_surface,
+            bg: color(src.sidebar),
+            fg: color(src.sidebar_fg),
+            muted: color(src.sidebar_muted),
+            border: color(src.sidebar_border),
+            hover: color(src.sidebar_row_hover),
+            active: color(src.sidebar_row_active),
+            selected: color(src.sidebar_row_selected),
         }
     }
 }
@@ -135,107 +110,98 @@ impl SidebarStyle {
 /// 当前主题会话（由 `UiPrefs` 构造，供 `view` 与 `settings` 共用）。
 #[derive(Clone, Copy)]
 pub struct Theme {
-    pub colors: ThemeColors,
     pub palette: Palette,
     pub sidebar: SidebarStyle,
+    pub appearance: Appearance,
 }
 
 impl Theme {
-    pub fn from_prefs(theme: ThemeId, mode: AppearanceMode, contrast: u8) -> Self {
-        let colors = resolved_colors(theme, mode.resolve());
-        let colors = apply_contrast(colors, contrast);
+    pub fn from_prefs(
+        theme: ThemeId,
+        mode: AppearanceMode,
+        contrast: u8,
+        system_dark: bool,
+    ) -> Self {
+        let appearance = mode.resolve(system_dark);
+        let palette = Palette::from_palette(theme.palette(appearance));
+        let sidebar = SidebarStyle::from_palette(theme.palette(appearance));
+        let (palette, sidebar) = apply_contrast(palette, sidebar, contrast);
         Self {
-            palette: Palette::from_colors(colors),
-            sidebar: SidebarStyle::from_colors(colors),
-            colors,
+            palette,
+            sidebar,
+            appearance,
         }
     }
 
     pub fn tok(&self) -> tok::Theme {
-        let mut t = tok::theme(is_dark(self.colors.canvas));
-        t.bg = self.colors.canvas;
-        t.card = self.colors.surface;
-        t.card_border = self.colors.border;
-        t.text = self.colors.fg;
-        t.text_secondary = self.colors.muted;
-        t.separator = self.colors.border;
-        t.hover = self.colors.hover;
-        t.press = self.colors.surface_raised;
+        let mut t = tok::theme(is_dark(self.palette.bg));
+        t.bg = self.palette.bg;
+        t.card = self.palette.card;
+        t.card_border = self.palette.border;
+        t.text = self.palette.fg;
+        t.text_secondary = self.palette.muted;
+        t.separator = self.palette.border;
+        t.hover = self.palette.hover;
+        t.press = self.palette.surface_raised;
         t
     }
 }
 
 /// 主题预览圆点颜色（画布 / 侧边栏 / 强调色 / 主操作色）。
 pub fn preview_colors(theme: ThemeId, appearance: Appearance) -> [Color; 4] {
-    let c = resolved_colors(theme, appearance);
-    [c.canvas, c.sidebar, c.accent, c.action]
+    let p = theme.palette(appearance);
+    [
+        color(p.canvas),
+        color(p.sidebar),
+        color(p.accent),
+        color(p.action),
+    ]
 }
 
 fn clamp_contrast(contrast: u8) -> u8 {
     contrast.clamp(MIN_APPEARANCE_CONTRAST, MAX_APPEARANCE_CONTRAST)
 }
 
-/// 对比度调节只影响边框与分隔线强度，对齐 `settings.appearanceContrast`
-/// （`Adjust the contrast of colors and borders across the interface.`）。
-fn apply_contrast(c: ThemeColors, contrast: u8) -> ThemeColors {
-    let ratio = clamp_contrast(contrast) as f32 / DEFAULT_APPEARANCE_CONTRAST as f32;
-    let boost = |base: Color| -> Color {
-        let mix = (ratio - 1.0).clamp(-0.5, 1.0);
-        if mix >= 0.0 {
-            let target = if is_dark(c.canvas) {
-                Color::WHITE
-            } else {
-                Color::BLACK
-            };
-            base.mix(target, mix)
+/// 对比度调节对齐 `appearanceContrast.ts`：
+/// `base = min(contrast, 100)%`、`border-boost = max(contrast - 100, 0) / 4 %`，
+/// 作用于边框/输入框/分割线（目标在深色下为白、浅色下为黑）。
+fn apply_contrast(
+    palette: Palette,
+    mut sidebar: SidebarStyle,
+    contrast: u8,
+) -> (Palette, SidebarStyle) {
+    let c = clamp_contrast(contrast) as f32;
+    let base = c.min(100.0) / 100.0;
+    let border_boost = (c - 100.0).max(0.0) / 400.0;
+    let target = if is_dark(palette.bg) {
+        Color::WHITE
+    } else {
+        Color::BLACK
+    };
+    let boost = |base_color: Color| -> Color {
+        let faded = if base < 1.0 {
+            base_color.mix(palette.bg, 1.0 - base)
         } else {
-            base.mix(c.canvas, -mix)
+            base_color
+        };
+        if border_boost > 0.0 {
+            faded.mix(target, border_boost)
+        } else {
+            faded
         }
     };
-    ThemeColors {
-        border: boost(c.border),
-        sidebar_border: boost(c.sidebar_border),
-        input: boost(c.input),
-        ..c
-    }
+    let palette = Palette {
+        border: boost(palette.border),
+        divider: boost(palette.divider),
+        input: boost(palette.input),
+        ..palette
+    };
+    sidebar.border = boost(sidebar.border);
+    (palette, sidebar)
 }
 
 fn is_dark(c: Color) -> bool {
     c.luminance() < 0.18
-}
-
-fn resolved_colors(theme: ThemeId, appearance: Appearance) -> ThemeColors {
-    colors_from_palette(theme.palette(appearance))
-}
-
-fn colors_from_palette(p: ThemePalette) -> ThemeColors {
-    ThemeColors {
-        canvas: color(p.canvas),
-        sidebar: color(p.sidebar),
-        surface: color(p.surface),
-        surface_raised: color(p.surface_raised),
-        surface_overlay: color(p.surface_overlay),
-        fg: color(p.fg),
-        muted: color(p.muted),
-        icon_muted: color(p.icon_muted),
-        border: color(p.border),
-        input: color(p.input),
-        control_border: color(p.control_border),
-        switch_off: color(p.switch_off),
-        accent: color(p.accent),
-        accent_surface: color(p.accent_surface),
-        accent_fg: color(p.accent_fg),
-        action: color(p.action),
-        action_fg: color(p.action_fg),
-        hover: color(p.hover),
-        selected: color(p.selected),
-        success: color(p.success),
-        destructive: color(p.destructive),
-        sidebar_border: color(p.sidebar_border),
-        sidebar_control_surface: color(p.sidebar_control_surface),
-        sidebar_fg: color(p.sidebar_fg),
-        sidebar_muted: color(p.sidebar_muted),
-    }
 }
 
 #[cfg(test)]
@@ -244,21 +210,46 @@ mod tests {
 
     #[test]
     fn default_theme_matches_t3_code_dark_tokens() {
-        let t = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Dark, 100);
-        assert_eq!(t.colors.canvas, color("#000000"));
-        assert_eq!(t.colors.sidebar, color("#000000"));
-        assert_eq!(t.colors.fg, color("#f5f5f5"));
-        assert_eq!(t.palette.border, color("#141414"));
-        assert_eq!(t.colors.success, color("#10b981"));
+        let t = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Dark, 100, true);
+        assert_eq!(t.appearance, Appearance::Dark);
+        assert_eq!(t.palette.bg, color("#000000"));
+        assert_eq!(t.palette.nav, color("#000000"));
+        assert_eq!(t.sidebar.bg, color("#000000"));
+        assert_eq!(t.palette.fg, color("#f5f5f5"));
+        assert_eq!(t.palette.border, color("#191919"));
+        assert_eq!(t.palette.input, color("#1e1e1e"));
+        assert_eq!(t.palette.accent, color("#346bf1"));
+        assert_eq!(t.palette.action, color("#346bf1"));
+        assert_eq!(t.palette.accent_fg, color("#ffffff"));
+        assert_eq!(t.palette.action_fg, color("#ffffff"));
+        assert_eq!(t.palette.destructive, color("#fb414a"));
+        assert_eq!(t.sidebar.border, color("#141414"));
+        assert_eq!(t.sidebar.hover, color("#131313"));
+        assert_eq!(t.sidebar.active, color("#1a1b1b"));
+        assert_eq!(t.sidebar.selected, color("#111111"));
+        assert_eq!(t.palette.success, color("#10b981"));
+    }
+
+    #[test]
+    fn system_mode_resolves_from_system_dark() {
+        let dark = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::System, 100, true);
+        let light = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::System, 100, false);
+        assert_eq!(dark.appearance, Appearance::Dark);
+        assert_eq!(light.appearance, Appearance::Light);
+        assert_eq!(dark.palette.bg, color("#000000"));
+        assert_eq!(light.palette.bg, color("#fcfcfc"));
+        assert_eq!(color_scheme(AppearanceMode::System), ColorScheme::System);
+        assert_eq!(color_scheme(AppearanceMode::Light), ColorScheme::Light);
+        assert_eq!(color_scheme(AppearanceMode::Dark), ColorScheme::Dark);
     }
 
     #[test]
     fn built_in_themes_round_trip_prefs() {
         for id in ThemeId::ALL {
             assert_eq!(ThemeId::from_pref(id.as_pref()), *id);
-            let dark = Theme::from_prefs(*id, AppearanceMode::Dark, 100);
-            let light = Theme::from_prefs(*id, AppearanceMode::Light, 100);
-            assert_ne!(dark.colors.canvas, light.colors.canvas);
+            let dark = Theme::from_prefs(*id, AppearanceMode::Dark, 100, true);
+            let light = Theme::from_prefs(*id, AppearanceMode::Light, 100, false);
+            assert_ne!(dark.palette.bg, light.palette.bg);
         }
     }
 
@@ -270,9 +261,9 @@ mod tests {
             ThemeId::Ember,
             ThemeId::Iris,
         ] {
-            let t = Theme::from_prefs(id, AppearanceMode::Dark, 100);
+            let t = Theme::from_prefs(id, AppearanceMode::Dark, 100, true);
             assert!(
-                t.colors.sidebar.luminance() > t.colors.canvas.luminance(),
+                t.sidebar.bg.luminance() > t.palette.bg.luminance(),
                 "{id:?} 深色侧边栏应比主画布浅"
             );
         }
@@ -280,17 +271,18 @@ mod tests {
 
     #[test]
     fn contrast_scales_border_without_changing_canvas() {
-        let low = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Dark, 50);
-        let high = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Dark, 200);
-        assert_eq!(low.colors.canvas, high.colors.canvas);
+        let low = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Dark, 50, true);
+        let high = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Dark, 200, true);
+        assert_eq!(low.palette.bg, high.palette.bg);
         assert_ne!(low.palette.border, high.palette.border);
+        assert_ne!(low.sidebar.border, high.sidebar.border);
     }
 
     #[test]
     fn tok_theme_polarity_follows_canvas_luminance() {
         for id in ThemeId::ALL {
             for (mode, dark) in [(AppearanceMode::Light, false), (AppearanceMode::Dark, true)] {
-                let theme = Theme::from_prefs(*id, mode, 100);
+                let theme = Theme::from_prefs(*id, mode, 100, dark);
                 let tok = theme.tok();
                 assert_eq!(
                     tok.text.luminance() > tok.bg.luminance(),
@@ -417,12 +409,12 @@ pub fn kit(p: &Palette) -> Kit {
     k.c.icon_accent = p.accent;
     k.c.border_muted = p.border;
     k.c.border_base = p.border;
-    k.c.border_strong = p.control_border;
+    k.c.border_strong = p.input;
     k.c.border_focus = p.accent;
     k.c.hover = p.hover;
     k.c.pressed = p.surface_raised;
     k.c.scrim = Color::BLACK.alpha(0.3);
-    k.c.knob = p.switch_off;
+    k.c.knob = p.input;
     k.c.knob_on = p.action_fg;
     k.c.success = state(p.success, p.accent_surface);
     k.c.danger = state(p.destructive, p.destructive);
@@ -436,14 +428,14 @@ pub fn kit(p: &Palette) -> Kit {
     k.c.surface_float = p.surface_overlay;
     k.c.surface_disabled = p.card;
     k.c.border_weak = p.border;
-    k.c.border_hover = p.control_border;
+    k.c.border_hover = p.input;
     k.c.border_active = p.accent;
     k.c.border_disabled = p.border;
     k.c.text_strong = p.fg;
     k.c.text_weak = p.muted;
     k.c.text_invert_strong = p.bg;
     k.c.icon_weaker = p.icon_muted;
-    k.c.std_border = p.control_border;
+    k.c.std_border = p.input;
     k.c.std_icon = p.icon_muted;
     k.c.std_icon_invert = p.bg;
     k.c.std_icon_strong = p.fg;
@@ -467,8 +459,8 @@ mod kit_tests {
 
     #[test]
     fn kit_follows_t3code_palette_and_appearance() {
-        let dark = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Dark, 100);
-        let light = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Light, 100);
+        let dark = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Dark, 100, true);
+        let light = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Light, 100, false);
         let dark_kit = kit(&dark.palette);
         let light_kit = kit(&light.palette);
         assert!(dark_kit.dark);

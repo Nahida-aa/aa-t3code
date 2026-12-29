@@ -69,11 +69,10 @@ pub(crate) fn section(s: &AppState, p: Palette) -> El {
 /// 标题/描述按当前开关状态切换，底部 Cancel + `Restart and turn off/on`。
 /// 确认后更新本机偏好并持久化（headless 不落盘）；当前原生客户端没有 Electron 的
 /// 本地 server 重启流程，因此只切换并保存本地环境开关状态。
-pub(crate) fn confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
+pub(crate) fn confirm_dialog(s: &AppState, p: Palette, layer: &mut Vec<El>) {
     if !s.settings_open || !s.local_env_confirm_open {
         return;
     }
-    let p = s.theme().palette;
     let enabled = s.local_environment_enabled;
     let (title, description, confirm_label) = local_env_confirm_copy(enabled);
 
@@ -108,7 +107,7 @@ pub(crate) fn confirm_dialog(s: &AppState, layer: &mut Vec<El>) {
         .px(12.0)
         .radius(8.0)
         .center()
-        .border(1.0, p.control_border)
+        .border(1.0, p.input)
         .fill(p.selected)
         .hover(p.hover)
         .role("button")

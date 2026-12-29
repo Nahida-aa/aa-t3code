@@ -6,7 +6,6 @@ pub(crate) mod titlebar;
 use crate::project_tile::project_tile_named;
 use crate::theme;
 use aa_ui_rune::window_buttons;
-use rune::tok;
 use rune::{El, Tx};
 
 use crate::app::{AppState, ProjectRow};
@@ -40,12 +39,12 @@ pub(crate) fn sidebar_icon_button(
 }
 
 /// 窗口按钮统一入口：sidebar header、titlebar、右面板 header 共用同一套配色与布局。
-pub(crate) fn caption_buttons(s: &AppState, t: &tok::Theme, side: bool) -> Vec<El> {
-    let st = s.theme().sidebar;
+pub(crate) fn caption_buttons(s: &AppState, theme: &theme::Theme, side: bool) -> Vec<El> {
+    let st = theme.sidebar;
     window_buttons::caption_buttons::<AppState>(
         s.window_control_layout,
         side,
-        t.text_secondary,
+        theme.palette.muted,
         st.hover,
         st.active,
     )

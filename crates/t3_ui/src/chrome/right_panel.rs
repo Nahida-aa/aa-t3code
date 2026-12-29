@@ -2,7 +2,7 @@
 
 use crate::theme;
 use aa_ui_rune::icons;
-use rune::tok::{self, type_};
+use rune::tok::type_;
 use rune::{Color, Drag, El, Phase, Tx, col, el, row, text};
 
 use crate::app::{AppState, TITLEBAR_H, persist_ui};
@@ -10,7 +10,7 @@ use crate::app::{AppState, TITLEBAR_H, persist_ui};
 use super::{caption_buttons, sidebar_icon_button};
 
 /// 与 `sidebar-toggle` 共用 `sidebar_icon_button`，保证尺寸/配色永不漂移。
-pub(crate) fn right_panel_toggle(s: &AppState, _t: &tok::Theme) -> El {
+pub(crate) fn right_panel_toggle(s: &AppState, theme: &theme::Theme) -> El {
     let glyph = if s.right_panel_open {
         &icons::SIDEBAR_RIGHT_OPEN
     } else {
@@ -21,14 +21,15 @@ pub(crate) fn right_panel_toggle(s: &AppState, _t: &tok::Theme) -> El {
         glyph,
         "切换右面板",
         "切换右面板",
-        s.theme().sidebar,
+        theme.sidebar,
         |s, _| s.right_panel_open = !s.right_panel_open,
     )
 }
 
 /// aacode `RightSidebar`：展开后右侧切换按钮与右侧窗口按钮移入面板 header，
 /// 标题栏隐藏右侧窗口按钮（`hide_right_controls`）。
-pub(crate) fn right_panel(s: &AppState, t: &tok::Theme) -> El {
+pub(crate) fn right_panel(s: &AppState, theme: &theme::Theme) -> El {
+    let t = theme.tok();
     let mut header = row()
         .key("right-panel-header")
         .w_full()
@@ -36,11 +37,11 @@ pub(crate) fn right_panel(s: &AppState, t: &tok::Theme) -> El {
         .px(4.0)
         .gap(4.0)
         .items_center()
-        .fill(s.theme().sidebar.bg)
+        .fill(theme.sidebar.bg)
         .window_drag()
         .child(el().grow(1.0))
-        .child(right_panel_toggle(s, t));
-    let right_controls = caption_buttons(s, t, true);
+        .child(right_panel_toggle(s, theme));
+    let right_controls = caption_buttons(s, theme, true);
     if !right_controls.is_empty() {
         header = header.children(right_controls).child(el().w(2.0));
     }
@@ -52,7 +53,7 @@ pub(crate) fn right_panel(s: &AppState, t: &tok::Theme) -> El {
             .copied()
             .unwrap_or(s.right_panel_width)
     };
-    let st = s.theme().sidebar;
+    let st = theme.sidebar;
     row()
         .key("right-panel")
         .h_full()

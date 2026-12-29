@@ -90,6 +90,7 @@ proof_cases := " \
     selection_drag:selection_drag:--selection-drag \
     appearance:appearance:--appearance \
     appearance_theme:appearance_theme:--appearance-theme \
+    appearance_light:appearance_light:--appearance-light \
     general_display:general_display:--general-display \
     general_select:general_select:--general-select-open \
 "
@@ -122,7 +123,7 @@ prove base="":
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/environments_load_balancing.json" "--environments-load-balancing"
-    @echo "proof: head.png + tree.json + 28 条 --script 断言全部通过"
+    @echo "proof: head.png + tree.json + 29 条 --script 断言全部通过"
     if [ -n "{{base}}" ]; then \
         git show "{{base}}:apps/desktop/src/main.rs" > /dev/null; \
         echo "base={{base}} (compare manually with head.png)"; \

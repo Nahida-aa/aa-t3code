@@ -62,7 +62,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | --- | --- |
 | `atomic_write.rs` | **可选 `fs` feature**（非默认）：原子字节写 `write_file_atomically`（临时文件 + fsync + rename、Unix 权限保留、symlink 跟随、失败清理）与 JSON 文件读写 `load_json` / `save_json` / `JsonFileError`（对齐上游 `packages/shared/src/atomicWrite.ts`）；默认关闭，web/WASM 不得启用 |
 | `prefs.rs` | `UiPrefs` 模型、默认值、合法范围校验与界面偏好常量（不触碰文件系统） |
-| `theme.rs` | `ThemeId` / `AppearanceMode` / `Appearance`、对比度/玻璃透明度常量与 `ThemePalette` 色板数据（hex 字符串） |
+| `theme.rs` | `ThemeId` / `AppearanceMode`（默认 `System`，`resolve(system_dark)`）/ `Appearance`、对比度/玻璃透明度常量与 `ThemePalette` 色板数据（hex 字符串，对齐上游 `T3_CODE_*_THEME_COLORS`） |
 | `sidebar_width.rs` | 侧边栏默认/最小宽度、视口约束与拖拽折叠判断（t3code `threadSidebarWidth.ts`） |
 | `project.rs` | 项目图标配色 `PROJECT_ICON_COLORS`、`project_monogram`、`project_color_index` |
 | `timestamp.rs` | 线程行时间格式化 `format_thread_timestamp`（`locale` / `24-hour` / `12-hour`） |

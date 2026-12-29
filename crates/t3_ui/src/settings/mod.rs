@@ -308,7 +308,7 @@ pub(crate) fn settings_nav(s: &AppState, p: Palette) -> El {
                 .w(16.0)
                 .h(18.0)
                 .radius(4.0)
-                .border(1.0, p.control_border)
+                .border(1.0, p.input)
                 .center()
                 .child(
                     text("/".to_owned())
@@ -433,7 +433,8 @@ pub(crate) fn settings_header(s: &AppState, p: Palette) -> El {
         )
 }
 
-pub(crate) fn settings_content(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
+pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mut Vec<El>) -> El {
+    let p = theme.palette;
     let info = &s.server_info;
     let mut body = col()
         .key("settings-content")
@@ -447,7 +448,7 @@ pub(crate) fn settings_content(s: &AppState, p: Palette, overlays: &mut Vec<El>)
             body = body.child(general::view(s, p));
         }
         SettingsSection::Appearance => {
-            body = body.child(appearance::view(s, p));
+            body = body.child(appearance::view(s, p, theme.appearance));
         }
         SettingsSection::Environments => {
             body = body.child(environments::view(s, p, overlays));
@@ -572,8 +573,8 @@ pub(crate) fn settings_content(s: &AppState, p: Palette, overlays: &mut Vec<El>)
 /// 设置模态对话框（对齐 t3code v0.1.18 `AppRouteModal`）：
 /// 遮罩 + 居中大面板（1200×760 窗口下 1120×680、40pt 外边距），
 /// 面板内为 240pt 导航 + 1px 分割线 + 右侧内容；会话主区域仍在背景中。
-pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
-    let p = s.theme().palette;
+pub fn build_dialog(s: &AppState, theme: &theme::Theme, layer: &mut Vec<El>) {
+    let p = theme.palette;
     let mut page_overlays: Vec<El> = Vec::new();
     let surface = row()
         .key("settings-view")
@@ -589,7 +590,7 @@ pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
                 .min_w(0.0)
                 .h_full()
                 .child(settings_header(s, p))
-                .child(settings_content(s, p, &mut page_overlays)),
+                .child(settings_content(s, theme, &mut page_overlays)),
         );
     let panel = col()
         .key("settings-panel")
@@ -628,10 +629,10 @@ pub fn build_dialog(s: &AppState, layer: &mut Vec<El>) {
         .content_key("settings-panel")
         .on_close(|s: &mut AppState| close(s))
         .build(layer);
-    env_more_menu(s, layer);
+    env_more_menu(s, p, layer);
     display_select_menu(s, p, layer);
     layer.extend(page_overlays);
-    local_env_confirm_dialog(s, layer);
+    local_env_confirm_dialog(s, p, layer);
 }
 
 /// 初始设置状态（供 `base_state` 构造）。
@@ -778,15 +779,25 @@ mod tests {
     fn map_route_in_use_wire_matches_route_styles_success() {
         let (wire, width) = map_route_wire(
             true,
-            theme::Theme::from_prefs(theme::ThemeId::T3Code, theme::AppearanceMode::Dark, 100)
-                .palette,
+            theme::Theme::from_prefs(
+                theme::ThemeId::T3Code,
+                theme::AppearanceMode::Dark,
+                100,
+                true,
+            )
+            .palette,
         );
         assert_eq!(wire.hex(), "#10b981ff");
         assert!((width - 1.75).abs() < f32::EPSILON);
         let (idle, idle_width) = map_route_wire(
             false,
-            theme::Theme::from_prefs(theme::ThemeId::T3Code, theme::AppearanceMode::Dark, 100)
-                .palette,
+            theme::Theme::from_prefs(
+                theme::ThemeId::T3Code,
+                theme::AppearanceMode::Dark,
+                100,
+                true,
+            )
+            .palette,
         );
         assert!(idle.a < 1.0);
         assert!(idle_width < width);

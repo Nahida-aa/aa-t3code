@@ -10,7 +10,7 @@ mod environments;
 mod host;
 mod prefs;
 
-use rune::{App, AppSpec, Titlebar};
+use rune::{App, AppSpec, ColorScheme, Titlebar};
 use t3_ui::app as ui_app;
 
 fn main() {
@@ -21,6 +21,12 @@ fn main() {
     );
     spec.poll = Some(ui_app::poll);
     spec.scenes = ui_app::SCENES;
+    let color_scheme = if rune::is_headless() {
+        ColorScheme::System
+    } else {
+        use t3_ui::theme::{AppearanceMode, color_scheme};
+        color_scheme(AppearanceMode::from_pref(&prefs::load().appearance_mode))
+    };
     App::new(spec)
         .init(move || ui_app::initial(Box::new(host::DesktopHost)))
         .titlebar(
@@ -28,5 +34,6 @@ fn main() {
                 .controls(false)
                 .own_frame(true),
         )
+        .color_scheme(color_scheme)
         .run();
 }

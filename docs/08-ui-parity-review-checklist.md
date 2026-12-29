@@ -72,6 +72,12 @@
   右面板展开时 `hide_right_controls`，切换按钮和右侧窗口按钮移入右面板 header。
 - aacode 窗口按钮默认无背景，hover/press 才出现圆形色块；
   Rune `own_frame` 自带按钮硬编码 `ROUND_ALPHA = 0.1`，故用 `controls(false)` 自绘。
+- 主题 token 的唯一事实源是 `T3_CODE_DARK_THEME_COLORS` / `T3_CODE_LIGHT_THEME_COLORS`
+  （`themePalettes.ts`，dark canvas 由 web `getStandardThemeColors("dark")` 覆盖为 `#000000`）；
+  控件边框与 switch off 轨道都走 `input`（`border-input` / `data-unchecked:bg-input`），
+  不要再造 `control_border` / `switch_off`。外观 `System` 用 `cx.system_dark()` 解析
+  （Rune 的 `cx.system_dark()` 不被 `set_color_scheme` 覆盖），同时 `Tx::set_color_scheme`
+  仅用于同步原生 chrome。
 - `ConnectionsSettings` 的 `Environments` 标题行：`titleAction` = `ToggleGroup`
   `Map` / `List`（`bg-input/40 p-0.5` + `h-6 px-2.5 text-xs`），`headerAction` =
   `Add environment`；宽屏默认 Map（`pickedEnvironmentsView ?? "map"`），窄屏强制 List。
@@ -101,7 +107,7 @@
 提交前必须全部通过：
 - `just check`：fmt + clippy `-D warnings` + 单测
 - `just e2e`：真实 server 集成测试（需 `just dev-server` 常开）
-- `just prove`：基础快照 + 27 条 `--script` 的 `--tree` 结构断言（warnings=0）+ `--snap` 外观证据
+- `just prove`：基础快照 + 29 条 `--script` 的 `--tree` 结构断言（warnings=0）+ `--snap` 外观证据
 
 `just prove` 已覆盖的关键回归：
 窗口按钮静止填充透明、折叠侧边栏后三键不消失、`backdropBlur=4`、Labs 与登录入口、

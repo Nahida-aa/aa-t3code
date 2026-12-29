@@ -72,7 +72,7 @@ impl Default for UiPrefs {
             environments_view: "map".to_owned(),
             local_environment_enabled: true,
             theme_id: theme::ThemeId::T3Code.as_pref().to_owned(),
-            appearance_mode: theme::AppearanceMode::Dark.as_pref().to_owned(),
+            appearance_mode: theme::AppearanceMode::System.as_pref().to_owned(),
             appearance_contrast: theme::DEFAULT_APPEARANCE_CONTRAST,
             glass_opacity: theme::DEFAULT_GLASS_OPACITY,
             font_size_prompt: 14,
@@ -205,5 +205,16 @@ mod tests {
         assert_eq!(prefs.chat_width, "comfortable");
         assert_eq!(prefs.timestamp_format, "locale");
         assert_eq!(prefs.language, "system");
+    }
+
+    #[test]
+    fn default_appearance_mode_is_system_and_unknown_falls_back() {
+        assert_eq!(UiPrefs::default().appearance_mode, "system");
+        let prefs = UiPrefs {
+            appearance_mode: "sepia".to_owned(),
+            ..UiPrefs::default()
+        }
+        .validated();
+        assert_eq!(prefs.appearance_mode, "system");
     }
 }

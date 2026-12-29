@@ -2,7 +2,7 @@
 
 use crate::theme;
 use aa_ui_rune::{icons, window_buttons};
-use rune::tok::{self, type_};
+use rune::tok::type_;
 use rune::{Cx, El, el, row, text};
 
 use crate::app::{AppState, TITLEBAR_H, persist_ui};
@@ -12,7 +12,8 @@ use super::{caption_buttons, sidebar_icon_button};
 
 /// 标题栏：参考 aacode `TitleBar` 的右槽（状态文字 → 右面板切换 → 右侧窗口按钮）。
 /// 右面板展开时隐藏右槽与右侧窗口按钮（由右面板 header 接管）。
-pub(crate) fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
+pub(crate) fn titlebar(s: &AppState, _cx: &Cx<AppState>, theme: &theme::Theme) -> El {
+    let t = theme.tok();
     let thread_title = s
         .selected_thread
         .as_deref()
@@ -20,12 +21,12 @@ pub(crate) fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
         .map(|row| row.title.as_str())
         .unwrap_or("New Thread")
         .to_owned();
-    let st = s.theme().sidebar;
+    let st = theme.sidebar;
     // aacode：右面板关闭时标题栏右侧为 [右面板切换][右侧窗口按钮]；展开时移入右面板 header。
     let mut trailing = Vec::new();
     if !s.right_panel_open {
-        trailing.push(right_panel_toggle(s, t));
-        trailing.extend(caption_buttons(s, t, true));
+        trailing.push(right_panel_toggle(s, theme));
+        trailing.extend(caption_buttons(s, theme, true));
     }
     let bar = row()
         .key("titlebar")
@@ -44,7 +45,7 @@ pub(crate) fn titlebar(s: &AppState, _cx: &Cx<AppState>, t: &tok::Theme) -> El {
     let mut bar = bar;
     if !s.sidebar_open {
         // 侧边栏折叠时 sidebar-topbar 不挂载，左侧窗口按钮由 titlebar 接管。
-        let left_controls = caption_buttons(s, t, false);
+        let left_controls = caption_buttons(s, theme, false);
         if !left_controls.is_empty() {
             bar = bar.children(left_controls).child(el().w(4.0));
         }

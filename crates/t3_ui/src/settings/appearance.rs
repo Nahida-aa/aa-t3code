@@ -81,7 +81,7 @@ pub(crate) fn font_family_row(s: &AppState, slot: FontFamilySlot, p: Palette) ->
                 .h(28.0)
                 .px(8.0)
                 .radius(6.0)
-                .border(1.0, p.control_border)
+                .border(1.0, p.input)
                 .color(p.fg)
                 .placeholder(placeholder, p.icon_muted)
                 .label(label)
@@ -114,10 +114,9 @@ pub(crate) fn font_family_row(s: &AppState, slot: FontFamilySlot, p: Palette) ->
 }
 
 /// t3code `AppearanceSettingsPanel` 的三段设置：Colors & themes、Interface、Typography。
-pub(crate) fn view(s: &AppState, p: Palette) -> El {
+pub(crate) fn view(s: &AppState, p: Palette, resolved_appearance: theme::Appearance) -> El {
     let appearance_mode = s.appearance_mode;
     let theme_id = s.theme_id;
-    let resolved_appearance = appearance_mode.resolve();
 
     // `ThemeLibrary` 的 Appearance mode 三格（System / Light / Dark）与主题预览圆点。
     let mode_tiles = row()
@@ -135,7 +134,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                         let b = theme::preview_colors(theme_id, theme::Appearance::Dark);
                         [a[0], a[1], b[0], b[1], a[2], b[2]]
                     } else {
-                        let c = theme::preview_colors(theme_id, mode.resolve());
+                        let c = theme::preview_colors(theme_id, resolved_appearance);
                         [c[0], c[1], c[2], c[0], c[1], c[2]]
                     };
                     let mut swatches = row().gap(4.0).items_center();
@@ -155,13 +154,14 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                         .px(10.0)
                         .py(10.0)
                         .radius(10.0)
-                        .border(1.0, if active { p.action } else { p.control_border })
+                        .border(1.0, if active { p.action } else { p.input })
                         .fill(if active { p.accent_surface } else { p.card })
                         .center()
                         .role("button")
                         .label(mode.label())
-                        .on_press(move |s: &mut AppState, _: &mut Tx| {
+                        .on_press(move |s: &mut AppState, tx: &mut Tx| {
                             s.appearance_mode = *mode;
+                            tx.set_color_scheme(theme::color_scheme(*mode));
                             persist_ui(s);
                         })
                         .child(swatches)
@@ -200,7 +200,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 .px(10.0)
                 .py(10.0)
                 .radius(10.0)
-                .border(1.0, if active { p.action } else { p.control_border })
+                .border(1.0, if active { p.action } else { p.input })
                 .fill(if active { p.accent_surface } else { p.card })
                 .role("button")
                 .label(id.label())

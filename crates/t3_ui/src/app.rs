@@ -147,11 +147,12 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub(crate) fn theme(&self) -> theme::Theme {
+    pub(crate) fn theme(&self, system_dark: bool) -> theme::Theme {
         theme::Theme::from_prefs(
             self.theme_id,
             self.appearance_mode,
             self.appearance_contrast,
+            system_dark,
         )
     }
 }
@@ -658,16 +659,16 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         &s.font_family_terminal,
         s.separate_fonts,
     );
-    let theme = s.theme();
+    let theme = s.theme(cx.system_dark());
     let t = theme.tok();
     cx.titlebar_height(TITLEBAR_H);
 
     // 全高侧边栏（纯黑）+ 右侧主区域（#0a0a0a）：两者背景不同，中间 1px 分割线全高。
     // 设置以模态对话框叠在会话之上（t3code AppRouteModal），会话内容仍在背景中。
     let mut layer = Vec::new();
-    crate::sidebar::projects_menu::projects_menu(s, &mut layer);
+    crate::sidebar::projects_menu::projects_menu(s, &theme, &mut layer);
     if s.settings_open {
-        settings::build_dialog(s, &mut layer);
+        settings::build_dialog(s, &theme, &mut layer);
     }
     row()
         .key("root")
@@ -675,7 +676,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         .h_full()
         .fill(t.bg)
         .child(if s.sidebar_open {
-            crate::sidebar::sidebar(s, cx, &t)
+            crate::sidebar::sidebar(s, cx, &theme)
         } else {
             el()
         })
@@ -686,11 +687,11 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .fill(t.bg)
-                .child(crate::chrome::titlebar::titlebar(s, cx, &t))
-                .child(crate::chat::chat_view(s, &t)),
+                .child(crate::chrome::titlebar::titlebar(s, cx, &theme))
+                .child(crate::chat::chat_view(s, &theme)),
         )
         .child(if s.right_panel_open {
-            crate::chrome::right_panel::right_panel(s, &t)
+            crate::chrome::right_panel::right_panel(s, &theme)
         } else {
             el()
         })

@@ -181,14 +181,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
         .gap(8.0)
         .items_center()
         .radius(client_h / 2.0)
-        .border(
-            1.0,
-            if client_selected {
-                p.accent
-            } else {
-                p.control_border
-            },
-        )
+        .border(1.0, if client_selected { p.accent } else { p.input })
         .fill(p.selected)
         .role("button")
         .label(client_node.label.clone())
@@ -219,14 +212,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 .gap(8.0)
                 .items_center()
                 .radius(8.0)
-                .border(
-                    1.0,
-                    if is_selected {
-                        p.accent
-                    } else {
-                        p.control_border
-                    },
-                )
+                .border(1.0, if is_selected { p.accent } else { p.input })
                 .fill(p.selected)
                 .opacity(if matches[idx] { 1.0 } else { 0.35 })
                 .role("button")
@@ -284,7 +270,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 .gap(6.0)
                 .radius(6.0)
                 .center()
-                .border(1.0, p.control_border)
+                .border(1.0, p.input)
                 .child(icon(&icons::SEARCH, 14.0).color(p.icon_muted))
                 .child(
                     text_input(&s.env_map_query, TextStyle::new(12.0, 400.0))
@@ -319,7 +305,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 .radius(6.0)
                 .center()
                 .hover(p.hover)
-                .border(1.0, p.control_border)
+                .border(1.0, p.input)
                 .role("button")
                 .label("Link several…")
                 .on_press(|s: &mut AppState, _: &mut Tx| {
@@ -358,7 +344,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 .py(10.0)
                 .gap(6.0)
                 .radius(8.0)
-                .border(1.0, p.control_border)
+                .border(1.0, p.input)
                 .fill(p.hover)
                 .child(
                     text("Select a machine to manage it.")
@@ -574,7 +560,7 @@ pub(crate) fn map_legend_bar(_s: &AppState, p: Palette) -> El {
         .px(2.0)
         .py(2.0)
         .radius(8.0)
-        .border(1.0, p.control_border.alpha(0.6))
+        .border(1.0, p.input.alpha(0.6))
         .fill(p.surface_overlay.alpha(0.9))
         .child(zoom_btn(
             "env-map-zoom-out",

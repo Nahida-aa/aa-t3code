@@ -17,6 +17,8 @@
 | [07-official-client-development.md](./07-official-client-development.md) | 官方客户端分层、日常开发循环、测试留存门槛与可借鉴做法清单 |
 | [08-ui-parity-review-checklist.md](./08-ui-parity-review-checklist.md) | UI 对齐评审清单：复用、上游 SVG、同步改动与验证门槛（按真实返工提炼） |
 
+未解决的对齐差异记在 [issues/](./issues/) 目录。
+
 ## 一句话结论
 
 t3code server 是**唯一权威**：一个 Node/Effect 服务，通过 `GET /ws?orchestrationProtocol=2` 上的

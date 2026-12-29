@@ -6,6 +6,10 @@
 //! SVG data URL 离线渲染成 256×256 灰度纹理（`surface_grain_data.bin`）后直接嵌入，
 //! 避免手写噪声近似与强度猜测。上游 `body` + `bg-sidebar surface-grain` 叠两层，
 //! 本模块据此提供 `pixels()` 与 `LAYERS`。详见 docs/t3code/browser-inspection.md。
+//!
+//! 已知未解决问题：两层上游纹理在 Rune 下均值约 6.24，低于桌面端 Electron 实测
+//! 的 `(9~14)`（均值约 11）；不再用估算系数补差，见
+//! `docs/issues/surface-grain-brightness.md`。
 
 use rune::Pixels;
 

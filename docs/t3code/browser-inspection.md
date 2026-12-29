@@ -38,11 +38,15 @@ node <repo>/tmp/t3bin/bin.mjs auth pairing create --base-dir /home/aa/.t3 --json
 - `html.class = "dark"`，`data-theme-id` 为空，`--app-theme-*` 为空（默认主题是 `STANDARD_THEME_CARDS[0]` 的 `T3 Code`，`id: "default"`，不是 `--app-theme-*` 定义的主题）。
 - 根级变量：`--background: #000`，`--sidebar: var(--card)` = `color-mix(in srgb, oklch(14.5% 0 none) 97%, #fff)` ≈ `#111111`。
 - 但侧边栏容器 `[data-app-sidebar]` 的 `@variant dark` 作用域把 `--card: #000; --sidebar: var(--card)`，因此 `[data-sidebar=sidebar]`（`bg-sidebar surface-grain`）实际 `backgroundColor` 是 **`rgb(0, 0, 0)`**；主区域 `[data-slot=sidebar-inset]`（`bg-background surface-grain`）同样是 `rgb(0, 0, 0)`。
-- 两者都叠同一张 `--surface-grain`（`256px 256px`，`feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'` + `rect opacity='0.035'`）。把该 SVG 渲染到 256×256 canvas 实测 65536 个像素全为 `rgba(0,0,0,9)`（即均匀 `rgba(0,0,0,0.035)` 黑色遮罩，而非可见噪点）。
-- 截图空白区域采样：侧边栏与主画布均为 `(3~4, 3~4, 3~4)`，两侧底色一致；视觉上的层次来自侧边栏行 hover/selected、输入框、边框与 1px 分割线。
+- 两者都叠同一张 `--surface-grain`（`256px 256px`，`feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'` + `rect opacity='0.035'`；见 `index.css:2033-2050`，注释称 "subtle brightening"）。
+- **浏览器 preview（headless Chromium）与桌面端 Electron 对这张 SVG 的渲染不同**：
+  - headless Chromium：把 SVG 用 `new Image()` + `drawImage` 渲染到 canvas，65536 像素全为 `rgba(0,0,0,9)`；主界面截图里侧边栏与主画布空白区均为 `(3~4, 3~4, 3~4)`，看不出差异。
+  - 桌面端 Electron（spectacle 截屏实测）：侧边栏纯空白区是 `(9~14, 9~14, 9~14)` 的噪点分布（众数 11、12），主画布纯空白区是 `(0,0,0)`——侧边栏确实比主区域浅一档，来自 `surface-grain` 的真实 `feTurbulence` 提亮；主区域的 grain 被不透明 `bg-background` 子层盖住。上游注释也明确 grain 的作用是让浮在 body 之上的表面不因丢失 grain 而显得突兀。
 
 设置页主题卡片顺序：`STANDARD_THEME_CARDS[0]` = `T3 Code`（`id: "default"`，对应 system/light/dark 无 `data-theme-id`），第二张是 `BUILT_IN_THEMES[0]` = `t3-chat`（`T3 Chat`）。
 
 ## 5. 浏览器 ≠ 桌面端的主题
 
-主题偏好存在各客户端自己的 `localStorage`（`t3code:theme-halves:v1`，见 `apps/web/src/hooks/useTheme.ts` 与 `themePalette.ts`），**桌面端和 preview 浏览器不共享**。preview 浏览器 profile 的 `localStorage` 为空，所以走默认 `T3 Code` 卡片（两侧同色 `#000000`）；桌面端的偏好在 `/home/aa/.config/t3code-v2/Local Storage/leveldb/`，其中存在自定义主题（如 `ovx-theme-*` / `Catppuccin Mocha`），因此桌面端选了非默认主题时侧边栏与主画布会不同色。对比 UI 前先在两端 `Settings → Appearance` 对齐所选主题卡片。
+主题偏好存在各客户端自己的 `localStorage`（`t3code:theme-halves:v1`，见 `apps/web/src/hooks/useTheme.ts` 与 `themePalette.ts`），**桌面端和 preview 浏览器不共享**；桌面端的偏好在 `/home/aa/.config/t3code-v2/Local Storage/leveldb/`（存在自定义主题如 `ovx-theme-*` / `Catppuccin Mocha`，但用户已切回 `T3 Code`）。
+
+两端都选 `T3 Code` 时，侧边栏仍可能不同色：差别不在主题，而在 **`surface-grain` 的渲染**（见 §4）。桌面端 Electron 渲染出可见噪点提亮（侧边栏 ≈ `9~14`，主画布 `0`），headless 浏览器预览几乎不提亮（两侧 `3~4`）。因此对比 t3code 视觉时应以桌面端截屏为准，不要以 headless 浏览器截屏为准。

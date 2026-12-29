@@ -894,6 +894,20 @@ mod tests {
     }
 
     #[test]
+    fn resize_handles_show_horizontal_resize_cursor() {
+        let mut s = empty_state();
+        s.right_panel_open = true;
+        let sidebar_width = clamp_sidebar_width(s.sidebar_width, WINDOW_W, s.interface_font_size);
+        let right_handle_x = WINDOW_W - s.right_panel_width + 2.0;
+        let mut rt = rune::Runtime::new(s, view, (WINDOW_W, WINDOW_H), rune::Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.pointer_move(sidebar_width - 2.0, 100.0);
+        assert_eq!(rt.cursor(), rune::Cursor::ResizeEw);
+        rt.pointer_move(right_handle_x, 100.0);
+        assert_eq!(rt.cursor(), rune::Cursor::ResizeEw);
+    }
+
+    #[test]
     fn settings_open_and_close_resets_search() {
         let mut s = empty_state();
         settings::open(&mut s);

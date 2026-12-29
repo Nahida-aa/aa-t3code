@@ -584,3 +584,8 @@
       改为字段数组 + `&` 拼接并统一 `percent_encode`，单测改为精确断言完整 body 且不含任何空白。
       另修正 Appearance 模式卡片预览：显式 Light/Dark 卡片使用自身模式配色（`resolve(false)`），
       不再跟随当前解析结果。
+
+- [x] 侧边栏 / 右面板分割线悬停显示 resize 光标（2026-12-29）：Rune 的 `on_drag` 不会自动给光标，
+      为 `sidebar-resize` 与 `right-panel-resize` 加 `El::cursor(Cursor::ResizeEw)`（官方悬停 cursor
+      API）；新增 `resize_handles_show_horizontal_resize_cursor` 单测，用 `rune::Runtime` +
+      `pointer_move` 验证两个拖拽 rail 的当前光标为 `Cursor::ResizeEw`。

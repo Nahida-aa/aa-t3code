@@ -3,7 +3,7 @@
 use crate::theme;
 use aa_ui_rune::icons;
 use rune::tok::type_;
-use rune::{Color, Drag, El, Phase, Tx, col, el, row, text};
+use rune::{Color, Cursor, Drag, El, Phase, Tx, col, el, row, text};
 
 use crate::app::{AppState, TITLEBAR_H, persist_ui};
 
@@ -84,6 +84,7 @@ pub(crate) fn right_panel(s: &AppState, theme: &theme::Theme) -> El {
                         .h_full()
                         .fill(Color::TRANSPARENT)
                         .hover(st.border)
+                        .cursor(Cursor::ResizeEw)
                         .role("button")
                         .label("拖动调整右面板宽度")
                         .on_drag(move |s: &mut AppState, d: &mut Drag, _: &mut Tx| {

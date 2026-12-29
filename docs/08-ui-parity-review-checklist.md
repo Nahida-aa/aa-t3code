@@ -78,6 +78,8 @@
   不要再造 `control_border` / `switch_off`。外观 `System` 用 `cx.system_dark()` 解析
   （Rune 的 `cx.system_dark()` 不被 `set_color_scheme` 覆盖），同时 `Tx::set_color_scheme`
   仅用于同步原生 chrome。
+- Rune 的 `on_drag` 不会自动给光标；可拖拽分割线 rail 必须显式 `El::cursor(Cursor::ResizeEw)`，
+  否则悬停仍是箭头。已覆盖 `sidebar-resize` / `right-panel-resize`（单测 `resize_handles_show_horizontal_resize_cursor`）。
 - `ConnectionsSettings` 的 `Environments` 标题行：`titleAction` = `ToggleGroup`
   `Map` / `List`（`bg-input/40 p-0.5` + `h-6 px-2.5 text-xs`），`headerAction` =
   `Add environment`；宽屏默认 Map（`pickedEnvironmentsView ?? "map"`），窄屏强制 List。

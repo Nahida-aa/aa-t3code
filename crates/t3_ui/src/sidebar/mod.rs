@@ -6,7 +6,7 @@ use crate::theme;
 use aa_ui_rune::icons;
 use rune::tok::type_;
 use rune::{
-    Color, Cx, Drag, El, Phase, TextStyle, Tx, col, el, icon, oklch, row, text, text_input,
+    Color, Cursor, Cx, Drag, El, Phase, TextStyle, Tx, col, el, icon, oklch, row, text, text_input,
 };
 use t3_shared::sidebar_width::{
     DEFAULT_SIDEBAR_WIDTH as SIDEBAR_DEFAULT_W, clamp_sidebar_width, should_collapse_on_drag,
@@ -294,6 +294,7 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
         .w(4.0)
         .fill(Color::TRANSPARENT)
         .hover(st.border)
+        .cursor(Cursor::ResizeEw)
         .role("button")
         .label("拖动调整侧边栏宽度")
         .on_drag(move |s: &mut AppState, d: &mut Drag, _: &mut Tx| {

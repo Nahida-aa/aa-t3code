@@ -74,6 +74,10 @@
   Rune `own_frame` 自带按钮硬编码 `ROUND_ALPHA = 0.1`，故用 `controls(false)` 自绘。
 - 主题 token 的唯一事实源是 `T3_CODE_DARK_THEME_COLORS` / `T3_CODE_LIGHT_THEME_COLORS`
   （`themePalettes.ts`，dark canvas 由 web `getStandardThemeColors("dark")` 覆盖为 `#000000`）；
+  默认 `T3 Code` 深色 canvas 与 sidebar 同为 `#000000`，视觉颗粒来自
+  `index.css` 的 `--surface-grain`（SVG fractalNoise，`opacity 0.035`，body 与
+  `bg-sidebar` / `bg-background surface-grain` 表面都叠加）；仅有内置深色主题
+  （Grove/Ocean/Ember/Iris）的 sidebar 明度高于 canvas（`t3_chat` 深色相反）。
   控件边框与 switch off 轨道都走 `input`（`border-input` / `data-unchecked:bg-input`），
   不要再造 `control_border` / `switch_off`。外观 `System` 用 `cx.system_dark()` 解析
   （Rune 的 `cx.system_dark()` 不被 `set_color_scheme` 覆盖），同时 `Tx::set_color_scheme`

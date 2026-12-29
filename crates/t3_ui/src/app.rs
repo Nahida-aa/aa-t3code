@@ -663,7 +663,8 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let t = theme.tok();
     cx.titlebar_height(TITLEBAR_H);
 
-    // 全高侧边栏（纯黑）+ 右侧主区域（#0a0a0a）：两者背景不同，中间 1px 分割线全高。
+    // 全高侧边栏（theme.sidebar.bg）+ 右侧主区域（theme.palette.bg）：默认深色主题下
+    // 两者同为 #000000（对齐 index.css 标准深色变量），中间 1px 分割线全高。
     // 设置以模态对话框叠在会话之上（t3code AppRouteModal），会话内容仍在背景中。
     let mut layer = Vec::new();
     crate::sidebar::projects_menu::projects_menu(s, &theme, &mut layer);

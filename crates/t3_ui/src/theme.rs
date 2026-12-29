@@ -1,8 +1,10 @@
 //! 主题系统：对齐 t3code v0.1.18 `AppearanceSettingsPanel` / `ThemeSettings` /
 //! `TypographySettings` 的 Color scheme、Interface、Typography 设置与调色板。
 //!
-//! 默认主题 `T3 Code` 对应 `index.css` 的深色变量（canvas `#000000`、
-//! sidebar `#000000`、foreground `#f5f5f5`、border `rgb(255 255 255 / 8%)`）；
+//! 默认主题 `T3 Code` 对应 `index.css` 的标准深色变量（canvas `#000000`、
+//! sidebar `#000000`、foreground `#f5f5f5`、border `rgb(255 255 255 / 8%)`；
+//! `getStandardThemeColors("dark")` 把 `T3_CODE_DARK_THEME_COLORS` 的 canvas
+//! `#0a0a0a` 覆盖为 `#000000`，与侧边栏同色，视觉层次来自 `surface-grain` 噪点）；
 //! 内置主题 `T3 Chat` / `Grove` / `Ocean` / `Ember` / `Iris` 的颜色由
 //! `packages/shared/src/themePalettes.ts` 的 OKLCH 值预先转成 sRGB。
 
@@ -265,6 +267,39 @@ mod tests {
             assert!(
                 t.sidebar.bg.luminance() > t.palette.bg.luminance(),
                 "{id:?} 深色侧边栏应比主画布浅"
+            );
+        }
+    }
+
+    #[test]
+    fn canvas_and_sidebar_match_upstream_theme_palettes() {
+        // 事实源：packages/shared/src/themePalettes.ts 与 themeColors.ts
+        // （标准深色 canvas 由 getStandardThemeColors("dark") 覆盖为 #000000）。
+        let expected: &[(ThemeId, Appearance, &str, &str)] = &[
+            (ThemeId::T3Code, Appearance::Dark, "#000000", "#000000"),
+            (ThemeId::T3Code, Appearance::Light, "#fcfcfc", "#fafafa"),
+            (ThemeId::T3Chat, Appearance::Dark, "#1f1a24", "#171018"),
+            (ThemeId::T3Chat, Appearance::Light, "#fdf7fd", "#f2e1f4"),
+            (ThemeId::Grove, Appearance::Dark, "#1b2821", "#21362b"),
+            (ThemeId::Grove, Appearance::Light, "#f3f7f4", "#e2ede7"),
+            (ThemeId::Ocean, Appearance::Dark, "#17212b", "#1e2d3b"),
+            (ThemeId::Ocean, Appearance::Light, "#f5f7f8", "#e4ecf2"),
+            (ThemeId::Ember, Appearance::Dark, "#291e1a", "#39281f"),
+            (ThemeId::Ember, Appearance::Light, "#f9f7f5", "#f3eae5"),
+            (ThemeId::Iris, Appearance::Dark, "#1d1929", "#272139"),
+            (ThemeId::Iris, Appearance::Light, "#f8f7f9", "#edeaf4"),
+        ];
+        for &(id, appearance, canvas, sidebar) in expected {
+            let mode = match appearance {
+                Appearance::Dark => AppearanceMode::Dark,
+                Appearance::Light => AppearanceMode::Light,
+            };
+            let t = Theme::from_prefs(id, mode, 100, appearance == Appearance::Dark);
+            assert_eq!(t.palette.bg, color(canvas), "{id:?} {appearance:?} canvas");
+            assert_eq!(
+                t.sidebar.bg,
+                color(sidebar),
+                "{id:?} {appearance:?} sidebar"
             );
         }
     }

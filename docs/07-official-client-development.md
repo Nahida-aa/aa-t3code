@@ -614,3 +614,11 @@
         10 类行 key、顺序与标签；`just prove` 扩展为 30 条断言。
       - 尚未覆盖（后续切片）：工具活动分组/折叠、turn/attempt fold、滚动跟随释放与
         线程位置记忆、虚拟列表、minimap、历史加载、审批行与 clipboard/selection 操作。
+- [x] 澄清默认主题侧边栏与主画布背景（2026-12-29）：核对上游 `index.css`（`:root:is(.dark,.dark *)` `--background:#000`、
+      `[data-app-sidebar]:is(.dark,.dark *)` `--sidebar:var(--card)`=`#000`）与 `themeColors.ts:23-31`
+      （`getStandardThemeColors("dark")` 把 `T3_CODE_DARK_THEME_COLORS.canvas` 的 `#0a0a0a` 覆盖为 `#000000`），
+      默认 `T3 Code` 深色下侧边栏与主画布底色同为 `#000000`，视觉层次来自 `index.css` 的 `--surface-grain`
+      （SVG fractalNoise，`opacity 0.035`，`body` 与 `bg-sidebar` / `bg-background` 的 `surface-grain` 表面均叠加）；
+      仅 Grove/Ocean/Ember/Iris 深色内置主题的侧边栏比 canvas 浅。修正 `t3_ui/src/app.rs` 与
+      `t3_ui/src/theme.rs` 中残留的「侧边栏纯黑 + 主区域 #0a0a0a」过时注释，并新增
+      `canvas_and_sidebar_match_upstream_theme_palettes` 单测锁定 6 主题 × 深浅色的 canvas/sidebar 值。

@@ -578,3 +578,9 @@
         `#fb414a`、outline 按钮边框与开关关闭轨道 `#1e1e1e`；新增 `appearance_light` proof
         （点击 Light 模式卡片，断言 light canvas/sidebar/divider 与选中态）；`just check` 与
         `just prove`（29 条断言）通过。
+
+- [x] 修复 onboarding token-exchange 请求体（2026-12-29）：`t3_client::onboarding::token_exchange_body`
+      原格式化字符串在字段间带入大量字面空格，导致 `application/x-www-form-urlencoded` 字段名/值被污染；
+      改为字段数组 + `&` 拼接并统一 `percent_encode`，单测改为精确断言完整 body 且不含任何空白。
+      另修正 Appearance 模式卡片预览：显式 Light/Dark 卡片使用自身模式配色（`resolve(false)`），
+      不再跟随当前解析结果。

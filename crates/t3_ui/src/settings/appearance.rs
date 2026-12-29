@@ -134,7 +134,8 @@ pub(crate) fn view(s: &AppState, p: Palette, resolved_appearance: theme::Appeara
                         let b = theme::preview_colors(theme_id, theme::Appearance::Dark);
                         [a[0], a[1], b[0], b[1], a[2], b[2]]
                     } else {
-                        let c = theme::preview_colors(theme_id, resolved_appearance);
+                        // 显式 Light/Dark 卡片预览展示该模式自身配色，不随当前解析结果变化。
+                        let c = theme::preview_colors(theme_id, mode.resolve(false));
                         [c[0], c[1], c[2], c[0], c[1], c[2]]
                     };
                     let mut swatches = row().gap(4.0).items_center();

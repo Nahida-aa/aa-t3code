@@ -55,10 +55,26 @@ fn percent_encode(input: &str) -> String {
 }
 
 fn token_exchange_body(pairing_code: &str) -> String {
-    format!(
-        "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange         &subject_token={}&subject_token_type=urn%3At3%3Aparams%3Aoauth%3Atoken-type%3Aenvironment-bootstrap         &requested_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token         &client_label={CLIENT_LABEL}",
-        percent_encode(pairing_code)
-    )
+    [
+        (
+            "grant_type",
+            "urn:ietf:params:oauth:grant-type:token-exchange",
+        ),
+        ("subject_token", pairing_code),
+        (
+            "subject_token_type",
+            "urn:t3:params:oauth:token-type:environment-bootstrap",
+        ),
+        (
+            "requested_token_type",
+            "urn:ietf:params:oauth:token-type:access_token",
+        ),
+        ("client_label", CLIENT_LABEL),
+    ]
+    .iter()
+    .map(|(key, value)| format!("{key}={}", percent_encode(value)))
+    .collect::<Vec<_>>()
+    .join("&")
 }
 
 fn parse_environment_descriptor(
@@ -153,17 +169,15 @@ mod tests {
     #[test]
     fn token_exchange_body_carries_encoded_code_and_grants() {
         let body = token_exchange_body("A B+C");
-        assert!(
-            body.contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange")
+        assert_eq!(
+            body,
+            "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange\
+&subject_token=A%20B%2BC\
+&subject_token_type=urn%3At3%3Aparams%3Aoauth%3Atoken-type%3Aenvironment-bootstrap\
+&requested_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token\
+&client_label=aa-t3code"
         );
-        assert!(body.contains("subject_token=A%20B%2BC"));
-        assert!(body.contains(
-            "subject_token_type=urn%3At3%3Aparams%3Aoauth%3Atoken-type%3Aenvironment-bootstrap"
-        ));
-        assert!(body.contains(
-            "requested_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token"
-        ));
-        assert!(body.contains("client_label=aa-t3code"));
+        assert!(!body.chars().any(char::is_whitespace));
     }
 
     #[test]

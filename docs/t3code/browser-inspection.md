@@ -51,4 +51,4 @@ node <repo>/tmp/t3bin/bin.mjs auth pairing create --base-dir /home/aa/.t3 --json
 
 两端都选 `T3 Code` 时，侧边栏仍可能不同色：差别不在主题，而在 **`surface-grain` 的渲染**（见 §4）。桌面端 Electron 渲染出可见噪点提亮（侧边栏 ≈ `9~14`，主画布 `0`），headless 浏览器预览几乎不提亮（两侧 `3~4`）。因此对比 t3code 视觉时应以桌面端截屏为准，不要以 headless 浏览器截屏为准。
 
-我们的实现见 `crates/t3_ui/src/surface_grain.rs`（Perlin 4 octaves、256×256 平铺、`opacity 0.035`）与 `sidebar/mod.rs`（`El::pixels_tile` 只叠在侧边栏）。
+我们的实现见 `crates/t3_ui/src/surface_grain.rs` 与 `sidebar/mod.rs`：Rune 的 SVG 渲染器不支持 `feTurbulence`，因此直接用同引擎 Electron 把上游 `index.css:2034` 的 SVG data URL 离线渲染为 256×256 灰度纹理（`surface_grain_data.bin`，分布 `0~8`、众数 3、均值 3.15、`stitchTiles` 无缝）并嵌入；按上游 `body` + `bg-sidebar surface-grain` 在侧边栏叠两层 `El::pixels_tile`，主画布保持纯色。不再使用手写 Perlin 近似或强度校准系数。

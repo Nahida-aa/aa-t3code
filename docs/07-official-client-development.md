@@ -725,6 +725,14 @@
         timeline/environments proof）全部通过；确认 `947f29f183` Wayland native_view_under 不再阻塞当前构建。
       - `f45386f510` 将 rune-devtools 改为 tooling feature 门控；当前根依赖仍使用默认 feature（含
         devtools），headless tooling 正常；后续精简 feature 时需显式保留。
+- [x] 用上游 SVG 真实烘焙纹理替换手写 Perlin `surface-grain`（2026-12-30）：Rune 的 SVG
+      渲染器不支持 `feTurbulence`，之前手写 Perlin 近似并引入 `OPACITY=0.085` 校准系数。
+      现改为用同引擎 Electron 把上游 `apps/web/src/index.css:2034` 的 SVG data URL 离线渲染
+      成 256×256 灰度纹理（`crates/t3_ui/src/surface_grain_data.bin`，分布 `0~8`、众数 3、
+      均值 3.15、边界无缝），嵌入 `surface_grain.rs`；按上游 `body` +
+      `bg-sidebar surface-grain`（`apps/web/src/components/ui/sidebar.tsx:352`）在侧边栏叠
+      两层 `El::pixels_tile`。移除全部手写噪声算法与强度魔法数，同步单测与
+      `docs/t3code/browser-inspection.md`。
 
 - [x] Maintenance Background activity 完成（2026-12-30）：
       - `t3_shared::background_activity` 新增 profile option 归一化、`background_activity_profile_settings`、

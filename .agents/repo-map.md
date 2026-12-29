@@ -31,6 +31,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `host.rs` | `DesktopHost` 实现 `t3_ui::app::UiHost`，把偏好/目录/client settings 读写接到桌面文件存储 | 只做平台存储适配；共享视图不含文件系统耦合 |
 | `app/mod.rs` | 桌面平台适配子模块声明（对齐上游 `apps/desktop/src/app/*`） | 只放桌面端平台适配，不放共享 UI/状态 |
 | `app/state_paths.rs` | 当前 Rune 桌面端的状态目录解析（对应上游 `DesktopStatePaths.ts`）：`~/.t3/{dev,userdata}`、`T3CODE_HOME`（支持 `~`）、测试覆盖 `AA_T3CODE_STATE` | 桌面端私有平台适配；共享 crate 与其他客户端不依赖此模块；app 内其他模块不自行读 HOME/环境变量 |
+| `background_activity.rs` | Background activity 预设/解析与 `providerHealthRefreshInterval` 写回（`resolve_background_activity` / `background_activity_override_settings`），供 Providers/Maintenance 共享 |
 | `prefs.rs` | 桌面端 `UiPrefs` 文件持久化（状态目录下 `ui.json`，读写走 `t3_shared::atomic_write`） | 桌面 `Cargo.toml` 显式启用 `t3_shared` 的 `fs` feature；偏好模型/校验在 `t3_shared::prefs`（`t3_ui::prefs` re-export）；有 UI 暂无消费者的字段必须写显式占位注释 |
 | `environments.rs` | 桌面端 `ConnectionCatalogDocument` / `ClientSettings` 文件读写 | 路径来自 `crate::app::state_paths`；JSON 读写走 `t3_shared::atomic_write`；文档结构在 `t3_client::platform::storage_document`，`ClientSettings` 契约在 `t3_contracts::settings`，配对流在 `t3_client::onboarding` |
 
@@ -41,7 +42,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `app.rs` | 共享 `AppState`、`UiHost` trait、连接启动/持久化回调、`poll`、shell 投影、线程过滤等派生、根视图 `view()` 装配；`SCENES`（`two-environments`）供 headless 展示多环境设置 |
 | `sidebar/mod.rs` | 左侧栏搜索、Projects 菜单入口、线程列表、拖拽宽度 rail | 过滤逻辑调用 `app::thread_visible` |
 | `sidebar/projects_menu.rs` | Projects 范围弹出菜单 | 与侧边栏 `sidebar-projects` 锚点对应 |
-| `settings/providers/mod.rs` / `advanced.rs` | Settings → Agents → Providers 双栏列表与详情 + Advanced 自动更新开关，读取 `ProviderSnapshot`，开关通过 `t3_client::supervisor::SupervisorHandle::request_unary("server.updateSettings")` 写回 | 对齐 t3code `ProviderSettingsPanel` / `ProviderInstanceRow`；暂不支持新增 provider、登录/安装、模型偏好编辑 |
+| `settings/providers/mod.rs` / `advanced.rs` | Settings → Agents → Providers 双栏列表与详情 + Advanced（自动更新 CLI、Provider health check interval 步进/Reset），读取 `ProviderSnapshot`，开关通过 `t3_client::supervisor::SupervisorHandle::request_unary("server.updateSettings")` 写回 | 对齐 t3code `ProviderSettingsPanel` / `ProviderInstanceRow`；暂不支持新增 provider、登录/安装、模型偏好编辑 |
 | `chat/mod.rs` / `chat/timeline.rs` / `chat/timeline_minimap.rs` / `chat/composer.rs` | 聊天统计行、居中聊天 lane、按 `TimelineRowKind` 分类渲染的 timeline、左侧轮次导航条（minimap）、消息输入与发送（`chat_view`） | 只读状态 + 回调修改；行 key 用稳定 `turn-item-{id}`；minimap 只在 lane 两侧 gutter ≥48pt 时显示，不对应 sidebar resize rail |
 | `chrome/mod.rs` / `chrome/titlebar.rs` / `chrome/right_panel.rs` | 共享窗口按钮/图标按钮/项目图标；标题栏；右面板 | 共用 `chrome` 内的唯一入口 |
 | `chrome/panel_resize.rs` | 面板分割线拖拽 rail 唯一构造（15px 命中区 + 3px 居中高亮条，`Cursor::ResizeEw`；由根视图 overlay 放置） | 中心必须等于 1px 分割线中心 `left + 0.5` |

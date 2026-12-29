@@ -677,3 +677,21 @@
         Keybindings / Voice / SnapShots）等，且 Maintenance/Labs/About 仍含静态占位。
         Provider 后续待做：刷新状态/更新 CLI、新增与移除实例、登录/安装流程、模型收藏/偏好、
         project provider overrides、usage limit sources、text generators、autoUpdate/health interval。
+- [x] 复刻 t3code `--surface-grain`（2026-12-29）：在浏览器中直接把上游 `index.css:2034`
+      的 grain SVG 渲染到 256×256 canvas 并读取全部 65536 像素，实测结果为完全均匀的
+      `rgba(0, 0, 0, 9)`（即 `rgba(0, 0, 0, 0.035)`，而非可见噪点）。在
+      `Theme::from_prefs` 中对 `palette.bg` 与 `sidebar.bg` 于 sRGB 空间乘 `0.965`
+      等价复刻这层遮罩（Rune `Color` 存线性光，需先 sRGB 编码再解码），同步更新
+      `t3_ui` 全部 12 组主题色断言与 `check_tree.py` 浅色断言；默认深色 `#000000`
+      乘 0.965 仍为 `#000000`。
+- [x] Providers Advanced 补齐（2026-12-29）：
+      - 新增 `crates/t3_contracts/src/background_activity.rs`：对齐 `BackgroundActivitySettings` /
+        `BackgroundActivityOverrides` wire 结构（duration 以毫秒 number 序列化，解析兼容数字字符串/
+        `{millis}`）；`ProviderSnapshot` 增加 `background_activity` 及 legacy
+        `backgroundActivityProfile` / `providerHealthRefreshInterval` 回退字段。
+      - 新增 `crates/t3_shared/src/background_activity.rs`：三档预设解析、custom overrides、
+        legacy 回退、秒数换算与 `background_activity_override_settings`（30s 步进/Reset 语义），
+        补单测。
+      - `settings/providers/advanced.rs` 新增 `Provider health check interval` 行：减/加 30s、
+        显示秒数、临时/预设差异时显示 Reset；写回 `server.updateSettings` 的
+        `backgroundActivity` patch；`provider-demo` 展示 custom 60s 覆盖，proof 校验数值与 Reset。

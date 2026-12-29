@@ -917,10 +917,20 @@ fn scene_provider_demo(s: &mut AppState) {
         }
     }))
     .unwrap();
+    let background_activity = serde_json::from_value(serde_json::json!({
+        "schemaVersion": 1,
+        "profile": "custom",
+        "baseProfile": "balanced",
+        "overrides": { "providerHealthRefreshInterval": 60000 }
+    }))
+    .unwrap();
     s.provider_snapshot = t3_contracts::provider::ProviderSnapshot {
         providers,
         instances,
         auto_update_providers: true,
+        background_activity,
+        legacy_background_activity_profile: None,
+        legacy_provider_health_refresh_interval_ms: None,
     };
 }
 

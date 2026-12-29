@@ -968,16 +968,16 @@ def main() -> int:
         sidebar = by_key.get("sidebar")
         divider = by_key.get("sidebar-divider")
         check(
-            root is not None and root.get("fill") == "#fcfcfcff",
-            f"切换到 Light 后主画布未变为 #fcfcfc: {root.get('fill') if root else None}",
+            root is not None and root.get("fill") == "#f3f3f3ff",
+            f"切换到 Light 后主画布未变为 #f3f3f3（含 surface-grain）: {root.get('fill') if root else None}",
         )
         check(
-            main is not None and main.get("fill") == "#fcfcfcff",
-            f"切换到 Light 后主区域未变为 #fcfcfc: {main.get('fill') if main else None}",
+            main is not None and main.get("fill") == "#f3f3f3ff",
+            f"切换到 Light 后主区域未变为 #f3f3f3: {main.get('fill') if main else None}",
         )
         check(
-            sidebar is not None and sidebar.get("fill") == "#fafafaff",
-            f"切换到 Light 后侧边栏未变为 #fafafa: {sidebar.get('fill') if sidebar else None}",
+            sidebar is not None and sidebar.get("fill") == "#f1f1f1ff",
+            f"切换到 Light 后侧边栏未变为 #f1f1f1: {sidebar.get('fill') if sidebar else None}",
         )
         check(
             divider is not None and divider.get("fill") == "#e4e4e7ff",
@@ -1011,6 +1011,10 @@ def main() -> int:
         check("provider-auto-update" in by_key, "Providers Advanced 缺少自动更新行")
         check("Automatically update provider CLIs" in " ".join(texts),
               "Providers Advanced 缺少自动更新标题")
+        check("provider-health-interval" in by_key, "Providers Advanced 缺少健康检查间隔行")
+        check("provider-health-value" in by_key, "Providers Advanced 缺少间隔数值")
+        check("provider-health-reset" in by_key, "自定义间隔时应显示 Reset 按钮")
+        check("60" in " ".join(texts), "健康检查间隔未展示 60 秒")
         switch_a11y = a11y_nodes.get("provider-auto-update-switch")
         check(switch_a11y is not None and switch_a11y.get("role") == "switch"
               and "checked" in (switch_a11y.get("states") or []),

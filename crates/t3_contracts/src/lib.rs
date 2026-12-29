@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod background_activity;
 pub mod provider;
 pub mod settings;
 

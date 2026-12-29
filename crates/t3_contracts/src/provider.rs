@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::ServerConfig;
+use crate::background_activity::{BackgroundActivitySettings, parse_optional_millis};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -115,6 +116,12 @@ pub struct ProviderSnapshot {
     pub instances: BTreeMap<String, ProviderInstanceConfig>,
     /// `settings.autoUpdateProviders`：是否在无 agent 工作时自动更新 provider CLI。
     pub auto_update_providers: bool,
+    /// `settings.backgroundActivity` 原始结构。
+    pub background_activity: BackgroundActivitySettings,
+    /// 旧版 `settings.backgroundActivityProfile`（仅 backgroundActivity 仍是默认值时生效）。
+    pub legacy_background_activity_profile: Option<String>,
+    /// 旧版 `settings.providerHealthRefreshInterval`（毫秒）。
+    pub legacy_provider_health_refresh_interval_ms: Option<u64>,
 }
 
 impl ProviderSnapshot {
@@ -135,16 +142,31 @@ impl ProviderSnapshot {
                     .ok()
             })
             .unwrap_or_default();
-        let auto_update_providers = config
-            .settings
-            .as_ref()
+        let settings_value = config.settings.as_ref();
+        let auto_update_providers = settings_value
             .and_then(|settings| settings.get("autoUpdateProviders"))
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let background_activity = settings_value
+            .and_then(|settings| settings.get("backgroundActivity"))
+            .and_then(|value| {
+                serde_json::from_value::<BackgroundActivitySettings>(value.clone()).ok()
+            })
+            .unwrap_or_default();
+        let legacy_background_activity_profile = settings_value
+            .and_then(|settings| settings.get("backgroundActivityProfile"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let legacy_provider_health_refresh_interval_ms = settings_value
+            .and_then(|settings| settings.get("providerHealthRefreshInterval"))
+            .and_then(|value| parse_optional_millis(Some(value)));
         Self {
             providers,
             instances,
             auto_update_providers,
+            background_activity,
+            legacy_background_activity_profile,
+            legacy_provider_health_refresh_interval_ms,
         }
     }
 }
@@ -179,6 +201,12 @@ mod tests {
             ],
             "settings": {
                 "autoUpdateProviders": true,
+                "backgroundActivity": {
+                    "schemaVersion": 1,
+                    "profile": "custom",
+                    "baseProfile": "balanced",
+                    "overrides": { "providerHealthRefreshInterval": 60000 }
+                },
                 "providerInstances": {
                     "codex": {
                         "driver": "codex",
@@ -194,6 +222,13 @@ mod tests {
         let snapshot = ProviderSnapshot::from_config(&config);
         assert_eq!(snapshot.providers.len(), 1);
         assert!(snapshot.auto_update_providers);
+        assert_eq!(
+            snapshot
+                .background_activity
+                .overrides
+                .provider_health_refresh_interval,
+            Some(60_000)
+        );
         assert_eq!(snapshot.providers[0].instance_id, "codex");
         assert_eq!(snapshot.providers[0].auth.status, "authenticated");
         assert_eq!(snapshot.providers[0].models[0].slug, "gpt-5.4");

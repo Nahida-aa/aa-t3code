@@ -17,7 +17,7 @@
 | 设置操作按钮 | `t3_ui::settings::styled_action_button`（`action_button` / `env_action_button`） | SettingsRow 操作、Environments 行内按钮 |
 | Typography 字体族行 | `font_family_row`（`FontFamilySlot`） | Interface / Monospace / Prompt / Terminal 四行 |
 | 侧边栏线程过滤 | `thread_visible` | 侧边栏可见计数与线程行列表（同一判断，只算一次） |
-| Providers 设置 | `t3_ui::settings::providers` + `t3_shared::provider`（对齐 `ProviderSettingsPanel.tsx` / `ProviderInstanceRow.tsx` / `providerStatus.ts`） | 开关写入走 `server.updateSettings` 的 `providerInstanceMutation`；`ProviderInstanceConfig` 必须 flatten 保留未知字段（environment/usageAccess） |
+| Providers 设置 | `t3_ui::settings::providers` + `t3_shared::provider`（对齐 `ProviderSettingsPanel.tsx` / `ProviderInstanceRow.tsx` / `providerStatus.ts`） | 开关写入走 `server.updateSettings` 的 `providerInstanceMutation`；`ProviderInstanceConfig` 必须 flatten 保留未知字段（environment/usageAccess）；health check interval 走 `backgroundActivity` custom overrides，Reset 需移除 override 并保留其它字段 |
 | 时间线轮次导航条 | `t3_ui::chat::timeline_minimap` + `t3_shared::timeline::derive_timeline_minimap_items`（对齐 `TimelineMinimap.tsx` / `timelineMinimapItems.ts`） | 只标用户消息轮次；位于居中聊天 lane 左侧 gutter（48pt 阈值），不要和 sidebar resize rail/滚动条混用 |
 | 状态目录 | `apps/desktop/src/app/state_paths.rs` 的 `state_dir` / `state_path`（对齐 `DesktopStatePaths.ts`） | prefs、connection-catalog、client-settings |
 | 交互控件基础语义 | `rune_kit::Select` / `Combobox` / `Menu` / `Dialog` / `Switch` 等 | 先查 `.agents/rune-kit-components.md`；t3code 配色用 `t3_ui::theme::kit(&palette)` |
@@ -84,8 +84,10 @@
   该作用域的 `--card: #000; --sidebar: var(--card)`（[index.css:1478-1486](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/index.css:1478)）
   使实际 `bg-sidebar` 计算值为 `rgb(0, 0, 0)`，与 `bg-background` 主画布相同；
   视觉层次来自 `index.css` 的 `--surface-grain`（SVG fractalNoise，`opacity 0.035`）
-  与侧边栏行 hover/selected、1px 分割线。内置深色主题 Grove/Ocean/Ember/Iris 的
-  sidebar 明度才高于 canvas（`t3_chat` 深色相反）。
+  与侧边栏行 hover/selected、1px 分割线。`--surface-grain` 的 SVG 在浏览器中实测渲染为
+  均匀 `rgba(0, 0, 0, 0.035)`（无 `fill` 的 rect 上 `feTurbulence` 无噪声输出），
+  我们在 `Theme::from_prefs` 对 `palette.bg` / `sidebar.bg` 在 sRGB 空间乘 `0.965` 等价复刻；
+  内置深色主题 Grove/Ocean/Ember/Iris 的 sidebar 明度才高于 canvas（`t3_chat` 深色相反）。
   控件边框与 switch off 轨道都走 `input`（`border-input` / `data-unchecked:bg-input`），
   不要再造 `control_border` / `switch_off`。外观 `System` 用 `cx.system_dark()` 解析
   （Rune 的 `cx.system_dark()` 不被 `set_color_scheme` 覆盖），同时 `Tx::set_color_scheme`

@@ -15,6 +15,7 @@ compile_error!("t3_shared `fs` feature is not supported on wasm targets");
 
 #[cfg(feature = "fs")]
 pub mod atomic_write;
+pub mod background_activity;
 pub mod prefs;
 pub mod project;
 pub mod provider;

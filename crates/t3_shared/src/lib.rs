@@ -19,4 +19,5 @@ pub mod prefs;
 pub mod project;
 pub mod sidebar_width;
 pub mod theme;
+pub mod timeline;
 pub mod timestamp;

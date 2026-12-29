@@ -41,7 +41,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `app.rs` | 共享 `AppState`、`UiHost` trait、连接启动/持久化回调、`poll`、shell 投影、线程过滤等派生、根视图 `view()` 装配；`SCENES`（`two-environments`）供 headless 展示多环境设置 |
 | `sidebar/mod.rs` | 左侧栏搜索、Projects 菜单入口、线程列表、拖拽宽度 rail | 过滤逻辑调用 `app::thread_visible` |
 | `sidebar/projects_menu.rs` | Projects 范围弹出菜单 | 与侧边栏 `sidebar-projects` 锚点对应 |
-| `chat/mod.rs` / `chat/timeline.rs` / `chat/composer.rs` | 聊天统计行、timeline、消息输入与发送（`chat_view`） | 只读状态 + 回调修改；不用 `session` 命名避免与 provider session 概念混淆 |
+| `chat/mod.rs` / `chat/timeline.rs` / `chat/composer.rs` | 聊天统计行、按 `TimelineRowKind` 分类渲染的 timeline（用户气泡/助手/思考/计划/工具/错误等）、消息输入与发送（`chat_view`） | 只读状态 + 回调修改；行 key 用稳定 `turn-item-{id}`；不用 `session` 命名避免与 provider session 概念混淆 |
 | `chrome/mod.rs` / `chrome/titlebar.rs` / `chrome/right_panel.rs` | 共享窗口按钮/图标按钮/项目图标；标题栏；右面板 | 共用 `chrome` 内的唯一入口 |
 | `chrome/panel_resize.rs` | 面板分割线拖拽 rail 唯一构造（15px 命中区 + 3px 居中高亮条，`Cursor::ResizeEw`；由根视图 overlay 放置） | 中心必须等于 1px 分割线中心 `left + 0.5` |
 | `settings/mod.rs` | 设置模态壳：导航、页面分发（含 Maintenance/Labs/About）、select/弹层装配、`build_dialog`、共享类型与常量；re-export `primitives` 视觉原语与 `load_balancing` 组件 | 通用行/按钮/开关走 `primitives`；不要按 key 字符串在回调里分发字段 |
@@ -67,6 +67,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `sidebar_width.rs` | 侧边栏默认/最小宽度、视口约束与拖拽折叠判断（t3code `threadSidebarWidth.ts`） |
 | `project.rs` | 项目图标配色 `PROJECT_ICON_COLORS`、`project_monogram`、`project_color_index` |
 | `timestamp.rs` | 线程行时间格式化 `format_thread_timestamp`（`locale` / `24-hour` / `12-hour`） |
+| `timeline.rs` | 时间线行派生 `derive_timeline_rows` + `TimelineRowKind` / `TimelineRow`：TurnItem 分类、稳定行 id、流式状态、连续用户消息分组（无 Rune） |
 
 ## aa_ui_rune（跨项目原语，位于 aa-stack）
 

@@ -598,3 +598,19 @@
       根视图 overlay 叠在主区域/面板之上，命中区可跨分割线两侧。`check_tree.py` 增加侧边栏
       （含拖拽后）与右面板的 handle/高亮条中心与分割线中心对齐断言；Runtime 单测更名为
       `resize_handles_center_on_dividers_and_show_resize_cursor`，覆盖分割线两侧悬停 cursor。
+- [x] 时间线对齐第一步：共享行派生 + 分类渲染（2026-12-29）：
+      - 新增 `crates/t3_shared/src/timeline.rs`（不依赖 Rune）：`TimelineRowKind` 覆盖
+        user/assistant/reasoning/proposed_plan/todo/file_change/command/notification/
+        system_notice/error/other，`derive_timeline_rows` 生成稳定行 id（缺省用
+        `position-idx`、重复 source id 去重）、流式状态与连续用户消息 `grouped_with_*`
+        标记；新增分类/稳定 id/分组单测。`t3_shared` 依赖 `t3_contracts`（dev 依赖
+        `serde_json` 仅用于测试构造 Error failure）。
+      - `crates/t3_ui/src/chat/timeline.rs` 改为按 `TimelineRowKind` 渲染：
+        用户消息右对齐气泡、助手正文、思考/工具过程紧凑卡片、计划高亮卡片、
+        通知/系统居中/错误 destructive 语义样式；流式行显示 `Streaming…`；
+        行 key 从 `turn-item-{idx}` 改为稳定 `turn-item-{source_item_id}`。
+      - 新增 `timeline-demo` headless 场景（覆盖全部 TurnItem 类型）与
+        `scripts/proof/timeline_demo.json`，`check_tree.py --timeline-demo` 校验
+        10 类行 key、顺序与标签；`just prove` 扩展为 30 条断言。
+      - 尚未覆盖（后续切片）：工具活动分组/折叠、turn/attempt fold、滚动跟随释放与
+        线程位置记忆、虚拟列表、minimap、历史加载、审批行与 clipboard/selection 操作。

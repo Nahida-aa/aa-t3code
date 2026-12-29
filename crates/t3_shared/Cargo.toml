@@ -20,4 +20,8 @@ fs = ["dep:serde_json"]
 
 [dependencies]
 serde.workspace = true
+t3_contracts.workspace = true
 serde_json = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json.workspace = true

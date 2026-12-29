@@ -40,6 +40,7 @@ def main() -> int:
     appearance_light = "--appearance-light" in sys.argv[1:]
     general_display = "--general-display" in sys.argv[1:]
     general_select_open = "--general-select-open" in sys.argv[1:]
+    timeline_demo = "--timeline-demo" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -296,6 +297,7 @@ def main() -> int:
         or appearance_light
         or general_display
         or general_select_open
+        or timeline_demo
     )
     if not settings_modes:
         check(stats is not None, "缺少状态统计行")
@@ -991,6 +993,28 @@ def main() -> int:
             mode_system is not None and mode_system.get("borderColor") == "#d4d4d8ff",
             f"System 模式卡片未恢复未选中态: {mode_system}",
         )
+    if timeline_demo:
+        expected = [
+            "turn-item-demo-user",
+            "turn-item-demo-assistant",
+            "turn-item-demo-thought",
+            "turn-item-demo-plan",
+            "turn-item-demo-todo",
+            "turn-item-demo-file",
+            "turn-item-demo-command",
+            "turn-item-demo-notice",
+            "turn-item-demo-system",
+            "turn-item-demo-error",
+        ]
+        for key in expected:
+            check(key in by_key, f"时间线缺少分类行 {key}")
+        rects = [by_key[k]["rect"][1] for k in expected if k in by_key]
+        check(rects == sorted(rects), "时间线行顺序与 TurnItem 顺序不一致")
+        for label in ["Assistant", "Thought", "Plan", "Todo", "File change", "Command", "Error", "Streaming…"]:
+            check(any(label in tx for tx in texts), f"时间线缺少行标签 {label}")
+        user_el = by_key.get("turn-item-demo-user")
+        check(user_el is not None and user_el["rect"][0] >= 272.0, "用户消息气泡未占满时间线行")
+        check(any("帮我检查 timeline 渲染" in tx for tx in texts), "用户消息正文未渲染")
     if appearance_theme:
         check("T3 Chat" in texts, "切换主题后未选中 T3 Chat")
         root = by_key.get("root")

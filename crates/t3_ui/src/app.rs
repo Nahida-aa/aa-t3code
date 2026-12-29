@@ -14,8 +14,8 @@ use t3_client::{
     ClientEvent, Cursor, RpcState, ShellApply, ShellState, SupervisorConfig, SupervisorHandle,
     TimelineState, discover_origin, mint_ws_ticket, spawn_supervisor,
 };
-use t3_contracts::ShellStreamItem;
 use t3_contracts::settings::ClientSettings;
+use t3_contracts::{ProjectedTurnItem, ShellStreamItem, TurnItem};
 use t3_protocol::ws_url;
 
 use crate::prefs::{self, UiPrefs};
@@ -726,8 +726,114 @@ fn scene_two_environments(s: &mut AppState) {
     s.env_catalog.set_pinned("env-local", true);
 }
 
+/// 演示/快照场景：预置覆盖各类 TurnItem 的时间线，供 headless 验证行分类渲染。
+fn scene_timeline_demo(s: &mut AppState) {
+    // 场景只验证时间线渲染，不连接 server，避免 shell 快照自动选线程后清空示例时间线。
+    s.rx = None;
+    s.handle = None;
+    s.projects.clear();
+    s.threads.clear();
+    s.selected_thread = None;
+    let item = |position: u64, id: &str, item: TurnItem| ProjectedTurnItem {
+        position,
+        visibility: "local".into(),
+        source_item_id: id.into(),
+        item,
+    };
+    s.timeline.reset(vec![
+        item(
+            0,
+            "demo-user",
+            TurnItem::UserMessage {
+                text: "帮我检查 timeline 渲染".into(),
+            },
+        ),
+        item(
+            1,
+            "demo-assistant",
+            TurnItem::AssistantMessage {
+                message_id: "demo-message".into(),
+                text: "先看 **timeline** 的行分类，再补测试。".into(),
+                streaming: false,
+            },
+        ),
+        item(
+            2,
+            "demo-thought",
+            TurnItem::Reasoning {
+                text: "把 row kind 放到 t3_shared 纯逻辑里".into(),
+                streaming: true,
+            },
+        ),
+        item(
+            3,
+            "demo-plan",
+            TurnItem::ProposedPlan {
+                plan_id: "demo-plan".into(),
+                markdown: "- 派生 row\n- 分类渲染".into(),
+                streaming: false,
+            },
+        ),
+        item(
+            4,
+            "demo-todo",
+            TurnItem::TodoList {
+                steps: vec![
+                    serde_json::json!({"text": "检查协议", "completed": true}),
+                    serde_json::json!({"text": "补充测试", "completed": false}),
+                ],
+            },
+        ),
+        item(
+            5,
+            "demo-file",
+            TurnItem::FileChange {
+                file_name: "crates/t3_shared/src/timeline.rs".into(),
+                additions: Some(12),
+                deletions: Some(0),
+                diff_str: Some("+ pub fn derive_timeline_rows".into()),
+            },
+        ),
+        item(
+            6,
+            "demo-command",
+            TurnItem::CommandExecution {
+                input: "cargo test -p t3_shared".into(),
+            },
+        ),
+        item(
+            7,
+            "demo-notice",
+            TurnItem::Notification {
+                title: "Notice".into(),
+                body: "时间线示例通知".into(),
+            },
+        ),
+        item(
+            8,
+            "demo-system",
+            TurnItem::SystemNotice {
+                message: "System notice".into(),
+                level: "info".into(),
+            },
+        ),
+        item(
+            9,
+            "demo-error",
+            TurnItem::Error {
+                title: "Error".into(),
+                message: "示例错误卡片".into(),
+                failure: serde_json::Value::Null,
+            },
+        ),
+    ]);
+}
+
 pub type UiScene = (&'static str, fn(&mut AppState));
-pub const SCENES: &[UiScene] = &[("two-environments", scene_two_environments)];
+pub const SCENES: &[UiScene] = &[
+    ("two-environments", scene_two_environments),
+    ("timeline-demo", scene_timeline_demo),
+];
 
 static CLOSED_LOAD_BALANCING_SELECT: rune_kit::SelectState = rune_kit::SelectState::new();
 

@@ -49,7 +49,7 @@ just dev-hot    # rune dev 热更新开发
 | 改动类型 | 主要位置 |
 | --- | --- |
 | 协议帧 / RPC 编解码 | `crates/t3_protocol`, `crates/t3_contracts` |
-| 跨客户端纯逻辑 / 数据模型（无 Rune） | `crates/t3_shared`（默认纯逻辑：`prefs::UiPrefs` 模型与校验、`theme` 偏好与色板数据、`sidebar_width`、`project` monogram/配色、`timestamp`；可选 `fs` feature 下的 `atomic_write` 原子文件写与 JSON 读写，仅桌面/CLI 等宿主启用） |
+| 跨客户端纯逻辑 / 数据模型（无 Rune） | `crates/t3_shared`（默认纯逻辑：`prefs::UiPrefs` 模型与校验、`theme` 偏好与色板数据、`sidebar_width`、`project` monogram/配色、`timestamp`、`timeline` 行派生；可选 `fs` feature 下的 `atomic_write` 原子文件写与 JSON 读写，仅桌面/CLI 等宿主启用） |
 | 连接、订阅状态机、游标、命令 | `crates/t3_client`（纯 Rust，不依赖 Rune；**所有客户端共享**，对应 t3code `packages/client-runtime`） |
 | Rune GUI 共享状态/生命周期/根视图 | `crates/t3_ui/src/app.rs`（`AppState`、`UiHost`、`poll`、`view`）；平台入口在 `apps/desktop/src/main.rs`（仅组装 `AppSpec`） |
 | Rune GUI 共享功能模块（按功能建目录） | `crates/t3_ui/src/settings/`（导航、General、Appearance、Environments 列表/`map` 地图、Sharing & access）、`sidebar/`、`chat/`、`chrome/`（偏好的纯模型/校验在 `t3_shared::prefs`，`t3_ui::prefs` 仅 re-export） |

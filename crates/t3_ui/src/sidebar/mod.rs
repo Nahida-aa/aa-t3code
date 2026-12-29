@@ -127,7 +127,7 @@ fn sidebar_search_row(s: &AppState, st: theme::SidebarStyle) -> El {
 }
 
 /// 左侧栏：对齐 t3code 桌面侧边栏——
-/// 纯黑背景、独立于主画布的 1px 全高分割线、固定顶部 chrome 与底部 footer，
+/// 独立于主画布的浅一档背景（默认深色 `#111111`）与 1px 全高分割线、固定顶部 chrome 与底部 footer，
 /// 仅项目/线程列表滚动；右缘 rail 可拖拽宽度（双击复位、拖过阈值折叠）。
 pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme) -> El {
     let viewport_w = cx.window_size().0;

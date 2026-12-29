@@ -636,3 +636,10 @@
       - `timeline-demo` 场景加入第二个用户轮次，`check_tree.py --timeline-demo` 校验
         minimap 位于侧边栏分割线与聊天 lane 之间、标记数量与轮次顺序；`just prove` 仍为
         30 条断言且全部通过。
+- [x] 修正默认深色侧边栏背景为 `#111111`（2026-12-29）：用浏览器直接读取运行中的
+      t3code 前端（`html.dark`、无 `data-theme-id`、无 `--app-theme-*`，即默认黑色模式）
+      计算样式，得到主画布 `--background: #000`、`--sidebar: var(--card)` =
+      `color-mix(in srgb, oklch(14.5% 0 none) 97%, #fff)` = `#111111`；此前误把
+      `T3_CODE_DARK_THEME_COLORS.sidebar`（`#000000`）当成最终值，导致我们侧边栏与主画布同色。
+      将 `t3_code_dark().sidebar` 改为 `#111111`，同步 `t3_shared`/`t3_ui` 单测、
+      `check_tree.py` 侧边栏背景断言与注释；docs/08 同步实测事实。

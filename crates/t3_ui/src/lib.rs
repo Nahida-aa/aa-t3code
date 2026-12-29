@@ -15,4 +15,5 @@ pub use t3_shared::prefs;
 pub mod project_tile;
 pub mod settings;
 pub mod sidebar;
+pub mod surface_grain;
 pub mod theme;

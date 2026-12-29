@@ -50,3 +50,5 @@ node <repo>/tmp/t3bin/bin.mjs auth pairing create --base-dir /home/aa/.t3 --json
 主题偏好存在各客户端自己的 `localStorage`（`t3code:theme-halves:v1`，见 `apps/web/src/hooks/useTheme.ts` 与 `themePalette.ts`），**桌面端和 preview 浏览器不共享**；桌面端的偏好在 `/home/aa/.config/t3code-v2/Local Storage/leveldb/`（存在自定义主题如 `ovx-theme-*` / `Catppuccin Mocha`，但用户已切回 `T3 Code`）。
 
 两端都选 `T3 Code` 时，侧边栏仍可能不同色：差别不在主题，而在 **`surface-grain` 的渲染**（见 §4）。桌面端 Electron 渲染出可见噪点提亮（侧边栏 ≈ `9~14`，主画布 `0`），headless 浏览器预览几乎不提亮（两侧 `3~4`）。因此对比 t3code 视觉时应以桌面端截屏为准，不要以 headless 浏览器截屏为准。
+
+我们的实现见 `crates/t3_ui/src/surface_grain.rs`（Perlin 4 octaves、256×256 平铺、`opacity 0.035`）与 `sidebar/mod.rs`（`El::pixels_tile` 只叠在侧边栏）。

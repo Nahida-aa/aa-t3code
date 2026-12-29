@@ -134,12 +134,24 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
     let width = clamp_sidebar_width(s.sidebar_width, viewport_w, s.interface_font_size);
     let st = theme.sidebar;
     let panel_w = (width - 1.0).max(0.0);
+    // 对齐 t3code `bg-sidebar surface-grain`：底色之上叠 256px 平铺的
+    // feTurbulence 噪点（仅侧边栏可见；主画布的 grain 被不透明子层覆盖）。
     let mut panel = col()
         .key("sidebar")
         .w(panel_w)
         .h_full()
         .fill(st.bg)
-        .gap(0.0);
+        .gap(0.0)
+        .child(
+            el().key("sidebar-surface-grain")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .pixels_tile(
+                    &crate::surface_grain::pixels(),
+                    [crate::surface_grain::TILE, crate::surface_grain::TILE],
+                ),
+        );
 
     let mut header = row()
         .key("sidebar-topbar")
@@ -149,7 +161,6 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
         .pr(8.0)
         .gap(6.0)
         .items_center()
-        .fill(st.bg)
         .window_drag();
     // 左侧窗口按钮按系统布局插入（aacode 由 sidebar_header 画该侧按钮）。
     let left_controls = caption_buttons(s, theme, false);
@@ -275,7 +286,6 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
         .pb(8.0)
         .gap(4.0)
         .items_center()
-        .fill(st.bg)
         .child(sidebar_icon_button(
             "sidebar-settings",
             &icons::SETTINGS,

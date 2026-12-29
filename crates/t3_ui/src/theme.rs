@@ -128,17 +128,8 @@ impl Theme {
         let palette = Palette::from_palette(theme.palette(appearance));
         let sidebar = SidebarStyle::from_palette(theme.palette(appearance));
         let (palette, sidebar) = apply_contrast(palette, sidebar, contrast);
-        // 对齐 index.css 的 `--surface-grain`：上游 SVG 在浏览器中实际渲染为
-        // 均匀的 rgba(0, 0, 0, 0.035) 遮罩（feTurbulence 对无 fill 的 rect 无噪声输出），
-        // 叠在 bg-background 与 bg-sidebar 表面；在 sRGB 空间乘 (1 - 0.035) 等价。
-        let palette = Palette {
-            bg: surface_grain(palette.bg),
-            ..palette
-        };
-        let sidebar = SidebarStyle {
-            bg: surface_grain(sidebar.bg),
-            ..sidebar
-        };
+        // `--surface-grain` 是叠在侧边栏表面的 feTurbulence 噪点纹理，不改动底色；
+        // 详见 `surface_grain::pixels()` 与 docs/t3code/browser-inspection.md。
         Self {
             palette,
             sidebar,
@@ -217,33 +208,6 @@ fn is_dark(c: Color) -> bool {
     c.luminance() < 0.18
 }
 
-/// `--surface-grain` 的 0.035 黑色遮罩，在 sRGB 空间与 `rgba(0,0,0,0.035)` 叠加等价。
-/// Rune `Color` 存线性光，故先 sRGB 编码、按 8-bit 通道量化、再解码回线性光。
-fn surface_grain(c: Color) -> Color {
-    const KEEP: f32 = 1.0 - 0.035;
-    let encode = |v: f32| -> f32 {
-        if v <= 0.0031308 {
-            12.92 * v
-        } else {
-            1.055 * v.powf(1.0 / 2.4) - 0.055
-        }
-    };
-    let decode = |v: f32| -> f32 {
-        if v <= 0.04045 {
-            v / 12.92
-        } else {
-            ((v + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    let channel = |v: f32| -> f32 { decode((encode(v) * KEEP * 255.0).round() / 255.0) };
-    Color {
-        r: channel(c.r),
-        g: channel(c.g),
-        b: channel(c.b),
-        a: c.a,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,7 +241,7 @@ mod tests {
         assert_eq!(dark.appearance, Appearance::Dark);
         assert_eq!(light.appearance, Appearance::Light);
         assert_eq!(dark.palette.bg, color("#000000"));
-        assert_eq!(light.palette.bg, color("#f3f3f3"));
+        assert_eq!(light.palette.bg, color("#fcfcfc"));
         assert_eq!(color_scheme(AppearanceMode::System), ColorScheme::System);
         assert_eq!(color_scheme(AppearanceMode::Light), ColorScheme::Light);
         assert_eq!(color_scheme(AppearanceMode::Dark), ColorScheme::Dark);
@@ -312,20 +276,20 @@ mod tests {
     #[test]
     fn canvas_and_sidebar_match_upstream_theme_palettes() {
         // 事实源：packages/shared/src/themePalettes.ts、themeColors.ts 与 index.css
-        // （标准深色 canvas 覆盖为 #000000；表面再叠 --surface-grain 的 0.035 黑遮罩）。
+        // （标准深色 canvas 覆盖为 #000000；--surface-grain 为叠加的噪点纹理，不改底色）。
         let expected: &[(ThemeId, Appearance, &str, &str)] = &[
             (ThemeId::T3Code, Appearance::Dark, "#000000", "#000000"),
-            (ThemeId::T3Code, Appearance::Light, "#f3f3f3", "#f1f1f1"),
-            (ThemeId::T3Chat, Appearance::Dark, "#1e1923", "#160f17"),
-            (ThemeId::T3Chat, Appearance::Light, "#f4eef4", "#ead9eb"),
-            (ThemeId::Grove, Appearance::Dark, "#1a2720", "#203429"),
-            (ThemeId::Grove, Appearance::Light, "#eaeeeb", "#dae5df"),
-            (ThemeId::Ocean, Appearance::Dark, "#162029", "#1d2b39"),
-            (ThemeId::Ocean, Appearance::Light, "#eceeef", "#dce4ea"),
-            (ThemeId::Ember, Appearance::Dark, "#281d19", "#37271e"),
-            (ThemeId::Ember, Appearance::Light, "#f0eeec", "#eae2dd"),
-            (ThemeId::Iris, Appearance::Dark, "#1c1828", "#262037"),
-            (ThemeId::Iris, Appearance::Light, "#efeef0", "#e5e2eb"),
+            (ThemeId::T3Code, Appearance::Light, "#fcfcfc", "#fafafa"),
+            (ThemeId::T3Chat, Appearance::Dark, "#1f1a24", "#171018"),
+            (ThemeId::T3Chat, Appearance::Light, "#fdf7fd", "#f2e1f4"),
+            (ThemeId::Grove, Appearance::Dark, "#1b2821", "#21362b"),
+            (ThemeId::Grove, Appearance::Light, "#f3f7f4", "#e2ede7"),
+            (ThemeId::Ocean, Appearance::Dark, "#17212b", "#1e2d3b"),
+            (ThemeId::Ocean, Appearance::Light, "#f5f7f8", "#e4ecf2"),
+            (ThemeId::Ember, Appearance::Dark, "#291e1a", "#39281f"),
+            (ThemeId::Ember, Appearance::Light, "#f9f7f5", "#f3eae5"),
+            (ThemeId::Iris, Appearance::Dark, "#1d1929", "#272139"),
+            (ThemeId::Iris, Appearance::Light, "#f8f7f9", "#edeaf4"),
         ];
         for &(id, appearance, canvas, sidebar) in expected {
             let mode = match appearance {

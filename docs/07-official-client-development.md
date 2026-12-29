@@ -695,3 +695,25 @@
       - `settings/providers/advanced.rs` 新增 `Provider health check interval` 行：减/加 30s、
         显示秒数、临时/预设差异时显示 Reset；写回 `server.updateSettings` 的
         `backgroundActivity` patch；`provider-demo` 展示 custom 60s 覆盖，proof 校验数值与 Reset。
+- [x] Settings 对齐第二阶段：Maintenance（2026-12-29）：
+      - 新增 `crates/t3_contracts/src/server_settings.rs`：`ServerSettingsSnapshot` 解析
+        `enableProviderUpdateChecks`（默认 true）、`autoUpdateProviders`（默认 false）、
+        `continueThreadsAfterServerUpdate`（默认 true）、`keepAwakeWhileAgentsWork`（默认 true）、
+        `backgroundActivity` 与 legacy 回退字段；把 backgroundActivity/autoUpdate 从
+        `ProviderSnapshot` 拆出到 `AppState.server_settings`，补 3 个单测。
+      - 新增 `crates/t3_ui/src/settings/maintenance.rs`：Updates（Provider update checks /
+        Continue threads after restarts）、Background（Keep awake while agents work）三个真实
+        switch，经 `server.updateSettings` 写回；Diagnostics 保留连接状态、server version、
+        platform/protocol、host/cwd 的真实 snapshot 数据。
+      - 新增 `maintenance-demo` 场景 + `scripts/proof/maintenance_demo.json`，检查分区、
+        设置行、真实诊断信息以及点击 update checks 开关后的状态；`just prove` 扩展为 32 条断言。
+      - 尚待接入的 Maintenance 内容：Background activity profile 编辑、Compact idle threads、
+        Storage cleanup、Agent feedback / View diagnostics 入口。
+- [x] 按桌面端 Electron 实测重做 `--surface-grain`（2026-12-29）：用 spectacle 截取运行中的
+      t3code 桌面端并量像素，侧边栏空白区为 `(9~14)` 噪点分布（众数 11、12），主画布为
+      `(0,0,0)`；同页面在 headless 浏览器预览里两侧都只有 `(3~4)`，之前把 grain 误判为
+      均匀 `rgba(0,0,0,0.035)` 黑遮罩并乘 `0.965` 的实现是错的。现移除该乘算，恢复全部
+      12 组主题底色断言与 `check_tree.py` 浅色断言；新增 `t3_ui::surface_grain`，以
+      Perlin 4 octaves（baseFrequency 0.9、stitchTiles、opacity 0.035、256×256）生成
+      白色低 alpha 噪点 `Pixels`，在 `sidebar::sidebar` 用 `El::pixels_tile` 平铺于侧边栏
+      表面（去掉 header/footer 的不透明 fill 以免遮盖 grain），主画布保持纯色。

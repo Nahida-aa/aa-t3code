@@ -8,6 +8,7 @@
 mod appearance;
 mod environments;
 mod general;
+mod maintenance;
 mod primitives;
 mod providers;
 mod sharing_access;
@@ -442,9 +443,18 @@ pub(crate) fn settings_header(s: &AppState, p: Palette) -> El {
         )
 }
 
+/// 通过 `server.updateSettings` 发送 settings patch / provider mutation；未连接时仅更新本地状态并提示。
+pub(crate) fn send_settings_update(s: &mut AppState, payload: serde_json::Value, status: String) {
+    if let Some(handle) = &s.handle {
+        handle.request_unary(t3_client::commands::UPDATE_SETTINGS, payload);
+        s.status = status;
+    } else {
+        s.status = "未连接 server，无法保存设置".into();
+    }
+}
+
 pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mut Vec<El>) -> El {
     let p = theme.palette;
-    let info = &s.server_info;
     let mut body = col()
         .key("settings-content")
         .w_full()
@@ -469,48 +479,7 @@ pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mu
             body = body.child(sharing_access::view(s, p));
         }
         SettingsSection::Maintenance => {
-            body = body.child(settings_page_container(
-                "maintenance-page",
-                col()
-                    .key("maintenance-page")
-                    .w(SETTINGS_PAGE_W)
-                    .gap(32.0)
-                    .child(settings_section(
-                        "maintenance-section",
-                        "Diagnostics",
-                        None,
-                        vec![
-                            setting_row(
-                                "Connection status",
-                                &s.status,
-                                if s.rx.is_some() {
-                                    "Connected"
-                                } else {
-                                    "Disconnected"
-                                },
-                                p,
-                            ),
-                            setting_row(
-                                "Server version",
-                                "来自 config snapshot。",
-                                &info.server_version,
-                                p,
-                            ),
-                            setting_row(
-                                "Platform / protocol",
-                                "运行平台与 orchestration protocol 版本。",
-                                &format!(
-                                    "{} · v{}",
-                                    info.platform,
-                                    info.orchestration_protocol_version.unwrap_or(0)
-                                ),
-                                p,
-                            ),
-                            setting_row("Host / cwd", &info.cwd, &info.hostname, p),
-                        ],
-                        p,
-                    )),
-            ));
+            body = body.child(maintenance::view(s, p));
         }
         SettingsSection::Labs => {
             body = body.child(settings_page_container(
@@ -674,6 +643,7 @@ pub fn apply_config(s: &mut AppState, config: &ServerConfig) {
         machine_kind: resolve_environment_machine_kind(&env.platform, config.settings.as_ref()),
     };
     s.provider_snapshot = t3_contracts::provider::ProviderSnapshot::from_config(config);
+    s.server_settings = t3_contracts::server_settings::ServerSettingsSnapshot::from_config(config);
     if let Some(selected) = &s.selected_provider_instance
         && !s.provider_snapshot.instances.contains_key(selected)
         && !s

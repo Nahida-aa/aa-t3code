@@ -42,6 +42,7 @@ def main() -> int:
     general_select_open = "--general-select-open" in sys.argv[1:]
     timeline_demo = "--timeline-demo" in sys.argv[1:]
     provider_demo = "--providers-demo" in sys.argv[1:]
+    maintenance_demo = "--maintenance-demo" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
     data = json.loads(Path(path).read_text())
     elements = data["elements"]
@@ -300,6 +301,7 @@ def main() -> int:
         or general_select_open
         or timeline_demo
         or provider_demo
+        or maintenance_demo
     )
     if not settings_modes:
         check(stats is not None, "缺少状态统计行")
@@ -968,16 +970,16 @@ def main() -> int:
         sidebar = by_key.get("sidebar")
         divider = by_key.get("sidebar-divider")
         check(
-            root is not None and root.get("fill") == "#f3f3f3ff",
-            f"切换到 Light 后主画布未变为 #f3f3f3（含 surface-grain）: {root.get('fill') if root else None}",
+            root is not None and root.get("fill") == "#fcfcfcff",
+            f"切换到 Light 后主画布未变为 #fcfcfc: {root.get('fill') if root else None}",
         )
         check(
-            main is not None and main.get("fill") == "#f3f3f3ff",
-            f"切换到 Light 后主区域未变为 #f3f3f3: {main.get('fill') if main else None}",
+            main is not None and main.get("fill") == "#fcfcfcff",
+            f"切换到 Light 后主区域未变为 #fcfcfc: {main.get('fill') if main else None}",
         )
         check(
-            sidebar is not None and sidebar.get("fill") == "#f1f1f1ff",
-            f"切换到 Light 后侧边栏未变为 #f1f1f1: {sidebar.get('fill') if sidebar else None}",
+            sidebar is not None and sidebar.get("fill") == "#fafafaff",
+            f"切换到 Light 后侧边栏未变为 #fafafa: {sidebar.get('fill') if sidebar else None}",
         )
         check(
             divider is not None and divider.get("fill") == "#e4e4e7ff",
@@ -995,6 +997,28 @@ def main() -> int:
             mode_system is not None and mode_system.get("borderColor") == "#d4d4d8ff",
             f"System 模式卡片未恢复未选中态: {mode_system}",
         )
+    if maintenance_demo:
+        check("settings-view" in by_key, "Maintenance 场景未打开设置模态")
+        check("settings-nav-maintenance" in by_key, "设置导航缺少 Maintenance 入口")
+        check("maintenance-page" in by_key, "Maintenance 页未渲染")
+        for section in ("maintenance-updates-section", "maintenance-background-section", "maintenance-section"):
+            check(section in by_key, f"Maintenance 缺少分区 {section}")
+        check("Updates" in " ".join(texts) and "Background" in " ".join(texts)
+              and "Diagnostics" in " ".join(texts), "Maintenance 分区标题未渲染")
+        for row in ("maintenance-provider-update-checks", "maintenance-continue-threads",
+                    "maintenance-keep-awake", "maintenance-connection-status"):
+            check(row in by_key, f"Maintenance 缺少设置行 {row}")
+        check("0.1.18" in " ".join(texts) and "workstation" in " ".join(texts),
+              "Maintenance 诊断区未展示真实 server 信息")
+        update_switch = a11y_nodes.get("maintenance-provider-update-checks-switch")
+        check(update_switch is not None and "checked" not in (update_switch.get("states") or []),
+              f"点击后 provider update checks 开关仍为开启: {update_switch}")
+        continue_switch = a11y_nodes.get("maintenance-continue-threads-switch")
+        check(continue_switch is not None and "checked" in (continue_switch.get("states") or []),
+              f"continue threads 默认应为开启: {continue_switch}")
+        keep_awake = a11y_nodes.get("maintenance-keep-awake-switch")
+        check(keep_awake is not None and "checked" in (keep_awake.get("states") or []),
+              f"keep awake 默认应为开启: {keep_awake}")
     if provider_demo:
         check("settings-view" in by_key, "Providers 场景未打开设置模态")
         check("settings-nav-providers" in by_key, "设置导航缺少 Providers 入口")
@@ -1106,6 +1130,7 @@ def main() -> int:
             (appearance_light, " + Light 外观"),
             (timeline_demo, " + 时间线分类与 minimap"),
             (provider_demo, " + Providers 设置"),
+            (maintenance_demo, " + Maintenance 设置"),
         ] if flag),
         "",
     )

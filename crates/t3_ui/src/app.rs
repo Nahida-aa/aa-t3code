@@ -122,6 +122,7 @@ pub struct AppState {
     pub(crate) local_env_confirm_open: bool,
     pub(crate) server_info: ServerInfo,
     pub(crate) provider_snapshot: t3_contracts::provider::ProviderSnapshot,
+    pub(crate) server_settings: t3_contracts::server_settings::ServerSettingsSnapshot,
     pub(crate) selected_provider_instance: Option<String>,
     /// t3code `ConnectionCatalogDocument` 与 `ClientSettings` 的本地持久化状态。
     pub(crate) env_catalog: ConnectionCatalogDocument,
@@ -376,6 +377,7 @@ fn state_from_prefs(
         local_env_confirm_open: false,
         server_info,
         provider_snapshot: t3_contracts::provider::ProviderSnapshot::default(),
+        server_settings: t3_contracts::server_settings::ServerSettingsSnapshot::default(),
         selected_provider_instance: None,
         env_catalog,
         env_client_settings,
@@ -927,11 +929,34 @@ fn scene_provider_demo(s: &mut AppState) {
     s.provider_snapshot = t3_contracts::provider::ProviderSnapshot {
         providers,
         instances,
+    };
+    s.server_settings = t3_contracts::server_settings::ServerSettingsSnapshot {
         auto_update_providers: true,
         background_activity,
-        legacy_background_activity_profile: None,
-        legacy_provider_health_refresh_interval_ms: None,
+        ..Default::default()
     };
+}
+
+/// 演示/快照场景：打开 Maintenance 设置页并预置 server settings。
+fn scene_maintenance_demo(s: &mut AppState) {
+    s.rx = None;
+    s.handle = None;
+    s.projects.clear();
+    s.threads.clear();
+    s.selected_thread = None;
+    s.settings_open = true;
+    s.settings_section = crate::settings::SettingsSection::Maintenance;
+    s.server_info = crate::settings::ServerInfo {
+        label: "Local".into(),
+        environment_id: "local".into(),
+        server_version: "0.1.18".into(),
+        platform: "linux".into(),
+        orchestration_protocol_version: Some(1),
+        hostname: "workstation".into(),
+        cwd: "/repo".into(),
+        machine_kind: crate::settings::EnvironmentKind::Desktop,
+    };
+    s.server_settings = t3_contracts::server_settings::ServerSettingsSnapshot::default();
 }
 
 pub type UiScene = (&'static str, fn(&mut AppState));
@@ -939,6 +964,7 @@ pub const SCENES: &[UiScene] = &[
     ("two-environments", scene_two_environments),
     ("timeline-demo", scene_timeline_demo),
     ("provider-demo", scene_provider_demo),
+    ("maintenance-demo", scene_maintenance_demo),
 ];
 
 static CLOSED_LOAD_BALANCING_SELECT: rune_kit::SelectState = rune_kit::SelectState::new();

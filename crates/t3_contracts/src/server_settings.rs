@@ -1,0 +1,153 @@
+//! Server settings 中客户端设置页当前使用的强类型子集。
+//!
+//! 对齐 t3code `ServerSettings`（`packages/contracts/src/settings.ts`）里的
+//! Maintenance / Providers Advanced 字段；未知设置仍留在原始 `ServerConfig.settings`。
+
+use serde_json::Value;
+
+use crate::ServerConfig;
+use crate::background_activity::{BackgroundActivitySettings, parse_optional_millis};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerSettingsSnapshot {
+    /// `enableProviderUpdateChecks`，默认 true。
+    pub enable_provider_update_checks: bool,
+    /// `autoUpdateProviders`，默认 false。
+    pub auto_update_providers: bool,
+    /// `continueThreadsAfterServerUpdate`，默认 true。
+    pub continue_threads_after_server_update: bool,
+    /// `keepAwakeWhileAgentsWork`，默认 true。
+    pub keep_awake_while_agents_work: bool,
+    pub background_activity: BackgroundActivitySettings,
+    pub legacy_background_activity_profile: Option<String>,
+    pub legacy_provider_health_refresh_interval_ms: Option<u64>,
+}
+
+impl Default for ServerSettingsSnapshot {
+    fn default() -> Self {
+        Self {
+            enable_provider_update_checks: true,
+            auto_update_providers: false,
+            continue_threads_after_server_update: true,
+            keep_awake_while_agents_work: true,
+            background_activity: BackgroundActivitySettings::default(),
+            legacy_background_activity_profile: None,
+            legacy_provider_health_refresh_interval_ms: None,
+        }
+    }
+}
+
+fn bool_setting(settings: Option<&Value>, key: &str, default: bool) -> bool {
+    settings
+        .and_then(|settings| settings.get(key))
+        .and_then(Value::as_bool)
+        .unwrap_or(default)
+}
+
+impl ServerSettingsSnapshot {
+    pub fn from_config(config: &ServerConfig) -> Self {
+        let settings = config.settings.as_ref();
+        let mut snapshot = Self {
+            enable_provider_update_checks: bool_setting(
+                settings,
+                "enableProviderUpdateChecks",
+                true,
+            ),
+            auto_update_providers: bool_setting(settings, "autoUpdateProviders", false),
+            continue_threads_after_server_update: bool_setting(
+                settings,
+                "continueThreadsAfterServerUpdate",
+                true,
+            ),
+            keep_awake_while_agents_work: bool_setting(settings, "keepAwakeWhileAgentsWork", true),
+            ..Self::default()
+        };
+        if let Some(value) = settings.and_then(|settings| settings.get("backgroundActivity"))
+            && let Ok(background_activity) =
+                serde_json::from_value::<BackgroundActivitySettings>(value.clone())
+        {
+            snapshot.background_activity = background_activity;
+        }
+        snapshot.legacy_background_activity_profile = settings
+            .and_then(|settings| settings.get("backgroundActivityProfile"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        snapshot.legacy_provider_health_refresh_interval_ms = settings
+            .and_then(|settings| settings.get("providerHealthRefreshInterval"))
+            .and_then(|value| parse_optional_millis(Some(value)));
+        snapshot
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config_with_settings(settings: Value) -> ServerConfig {
+        serde_json::from_value(serde_json::json!({
+            "cwd": "/repo",
+            "environment": {
+                "environmentId": "local",
+                "label": "Local",
+                "serverVersion": "0.1.18",
+                "platform": { "os": "linux", "arch": "x64" }
+            },
+            "settings": settings
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn defaults_match_upstream_server_settings() {
+        let snapshot = ServerSettingsSnapshot::from_config(&config_with_settings(Value::Null));
+        assert!(snapshot.enable_provider_update_checks);
+        assert!(!snapshot.auto_update_providers);
+        assert!(snapshot.continue_threads_after_server_update);
+        assert!(snapshot.keep_awake_while_agents_work);
+    }
+
+    #[test]
+    fn parses_maintenance_and_provider_advanced_settings() {
+        let snapshot =
+            ServerSettingsSnapshot::from_config(&config_with_settings(serde_json::json!({
+                "enableProviderUpdateChecks": false,
+                "autoUpdateProviders": true,
+                "continueThreadsAfterServerUpdate": false,
+                "keepAwakeWhileAgentsWork": false,
+                "backgroundActivity": {
+                    "schemaVersion": 1,
+                    "profile": "custom",
+                    "baseProfile": "balanced",
+                    "overrides": { "providerHealthRefreshInterval": 60000 }
+                }
+            })));
+        assert!(!snapshot.enable_provider_update_checks);
+        assert!(snapshot.auto_update_providers);
+        assert!(!snapshot.continue_threads_after_server_update);
+        assert!(!snapshot.keep_awake_while_agents_work);
+        assert_eq!(
+            snapshot
+                .background_activity
+                .overrides
+                .provider_health_refresh_interval,
+            Some(60_000)
+        );
+    }
+
+    #[test]
+    fn parses_legacy_background_activity_fields() {
+        let snapshot =
+            ServerSettingsSnapshot::from_config(&config_with_settings(serde_json::json!({
+                "backgroundActivityProfile": "battery-saver",
+                "providerHealthRefreshInterval": 45000
+            })));
+        assert_eq!(
+            snapshot.legacy_background_activity_profile.as_deref(),
+            Some("battery-saver")
+        );
+        assert_eq!(
+            snapshot.legacy_provider_health_refresh_interval_ms,
+            Some(45_000)
+        );
+    }
+}

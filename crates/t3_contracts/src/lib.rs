@@ -7,6 +7,7 @@
 
 pub mod background_activity;
 pub mod provider;
+pub mod server_settings;
 pub mod settings;
 
 use serde::{Deserialize, Serialize};

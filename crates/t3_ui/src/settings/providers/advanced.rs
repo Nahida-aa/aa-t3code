@@ -9,6 +9,7 @@ use crate::app::AppState;
 use crate::settings::primitives::{
     ROW_DESC, action_button, selection_color, settings_row, settings_section, switch_el_default,
 };
+use crate::settings::send_settings_update;
 use crate::theme::{self, Palette};
 use t3_shared::background_activity::{
     PROVIDER_HEALTH_INTERVAL_STEP_SECONDS, background_activity_override_settings,
@@ -16,15 +17,13 @@ use t3_shared::background_activity::{
     resolve_server_background_activity,
 };
 
-use super::send_settings_update;
-
 pub(crate) fn view(s: &AppState, p: Palette) -> El {
-    let auto_update = s.provider_snapshot.auto_update_providers;
-    let snapshot = &s.provider_snapshot;
+    let auto_update = s.server_settings.auto_update_providers;
+    let settings = &s.server_settings;
     let resolved = resolve_server_background_activity(
-        &snapshot.background_activity,
-        snapshot.legacy_background_activity_profile.as_deref(),
-        snapshot.legacy_provider_health_refresh_interval_ms,
+        &settings.background_activity,
+        settings.legacy_background_activity_profile.as_deref(),
+        settings.legacy_provider_health_refresh_interval_ms,
     );
     let seconds = provider_health_interval_seconds(&resolved);
     let overridden = provider_health_interval_is_overridden(&resolved);
@@ -104,8 +103,8 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                     auto_update,
                     p,
                     move |s: &mut AppState, _: &mut Tx| {
-                        let next = !s.provider_snapshot.auto_update_providers;
-                        s.provider_snapshot.auto_update_providers = next;
+                        let next = !s.server_settings.auto_update_providers;
+                        s.server_settings.auto_update_providers = next;
                         send_settings_update(
                             s,
                             serde_json::json!({ "patch": { "autoUpdateProviders": next } }),
@@ -157,17 +156,16 @@ fn stepper_button(
 }
 
 fn update_health_interval(s: &mut AppState, seconds: Option<u64>) {
-    let current = s.provider_snapshot.background_activity.clone();
+    let current = s.server_settings.background_activity.clone();
     let resolved = resolve_server_background_activity(
         &current,
-        s.provider_snapshot
+        s.server_settings
             .legacy_background_activity_profile
             .as_deref(),
-        s.provider_snapshot
-            .legacy_provider_health_refresh_interval_ms,
+        s.server_settings.legacy_provider_health_refresh_interval_ms,
     );
     let next = background_activity_override_settings(&current, &resolved, Some(seconds));
-    s.provider_snapshot.background_activity = next.clone();
+    s.server_settings.background_activity = next.clone();
     send_settings_update(
         s,
         serde_json::json!({ "patch": { "backgroundActivity": next } }),
@@ -176,17 +174,16 @@ fn update_health_interval(s: &mut AppState, seconds: Option<u64>) {
 }
 
 fn reset_health_interval(s: &mut AppState) {
-    let current = s.provider_snapshot.background_activity.clone();
+    let current = s.server_settings.background_activity.clone();
     let resolved = resolve_server_background_activity(
         &current,
-        s.provider_snapshot
+        s.server_settings
             .legacy_background_activity_profile
             .as_deref(),
-        s.provider_snapshot
-            .legacy_provider_health_refresh_interval_ms,
+        s.server_settings.legacy_provider_health_refresh_interval_ms,
     );
     let next = background_activity_override_settings(&current, &resolved, Some(None));
-    s.provider_snapshot.background_activity = next.clone();
+    s.server_settings.background_activity = next.clone();
     send_settings_update(
         s,
         serde_json::json!({ "patch": { "backgroundActivity": next } }),

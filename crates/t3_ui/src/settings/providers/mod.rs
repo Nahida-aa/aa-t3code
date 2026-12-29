@@ -14,6 +14,7 @@ use crate::settings::primitives::{
     ROW_DESC, ROW_TITLE, SECTION_TITLE, selection_color, settings_group, settings_page_container,
     settings_section, switch_el_default,
 };
+use crate::settings::send_settings_update;
 use crate::theme::{self, Palette};
 use aa_ui_rune::icons;
 use t3_shared::provider::{
@@ -322,15 +323,6 @@ fn meta_row(key: String, label: &str, value: &str, p: Palette) -> El {
                 .selectable(true)
                 .selection_color(selection_color(p)),
         )
-}
-
-pub(super) fn send_settings_update(s: &mut AppState, payload: serde_json::Value, status: String) {
-    if let Some(handle) = &s.handle {
-        handle.request_unary(t3_client::commands::UPDATE_SETTINGS, payload);
-        s.status = status;
-    } else {
-        s.status = "未连接 server，无法保存设置".into();
-    }
 }
 
 fn toggle_provider(s: &mut AppState, instance_id: &str, driver: &str, enabled: bool) {

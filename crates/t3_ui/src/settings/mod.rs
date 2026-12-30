@@ -14,7 +14,7 @@ mod primitives;
 mod providers;
 mod sharing_access;
 
-pub(crate) use self::providers::parse_refreshed_providers;
+pub(crate) use self::providers::{parse_refreshed_providers, sync_provider_display_name};
 
 pub mod load_balancing;
 pub use load_balancing::{
@@ -30,6 +30,7 @@ use self::general::display_select_menu;
 
 use rune::tok::type_;
 use rune::{Color, El, TextEdit, TextStyle, Tx, col, el, icon, row, text, text_input};
+// `provider appearance` 的 TextEdit 状态由 app 的 poll 同步，详见 `providers::sync_provider_display_name`。
 use rune_kit::headless;
 
 use crate::theme::color;
@@ -478,7 +479,7 @@ pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mu
             body = body.child(environments::view(s, p, overlays));
         }
         SettingsSection::Providers => {
-            body = body.child(providers::view(s, p));
+            body = body.child(providers::view(s, p, overlays));
         }
         SettingsSection::SharingAccess => {
             body = body.child(sharing_access::view(s, p));

@@ -1153,6 +1153,11 @@ def main() -> int:
         check("provider-detail-claudeAgent" in by_key, "点击后未展示 Claude 详情")
         check("provider-detail-codex" not in by_key, "切换后仍展示旧 provider 详情")
         check("provider-switch-claudeAgent" in by_key, "Claude 详情缺少启用开关")
+        check("provider-appearance-section" in by_key, "Claude 详情缺少 Appearance 分组")
+        check("provider-display-name-input-claudeAgent" in by_key,
+              "Appearance 缺少 Display name 输入框")
+        check("provider-accent-trigger-claudeAgent" in by_key,
+              "Appearance 缺少 Accent color 按钮")
         check("Work Codex" in " ".join(texts), "provider 列表未展示自定义 displayName")
         check("Not installed" in " ".join(texts), "Claude 详情未展示未安装状态")
         check("0 available" in " ".join(texts), "Claude 详情未展示模型数量")

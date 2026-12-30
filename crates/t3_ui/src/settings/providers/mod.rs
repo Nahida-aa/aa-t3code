@@ -5,9 +5,10 @@
 //! 新增 provider、登录/安装、模型偏好编辑等后续接入。
 
 mod advanced;
+mod appearance;
 
 use rune::tok::type_;
-use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune::{Color, El, TextEdit, Tx, col, el, icon, row, text};
 
 use crate::app::AppState;
 use crate::settings::primitives::{
@@ -76,7 +77,7 @@ fn provider_title_icon(item: &ProviderRow, size: f32, p: &Palette) -> El {
     )
 }
 
-pub(crate) fn view(s: &AppState, p: Palette) -> El {
+pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
     let rows = derive_provider_rows(
         &s.provider_snapshot.providers,
         &s.provider_snapshot.instances,
@@ -88,7 +89,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
         .or_else(|| rows.first().map(|row| row.instance_id.as_str()));
     let list = provider_list(&rows, selected_id, p);
     let detail = match selected_id.and_then(|id| rows.iter().find(|row| row.instance_id == id)) {
-        Some(row) => provider_detail(row, p),
+        Some(row) => provider_detail(s, row, p, overlays),
         None => col()
             .key("provider-detail-empty")
             .grow(1.0)
@@ -160,6 +161,48 @@ fn refresh_provider_status(s: &mut AppState) {
     );
 }
 
+fn resolved_selected_provider(s: &AppState) -> Option<String> {
+    let rows = derive_provider_rows(
+        &s.provider_snapshot.providers,
+        &s.provider_snapshot.instances,
+    );
+    s.selected_provider_instance
+        .as_deref()
+        .filter(|id| rows.iter().any(|row| row.instance_id == *id))
+        .or_else(|| rows.first().map(|row| row.instance_id.as_str()))
+        .map(str::to_owned)
+}
+
+pub(crate) fn select_provider_instance(s: &mut AppState, instance_id: &str) {
+    if s.selected_provider_instance.as_deref() != Some(instance_id) {
+        s.provider_accent_picker_open = false;
+    }
+    s.selected_provider_instance = Some(instance_id.to_owned());
+    sync_provider_display_name(s);
+}
+
+/// 选中 provider 或切换详情时同步 Display name 输入框；返回是否改写了输入内容。
+pub(crate) fn sync_provider_display_name(s: &mut AppState) -> bool {
+    let Some(selected_id) = resolved_selected_provider(s) else {
+        s.provider_display_name_for = None;
+        return false;
+    };
+    if s.provider_display_name_for.as_deref() == Some(selected_id.as_str()) {
+        return false;
+    }
+    let text = s
+        .provider_snapshot
+        .instances
+        .get(&selected_id)
+        .and_then(|instance| instance.display_name.as_deref())
+        .unwrap_or_default();
+    let mut edit = TextEdit::default();
+    edit.insert(text);
+    s.provider_display_name = edit;
+    s.provider_display_name_for = Some(selected_id);
+    true
+}
+
 /// 解析 `server.refreshProviders` 的 `{ providers: [...] }` 响应；失败时返回可展示的错误。
 pub(crate) fn parse_refreshed_providers(
     result: Result<serde_json::Value, String>,
@@ -211,7 +254,7 @@ fn provider_list(rows: &[ProviderRow], selected_id: Option<&str>, p: Palette) ->
             .role("button")
             .label(label)
             .on_press(move |s: &mut AppState, _: &mut Tx| {
-                s.selected_provider_instance = Some(instance_id.clone());
+                select_provider_instance(s, &instance_id);
             })
             .child(
                 el().w(32.0)
@@ -266,7 +309,7 @@ fn provider_list(rows: &[ProviderRow], selected_id: Option<&str>, p: Palette) ->
     list
 }
 
-fn provider_detail(item: &ProviderRow, p: Palette) -> El {
+fn provider_detail(s: &AppState, item: &ProviderRow, p: Palette, overlays: &mut Vec<El>) -> El {
     let instance_id = item.instance_id.clone();
     let driver = item.driver.clone();
     let enabled = item.enabled;
@@ -378,11 +421,13 @@ fn provider_detail(item: &ProviderRow, p: Palette) -> El {
         &format!("{} available", item.model_count),
         p,
     ));
-    detail = detail.child(settings_group(
-        &format!("provider-meta-{}", item.instance_id),
-        meta_rows,
-        p,
-    ));
+    detail = detail
+        .child(settings_group(
+            &format!("provider-meta-{}", item.instance_id),
+            meta_rows,
+            p,
+        ))
+        .child(appearance::view(s, item, p, overlays));
 
     if !item.models.is_empty() {
         let mut model_rows = Vec::new();

@@ -799,6 +799,16 @@
         增加 `tag` 以区分刷新响应并写回 provider snapshot；根资产新增 Lucide `refresh-cw.svg`。
       - 新增 `t3_shared` / `t3_ui` 单测覆盖邮箱/端点派生、driver 图标映射与刷新响应解析；
         proof 增加 `providers-refresh` 断言，`just check`、`just prove`（33 条脚本断言）通过。
+- [x] `/settings/providers` 按 t3code 组件继续对齐：`ProviderAppearanceSection`（2026-12-31）：
+      - 新增 `settings/providers/appearance.rs` 对应 t3code `ProviderAppearanceSection` /
+        `ProviderAccentColorPicker`：Display name 输入（Enter 或保存按钮写回 `displayName`）与
+        Accent color 按钮（`rune_kit::Popover` + `rune_kit::ColorPicker`，支持改色与 Clear color），
+        均通过 `providerInstanceMutation` 写回并保留实例未知字段。
+      - `t3_ui` 启用 `rune-kit` 的 `extra-widgets` feature 以使用内置 `ColorPicker`；
+        `AppState` 新增 display-name 编辑态与 accent popover 状态，`poll` 在选中/切换 provider
+        时同步输入值；`ProviderRow` 图标映射保持统一。
+      - 新增 `t3_ui` 单测覆盖 accent hex 归一化与实例字段保留；proof 增加 Appearance 分组/输入框/
+        Accent 按钮断言。
 - [x] 侧边栏项目范围 chip（2026-12-31）：对齐上游 `Sidebar.tsx` 在搜索行下方渲染
       `Show all projects` outline chip（`ListFilter` + 项目名 + `X`，24pt 高 / 8pt 圆角 /
       1px `input` 边框，深色 `input/32`、浅色 `popover`，hover 相反提亮；项目名 `.truncate()`）。

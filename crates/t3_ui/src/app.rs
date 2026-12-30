@@ -137,6 +137,9 @@ pub struct AppState {
     pub(crate) server_settings: t3_contracts::server_settings::ServerSettingsSnapshot,
     pub(crate) selected_provider_instance: Option<String>,
     pub(crate) providers_refreshing: bool,
+    pub(crate) provider_display_name: TextEdit,
+    pub(crate) provider_display_name_for: Option<String>,
+    pub(crate) provider_accent_picker_open: bool,
     /// t3code `ConnectionCatalogDocument` 与 `ClientSettings` 的本地持久化状态。
     pub(crate) env_catalog: ConnectionCatalogDocument,
     pub(crate) env_client_settings: ClientSettings,
@@ -396,6 +399,9 @@ fn state_from_prefs(
         server_settings: t3_contracts::server_settings::ServerSettingsSnapshot::default(),
         selected_provider_instance: None,
         providers_refreshing: false,
+        provider_display_name: TextEdit::default(),
+        provider_display_name_for: None,
+        provider_accent_picker_open: false,
         env_catalog,
         env_client_settings,
         env_view: EnvironmentsView::from_pref(&prefs.environments_view),
@@ -702,6 +708,9 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
     }
     s.rx = Some(rx);
     changed |= update_sidebar_clocks(s, now_ms());
+    if s.settings_open && s.settings_section == crate::settings::SettingsSection::Providers {
+        changed |= crate::settings::sync_provider_display_name(s);
+    }
     if s.rx.is_some() {
         tx.wake_after(std::time::Duration::from_millis(POLL_MS));
     }
@@ -942,6 +951,8 @@ fn scene_provider_demo(s: &mut AppState) {
     s.settings_section = crate::settings::SettingsSection::Providers;
     s.selected_provider_instance = Some("codex".into());
     s.providers_refreshing = false;
+    s.provider_display_name_for = None;
+    s.provider_accent_picker_open = false;
     let providers: Vec<t3_contracts::provider::ServerProvider> =
         serde_json::from_value(serde_json::json!([
             {
@@ -1013,6 +1024,7 @@ fn scene_provider_demo(s: &mut AppState) {
         background_activity,
         ..Default::default()
     };
+    crate::settings::sync_provider_display_name(s);
 }
 
 /// 演示/快照场景：打开 Maintenance 设置页并预置 server settings。

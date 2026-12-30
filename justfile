@@ -68,6 +68,7 @@ proof_cases := " \
     interaction:interact:--interacted \
     sidebar_collapse:collapsed:--collapsed \
     project_filter:filtered:--filtered \
+    project_filter_clear:project_filter_clear:--filtered-cleared \
     sidebar_resize:resized:--resized \
     sidebar_settings:settings:--settings \
     settings_nav:settings_nav:--settings-nav \

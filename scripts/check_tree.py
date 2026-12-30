@@ -14,6 +14,7 @@ def main() -> int:
     interacted = "--interacted" in sys.argv[1:]
     collapsed = "--collapsed" in sys.argv[1:]
     filtered = "--filtered" in sys.argv[1:]
+    filtered_cleared = "--filtered-cleared" in sys.argv[1:]
     resized = "--resized" in sys.argv[1:]
     settings = "--settings" in sys.argv[1:]
     settings_nav = "--settings-nav" in sys.argv[1:]
@@ -323,9 +324,42 @@ def main() -> int:
         check("sidebar-projects-dot" in by_key, "项目筛选后 Projects 按钮缺少筛选圆点")
         check("clear-scope" not in by_key, "侧边栏不应再显示旧的项目列表清除行")
         check("projects-menu-content" not in by_key, "选中项目后 Projects 菜单未关闭")
+        chip_row = by_key.get("sidebar-project-scope-row")
+        chip = by_key.get("sidebar-project-scope-chip")
+        check(chip_row is not None, "项目筛选后缺少范围 chip 行")
+        check(chip is not None and chip.get("role") == "button", "项目筛选后缺少 Show all projects chip")
+        if chip:
+            check(
+                abs(chip["rect"][3] - 24.0) < 0.01,
+                f"项目范围 chip 高度不是 24: {chip['rect']}",
+            )
+            check(
+                chip["rect"][0] >= 8.0 - 0.01 and chip["rect"][0] <= 9.0,
+                f"项目范围 chip 未对齐侧边栏 8pt 内边距: {chip['rect']}",
+            )
+            check(
+                "Show all projects" in json.dumps(a11y_nodes.get("sidebar-project-scope-chip", {})),
+                "项目范围 chip 缺少 aria-label Show all projects",
+            )
+        search_row = by_key.get("sidebar-search-row")
+        if search_row and chip_row:
+            check(
+                chip_row["rect"][1] >= search_row["rect"][1] + search_row["rect"][3] - 0.01,
+                "项目范围 chip 行应位于搜索行下方",
+            )
+        check("sidebar-project-scope-name" in by_key, "项目范围 chip 缺少项目名")
         check(
             sum(1 for k in by_key if k.startswith("thread-")) == 1,
             "项目筛选后线程数不为 1",
+        )
+    if filtered_cleared:
+        check("sidebar-project-scope-row" not in by_key, "清除筛选后仍显示项目范围 chip 行")
+        check("sidebar-project-scope-chip" not in by_key, "清除筛选后仍显示项目范围 chip")
+        check("sidebar-projects-dot" not in by_key, "清除筛选后仍显示 Projects 圆点")
+        check("projects-menu-content" not in by_key, "清除筛选后 Projects 菜单仍打开")
+        check(
+            sum(1 for k in by_key if k.startswith("thread-")) == 2,
+            "清除筛选后线程数未恢复为 2",
         )
     if projects_menu:
         check("projects-menu-content" in by_key, "点击 Projects 后未弹出菜单")
@@ -1146,6 +1180,7 @@ def main() -> int:
             (interacted, " + 交互确认"),
             (collapsed, " + 侧边栏折叠"),
             (filtered, " + 项目筛选"),
+            (filtered_cleared, " + 清除项目筛选"),
             (resized, " + 拖拽宽度"),
             (settings, " + 设置页"),
             (settings_nav, " + 设置导航"),

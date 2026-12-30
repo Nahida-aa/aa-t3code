@@ -788,3 +788,10 @@
       - 删除 `aa_ui_rune` 重复的 `icon_button` / `icon_button_with_style` /
         `icon_button_with_palette` / `IconButtonPalette` / `IconButtonStyle` 实现；`just check`、
         `just prove` 验证通过。
+- [x] 侧边栏项目范围 chip（2026-12-31）：对齐上游 `Sidebar.tsx` 在搜索行下方渲染
+      `Show all projects` outline chip（`ListFilter` + 项目名 + `X`，24pt 高 / 8pt 圆角 /
+      1px `input` 边框，深色 `input/32`、浅色 `popover`，hover 相反提亮；项目名 `.truncate()`）。
+      仅在已选项目、项目存在且过滤后线程非空时显示；点击清空 `project_scope` 并关闭菜单，
+      保留 projects 按钮的筛选圆点。新增 proof `project_filter_clear` 与
+      `check_tree.py --filtered-cleared`，并扩展 `--filtered` 断言 chip 位置、高度与 aria-label。
+

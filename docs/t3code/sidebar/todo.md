@@ -15,9 +15,10 @@
 - [ ] **折叠按钮位置**：上游 `AppSidebarLayout.tsx:397-427` 把 `SidebarTrigger` 放在
       `data-sidebar-control` overlay（窗口三键右侧、侧边栏外），折叠后仍存在；
       我们放在侧边栏 header 内，折叠后由 `chrome` 另一处绘制。
-- [ ] **项目范围 chip**：上游 `Sidebar.tsx:3900-3927` 在搜索行下方有
+- [x] **项目范围 chip**：上游 `Sidebar.tsx:3900-3927` 在搜索行下方有
       `Show all projects` outline chip（ListFilter + 项目名 + X，点击清空范围）；
-      我们在 projects 按钮上用橙色小点表示筛选生效。
+      已在 `sidebar_project_scope_chip` 实现，保留 projects 按钮橙色筛选圆点，
+      `check_tree.py --filtered` / `--filtered-cleared` 覆盖显示与点击清除。
 - [ ] **分组标题（Working / Pinned / Settled）**：上游按状态分区并带计数与折叠箭头
       （`SidebarThreadGroup.tsx`），我们目前线程平铺无分区。
 - [ ] **状态徽标**：上游 `SidebarThreadRow.tsx:1736-1741` 的 `time` 槽位是

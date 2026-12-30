@@ -19,6 +19,70 @@ use crate::settings;
 
 use crate::chrome::{caption_buttons, project_tile, project_tile_for, sidebar_icon_button};
 
+/// t3code `Sidebar.tsx` 项目范围 chip：位于搜索行下方，点击清除项目筛选。
+fn sidebar_project_scope_chip(
+    s: &AppState,
+    st: theme::SidebarStyle,
+    palette: &theme::Palette,
+    dark: bool,
+    visible_count: usize,
+    max_w: f32,
+) -> Option<El> {
+    let scope = s.project_scope.as_deref()?;
+    let project = s.projects.iter().find(|p| p.id == scope)?;
+    if visible_count == 0 {
+        return None;
+    }
+    let fill = if dark {
+        palette.input.alpha(0.32)
+    } else {
+        palette.surface_overlay
+    };
+    let hover = if dark {
+        palette.input.alpha(0.64)
+    } else {
+        palette.accent.alpha(0.5)
+    };
+    let icon_color = palette.muted;
+    let chip = row()
+        .key("sidebar-project-scope-chip")
+        .h(24.0)
+        .max_w(max_w)
+        .px(7.0)
+        .gap(6.0)
+        .radius(8.0)
+        .items_center()
+        .border(1.0, palette.input)
+        .fill(fill)
+        .hover(hover)
+        .press(st.active)
+        .role("button")
+        .label("Show all projects")
+        .help("Show all projects")
+        .on_press(|s: &mut AppState, _: &mut Tx| {
+            crate::app::select_project_scope(s, "all");
+        })
+        .child(icon(&icons::LIST_FILTER, 14.0).color(icon_color))
+        .child(
+            text(project.title.clone())
+                .key("sidebar-project-scope-name")
+                .font(theme::ui_font(type_::LABEL, false))
+                .color(palette.fg)
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        )
+        .child(icon(&icons::X, 14.0).color(icon_color));
+    Some(
+        row()
+            .key("sidebar-project-scope-row")
+            .w_full()
+            .px(8.0)
+            .pt(4.0)
+            .child(chip),
+    )
+}
+
 fn sidebar_search_row(s: &AppState, st: theme::SidebarStyle) -> El {
     let query = s.sidebar_search.text.to_lowercase();
     let mut search = row()
@@ -185,12 +249,23 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
     panel = panel.child(header).child(sidebar_search_row(s, st));
 
     let query = s.sidebar_search.text.to_lowercase();
-    let mut body = col().w_full().grow(1.0).min_h(0.0).px(8.0).py(6.0).gap(4.0);
     let visible_threads: Vec<&ThreadRow> = s
         .threads
         .iter()
         .filter(|t| thread_visible(s, t, &query))
         .collect();
+    if let Some(chip) = sidebar_project_scope_chip(
+        s,
+        st,
+        &theme.palette,
+        theme.appearance == theme::Appearance::Dark,
+        visible_threads.len(),
+        (panel_w - 16.0).max(0.0),
+    ) {
+        panel = panel.child(chip);
+    }
+
+    let mut body = col().w_full().grow(1.0).min_h(0.0).px(8.0).py(6.0).gap(4.0);
     if visible_threads.is_empty() {
         body = body.child(
             text("还没有线程")

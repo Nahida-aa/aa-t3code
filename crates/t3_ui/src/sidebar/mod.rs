@@ -18,7 +18,7 @@ use crate::app::{
 };
 use crate::settings;
 
-use crate::chrome::{caption_buttons, project_tile, project_tile_for, sidebar_icon_button};
+use crate::chrome::{project_tile, project_tile_for, sidebar_icon_button};
 
 /// t3code `Sidebar.tsx` 项目范围 chip：位于搜索行下方，点击清除项目筛选。
 fn sidebar_project_scope_chip(
@@ -281,34 +281,14 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
         );
     }
 
-    let mut header = row()
+    // 顶栏保留拖拽区域；左侧窗口按钮与 SidebarTrigger 由 root 顶层
+    // `sidebar-control` overlay 固定绘制（对齐上游 `data-sidebar-control`），
+    // 不在侧边栏折叠/展开时卸载重建。
+    let header = row()
         .key("sidebar-topbar")
         .w_full()
         .h(TITLEBAR_H)
-        .pl(8.0)
-        .pr(8.0)
-        .gap(6.0)
-        .items_center()
         .window_drag();
-    // 左侧窗口按钮按系统布局插入（aacode 由 sidebar_header 画该侧按钮）。
-    let left_controls = caption_buttons(s, theme, false);
-    if !left_controls.is_empty() {
-        header = header.children(left_controls).child(el().w(2.0));
-    }
-    header = header
-        .child(sidebar_icon_button(
-            "sidebar-toggle",
-            &icons::THREADS_SIDEBAR_LEFT_OPEN,
-            "折叠侧边栏",
-            "折叠侧边栏",
-            st,
-            &theme.palette,
-            |s, _| {
-                s.sidebar_open = false;
-                persist_ui(s);
-            },
-        ))
-        .child(el().grow(1.0));
     panel = panel.child(header).child(sidebar_search_row(s, st));
 
     let query = s.sidebar_search.text.to_lowercase();

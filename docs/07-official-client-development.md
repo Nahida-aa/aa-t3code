@@ -817,3 +817,14 @@
         `t3_ui::theme::Palette::from_palette` 接收实际 `Appearance`。
       - 新增 `t3_shared` / `t3_client` / `t3_ui` 单测；live proof 基础断言两条失败线程显示
         `Failed` 与新实心错误图标（`#ff6467`，14pt）；`just check`、`just prove`（33 条脚本断言）通过。
+
+- [x] 侧边栏折叠按钮对齐上游 overlay（2026-12-31）：
+      - 对齐 `AppSidebarLayout.tsx:397-427` 的 `[data-sidebar-control]`：窗口左侧窗口按钮与
+        `SidebarTrigger` 改为 root 顶层 `sidebar-control` overlay（`chrome::sidebar_control_overlay`），
+        固定在左上角、位于侧边栏树之外；折叠/展开只切换 `sidebar_open`、图标（`PanelLeftClose` /
+        `PanelLeft` 对应 `THREADS_SIDEBAR_LEFT_OPEN/CLOSED`）与文案，始终挂载不再搬家，
+        修复开关侧边栏时左侧三按钮消失/重现的闪动。
+      - 侧边栏 `sidebar-topbar` 只保留拖拽区；标题栏折叠时按 `sidebar_control_width` 留出
+        overlay 宽度（`pl = overlay_w + 8`），避免面包屑与窗口按钮重叠；移除独立 `sidebar-expand`。
+      - 新增 `chrome` 宽度单测；proof 断言展开/折叠两态 `sidebar-control` 均在 root 顶层、
+        `sidebar-toggle` 与左侧窗口按钮都在其内且文案正确；`just check`、`just prove` 通过。

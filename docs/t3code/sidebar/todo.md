@@ -12,9 +12,11 @@
 - [ ] **后退/前进箭头**：上游 `SidebarChrome.tsx:92-97`、`138-180` 在字标右侧有
       `ArrowLeftIcon` / `ArrowRightIcon` 导航按钮（带快捷键 tooltip、disabled 态）；
       我们没有。依赖 `navigationHistory`，属于非必要Navigation 功能。
-- [ ] **折叠按钮位置**：上游 `AppSidebarLayout.tsx:397-427` 把 `SidebarTrigger` 放在
+- [x] **折叠按钮位置**：上游 `AppSidebarLayout.tsx:397-427` 把 `SidebarTrigger` 放在
       `data-sidebar-control` overlay（窗口三键右侧、侧边栏外），折叠后仍存在；
-      我们放在侧边栏 header 内，折叠后由 `chrome` 另一处绘制。
+      已新增 root 顶层 `sidebar-control` overlay（`chrome::sidebar_control_overlay`），
+      统一承载左侧窗口按钮与常驻 `sidebar-toggle`，折叠/展开只切换图标、文案与
+      `sidebar_open`；侧边栏顶栏只保留拖拽区，标题栏按 overlay 宽度留白。
 - [x] **项目范围 chip**：上游 `Sidebar.tsx:3900-3927` 在搜索行下方有
       `Show all projects` outline chip（ListFilter + 项目名 + X，点击清空范围）；
       已在 `sidebar_project_scope_chip` 实现，保留 projects 按钮橙色筛选圆点，

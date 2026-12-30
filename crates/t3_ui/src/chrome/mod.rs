@@ -6,10 +6,10 @@ pub(crate) mod titlebar;
 
 use crate::project_tile::project_tile_named;
 use crate::theme;
-use aa_ui_rune::window_buttons;
-use rune::{El, Tx};
+use aa_ui_rune::{icons, window_buttons};
+use rune::{El, Tx, el, row};
 
-use crate::app::{AppState, ProjectRow};
+use crate::app::{AppState, ProjectRow, TITLEBAR_H, persist_ui};
 
 /// 面板切换与侧边栏 utility 的纯图标按钮，统一用 `rune_kit::IconButton` 绘制：
 /// `ControlSize::Large` 为 28×28、16pt glyph，圆角对齐侧边栏 6pt，配色走侧边栏色板。
@@ -55,6 +55,68 @@ pub(crate) fn caption_buttons(s: &AppState, theme: &theme::Theme, side: bool) ->
     )
 }
 
+/// 侧边栏开关 + 左侧窗口按钮这一排的纯宽度计算（不含额外右侧间距）。
+fn sidebar_control_width_for(layout: window_buttons::WindowButtonLayout) -> f32 {
+    let left_count = layout.left.iter().filter(|button| button.is_some()).count();
+    if left_count == 0 {
+        // pl(8) + 28pt 触发按钮
+        8.0 + 28.0
+    } else {
+        let controls = left_count as f32 * 24.0 + (left_count as f32 - 1.0) * 6.0;
+        // pl(8) + 左侧窗口按钮 + 6 + 2pt spacer + 6 + 28pt 触发按钮
+        8.0 + controls + 6.0 + 2.0 + 6.0 + 28.0
+    }
+}
+
+/// 侧边栏开关 + 左侧窗口按钮固定在窗口 root 顶层的宽度（不含额外右侧间距）。
+pub(crate) fn sidebar_control_width(s: &AppState) -> f32 {
+    sidebar_control_width_for(s.window_control_layout)
+}
+
+/// 对齐 t3code `AppSidebarLayout.tsx` 的 `[data-sidebar-control]` overlay：
+/// 固定在窗口左上角、位于侧边栏树之外，窗口左侧按钮与 SidebarTrigger 始终挂载，
+/// 折叠/展开只切换图标与行为，不移动或卸载窗口按钮。
+pub(crate) fn sidebar_control_overlay(s: &AppState, theme: &theme::Theme) -> El {
+    let st = theme.sidebar;
+    let mut bar = row()
+        .key("sidebar-control")
+        .pin(Some(0.0), Some(0.0), None, None)
+        .w(sidebar_control_width(s))
+        .h(TITLEBAR_H)
+        .pl(8.0)
+        .gap(6.0)
+        .items_center();
+    let left_controls = caption_buttons(s, theme, false);
+    if !left_controls.is_empty() {
+        bar = bar.children(left_controls).child(el().w(2.0));
+    }
+    let open = s.sidebar_open;
+    bar.child(sidebar_icon_button(
+        "sidebar-toggle",
+        if open {
+            &icons::THREADS_SIDEBAR_LEFT_OPEN
+        } else {
+            &icons::THREADS_SIDEBAR_LEFT_CLOSED
+        },
+        if open {
+            "折叠侧边栏"
+        } else {
+            "展开侧边栏"
+        },
+        if open {
+            "折叠侧边栏"
+        } else {
+            "展开侧边栏"
+        },
+        st,
+        &theme.palette,
+        |s, _| {
+            s.sidebar_open = !s.sidebar_open;
+            persist_ui(s);
+        },
+    ))
+}
+
 /// 按项目 id 查项目行，取不到时用线程携带的项目名兜底，保证图标与项目列表一致。
 pub(crate) fn project_tile_for(
     s: &AppState,
@@ -73,4 +135,27 @@ pub(crate) fn project_tile_for(
 
 pub(crate) fn project_tile(project: &ProjectRow, size: f32) -> El {
     project_tile_named(&project.title, size)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sidebar_control_width_accounts_for_left_controls() {
+        let no_left = window_buttons::WindowButtonLayout::linux_default();
+        assert_eq!(sidebar_control_width_for(no_left), 36.0);
+
+        let one_left =
+            window_buttons::WindowButtonLayout::parse("close:minimize,maximize").unwrap();
+        assert_eq!(
+            sidebar_control_width_for(one_left),
+            8.0 + 24.0 + 6.0 + 2.0 + 6.0 + 28.0
+        );
+
+        let three_left =
+            window_buttons::WindowButtonLayout::parse("close,minimize,maximize:").unwrap();
+        // pl(8) + 3*24 + 2*6 + 6 + 2 + 6 + 28
+        assert_eq!(sidebar_control_width_for(three_left), 134.0);
+    }
 }

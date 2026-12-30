@@ -134,11 +134,35 @@ def main() -> int:
         check(root is not None and root.get("fill") == "#000000ff", "根背景不是主画布 #000000")
         check(main is not None and main.get("fill") == "#000000ff", "主区域背景不是 #000000")
 
+    # 对齐 t3code `data-sidebar-control`：左侧窗口按钮与 SidebarTrigger 都在
+    # 侧边栏树之外的 root 顶层 overlay 中，折叠/展开只切换图标与文案。
+    control = by_key.get("sidebar-control")
+    check(control is not None, "缺少 root 级 sidebar-control overlay")
+    if control:
+        check(
+            control.get("path", "").startswith("root/"),
+            f"sidebar-control 不在 root 顶层: {control.get('path')}",
+        )
+        check("/sidebar/" not in control.get("path", ""), f"sidebar-control 位于侧边栏树内: {control.get('path')}")
+    toggle = by_key.get("sidebar-toggle")
+    check(toggle is not None, "缺少常驻侧边栏折叠/展开按钮")
+    if toggle:
+        check(
+            toggle.get("path", "").startswith("root/sidebar-control/"),
+            f"sidebar-toggle 不在 sidebar-control overlay 内: {toggle.get('path')}",
+        )
+    check("sidebar-expand" not in by_key, "不应再有独立的 sidebar-expand 按钮")
+    for name in ("window-control-minimize", "window-control-maximize", "window-control-close"):
+        btn = by_key.get(name)
+        if btn:
+            check(
+                btn.get("path", "").startswith("root/sidebar-control/"),
+                f"窗口按钮 {name} 不在 sidebar-control overlay 内: {btn.get('path')}",
+            )
+
     if collapsed:
-        check("sidebar-toggle" not in by_key, "折叠后仍显示侧边栏折叠按钮")
-        check("sidebar-expand" in by_key, "折叠后缺少标题栏展开按钮")
-        for name in ("window-control-minimize", "window-control-maximize", "window-control-close"):
-            check(name in by_key, f"折叠侧边栏后窗口按钮 {name} 消失")
+        if toggle:
+            check(toggle.get("label") == "展开侧边栏", f"折叠后切换按钮文案不是展开侧边栏: {toggle.get('label')}")
         for key in ("sidebar", "sidebar-divider", "sidebar-settings", "sidebar-resize"):
             check(key not in by_key, f"折叠后仍存在 {key}")
         if main:
@@ -152,13 +176,13 @@ def main() -> int:
                 f"折叠后 titlebar 未占满宽度: {titlebar['rect']}",
             )
     else:
-        check("sidebar-toggle" in by_key, "缺少侧边栏折叠按钮")
+        if toggle:
+            check(toggle.get("label") == "折叠侧边栏", f"展开时切换按钮文案不是折叠侧边栏: {toggle.get('label')}")
         check("Threads" not in texts, "侧边栏折叠按钮不应带 Threads 文字")
         check("sidebar-search" in by_key, "侧边栏缺少搜索框")
         check("sidebar-search-input" in by_key, "侧边栏缺少搜索输入框")
         check("sidebar-projects" in by_key, "侧边栏缺少 Projects 按钮")
         check("sidebar-new-thread" in by_key, "侧边栏缺少 New Thread 按钮")
-        check("sidebar-expand" not in by_key, "展开时不应显示标题栏展开按钮")
         sidebar = by_key.get("sidebar")
         divider = by_key.get("sidebar-divider")
         topbar = by_key.get("sidebar-topbar")

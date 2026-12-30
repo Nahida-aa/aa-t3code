@@ -780,6 +780,9 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         } else {
             el()
         })
+        // 对齐 t3code `data-sidebar-control` overlay：固定在窗口左上角、
+        // 位于侧边栏树之外；窗口左侧按钮与 SidebarTrigger 开关时始终挂载。
+        .child(crate::chrome::sidebar_control_overlay(s, &theme))
         // 拖拽 rail 叠在面板与主区域之上，命中区跨分割线两侧（悬停高亮与分割线同中心）。
         .child(if s.sidebar_open {
             crate::sidebar::resize_handle(s, viewport_w, &theme)

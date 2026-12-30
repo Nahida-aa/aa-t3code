@@ -17,7 +17,10 @@ use crate::app::{
 };
 use crate::settings;
 
-use crate::chrome::{caption_buttons, project_tile, project_tile_for, sidebar_icon_button};
+use crate::chrome::{
+    caption_buttons, project_tile, project_tile_for, sidebar_icon_button,
+    sidebar_icon_button_builtin,
+};
 
 fn sidebar_search_row(s: &AppState, st: theme::SidebarStyle) -> El {
     let query = s.sidebar_search.text.to_lowercase();
@@ -175,6 +178,18 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
             "折叠侧边栏",
             "折叠侧边栏",
             st,
+            |s, _| {
+                s.sidebar_open = false;
+                persist_ui(s);
+            },
+        ))
+        .child(sidebar_icon_button_builtin(
+            "sidebar-toggle-builtin",
+            &icons::THREADS_SIDEBAR_LEFT_OPEN,
+            "折叠侧边栏",
+            "折叠侧边栏",
+            st,
+            &theme.palette,
             |s, _| {
                 s.sidebar_open = false;
                 persist_ui(s);

@@ -14,6 +14,7 @@ pub mod connection;
 pub mod onboarding;
 pub mod platform;
 pub mod shell;
+pub mod sidebar;
 pub mod state;
 pub mod supervisor;
 pub mod timeline;

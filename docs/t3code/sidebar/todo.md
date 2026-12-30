@@ -21,9 +21,16 @@
       `check_tree.py --filtered` / `--filtered-cleared` 覆盖显示与点击清除。
 - [ ] **分组标题（Working / Pinned / Settled）**：上游按状态分区并带计数与折叠箭头
       （`SidebarThreadGroup.tsx`），我们目前线程平铺无分区。
-- [ ] **状态徽标**：上游 `SidebarThreadRow.tsx:1736-1741` 的 `time` 槽位是
-      `statusNode ?? activityTime`，运行中显示 `Working 48s`、完成显示 `Done`；
-      我们用固定第三行 `status + provider`。
+- [x] **状态徽标**：上游 `SidebarThreadRow.tsx:1651-1654` / `ThreadTopStatusLabel` 的
+      `time` 槽位是 `statusNode ?? activityTime`，运行中显示 `Working 48s`、未读完成显示
+      `Done`、失败显示 `Failed`；已移除旧第三行占位。纯状态派生在
+      `t3_shared::thread_status`（对齐 `threadStatus.ts` / `threadSettled.ts` /
+      `threadSort.ts` / `models.ts` / `SidebarThreadRow.tsx`），原始 shell JSON 投影在
+      `t3_client::sidebar::resolve_thread_status`；`ThreadRow` 携带派生状态、徽标、
+      `WorkingDuration` 缓存（`poll` 定时刷新）、活动时间、未读/woke，侧边栏按
+      `statusNode ?? activityTime` 渲染 14pt lucide 实心/虚线图标 + 12/500 标签，并使用
+      主题 `error/warning/info/success/guest/indigo-foreground` token。已补单测与
+      live `Failed` proof 断言（图标/文案颜色 `#ff6467`）。
 - [ ] **项目范围菜单**：上游 `SidebarProjectScopeMenu.tsx`（18KB）支持多项目筛选、
       环境过滤、添加项目、打开项目设置；我们的 `projects_menu.rs` 只有基础项目选择。
 - [ ] **更新胶囊 / 架构警告 / 宿主压力警告**：`SidebarUpdatePill.tsx`（26KB）、

@@ -1530,6 +1530,7 @@ dependencies = [
  "serde_json",
  "t3_contracts",
  "t3_protocol",
+ "t3_shared",
  "tungstenite",
  "ureq",
 ]

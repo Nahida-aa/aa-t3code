@@ -795,3 +795,25 @@
       保留 projects 按钮的筛选圆点。新增 proof `project_filter_clear` 与
       `check_tree.py --filtered-cleared`，并扩展 `--filtered` 断言 chip 位置、高度与 aria-label。
 
+
+- [x] 侧边栏线程状态徽标（2026-12-31）：
+      - 按上游 `packages/client-runtime/src/state/threadStatus.ts` / `threadSettled.ts` /
+        `threadSort.ts` / `models.ts` 与 `SidebarThreadRow.tsx` 拆分两层：
+        `t3_shared::thread_status` 放跨客户端纯模型/派生（请求优先级、连接状态、运行状态、
+        未读完成、已读失败回落、活动时间、working 时长、snooze/raised-hand 唤醒、
+        状态展示与可后退规则），`t3_client::sidebar::resolve_thread_status` 负责把原始
+        `OrchestrationV2ThreadShell` JSON 投影成 `ThreadStatusInput`（对齐 `presentThreadShell`
+        + `shellRuntime`，含 `latestRunCompletedAt` 缺失与显式 null 区分、`activityRunStartedAt`
+        缺失/null 区分、后台任务 park 规则）。
+      - `ThreadRow` 改为携带派生 `ThreadListStatus` / `ThreadStatusBadge` / 活动时间 /
+        `is_unread` / `is_woke`；`poll` 每 100ms 仅当 `WorkingDuration` 或相对时间文案实际变化时
+        返回 changed。侧边栏右上角槽位改为 `statusNode ?? activityTime`：14pt lucide
+        实心/虚线图标（`CIRCLE_DASHED` / `CIRCLE_DOT_DASHED` / `UNPLUG` /
+        `CIRCLE_HELP_FILLED` / `USER_ALERT_FILLED` / `USER_FILLED` / `SHIELD_ALERT_FILLED` /
+        `CIRCLE_ALERT_FILLED` / `CIRCLE_CHECK_FILLED` / `ALARM_CLOCK_FILLED`）+
+        12/500 标签 + 可选时长；按 `should_recede_thread_list_row` 淡化标题。
+      - 调色板新增 `error_foreground` / `warning_foreground`（12 组主题）与
+        `info/success/guest/indigo-foreground`（Tailwind 固定色，按明暗派生）；
+        `t3_ui::theme::Palette::from_palette` 接收实际 `Appearance`。
+      - 新增 `t3_shared` / `t3_client` / `t3_ui` 单测；live proof 基础断言两条失败线程显示
+        `Failed` 与新实心错误图标（`#ff6467`，14pt）；`just check`、`just prove`（33 条脚本断言）通过。

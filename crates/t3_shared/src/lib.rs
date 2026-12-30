@@ -21,5 +21,6 @@ pub mod project;
 pub mod provider;
 pub mod sidebar_width;
 pub mod theme;
+pub mod thread_status;
 pub mod timeline;
 pub mod timestamp;

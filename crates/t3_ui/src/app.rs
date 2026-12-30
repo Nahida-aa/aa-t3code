@@ -22,7 +22,10 @@ use crate::prefs::{self, UiPrefs};
 use crate::settings;
 use crate::settings::{ConnectLaunch, EnvironmentsView, ServerInfo, SettingsSection};
 use t3_shared::sidebar_width::clamp_sidebar_width;
-use t3_shared::timestamp::format_compact_relative_time;
+use t3_shared::thread_status::{
+    ThreadListStatus, ThreadStatusBadge, format_working_duration_label,
+};
+use t3_shared::timestamp::{format_compact_relative_time, parse_iso_ms};
 
 pub const WINDOW_W: f32 = 1200.0;
 pub const WINDOW_H: f32 = 760.0;
@@ -61,9 +64,18 @@ pub(crate) struct ThreadRow {
     pub(crate) project_id: String,
     pub(crate) title: String,
     pub(crate) project_title: String,
-    pub(crate) status: String,
+    /// 上游 `resolveThreadListRowStatus` 派生的行状态。
+    pub(crate) status: ThreadListStatus,
+    /// 上游行右侧状态徽标（图标 + 标签 + 语义色）；为 `None` 时右侧显示活动时间。
+    pub(crate) badge: Option<ThreadStatusBadge>,
+    /// `WorkingDuration` 缓存标签，由 `poll` 每秒/分钟边界刷新。
+    pub(crate) duration_label: Option<String>,
+    /// 上游 `resolveThreadActivityTimestamp`，用于相对时间与定时刷新。
+    pub(crate) activity_at: Option<String>,
     /// 上游 `formatCompactRelativeTime` 的行右侧标签（`now` / `33m` / `3h` / `2d`）。
     pub(crate) updated_at: String,
+    pub(crate) is_unread: bool,
+    pub(crate) is_woke: bool,
 }
 
 pub struct AppState {
@@ -499,31 +511,70 @@ fn project_rows(shell: &ShellState) -> Vec<ProjectRow> {
         .collect()
 }
 
-fn thread_row(value: &serde_json::Value, shell: &ShellState, now_ms: u64) -> ThreadRow {
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn duration_label(badge: Option<&ThreadStatusBadge>, now_ms: i64) -> Option<String> {
+    let start_ms = parse_iso_ms(badge?.duration_start.as_deref()?)?;
+    Some(format_working_duration_label(now_ms - start_ms))
+}
+
+fn thread_row(value: &serde_json::Value, shell: &ShellState, now_ms: i64) -> ThreadRow {
     let id = json_str(value, "id");
     let title = json_str(value, "title");
     let title = if title.is_empty() { id.clone() } else { title };
     let project_id = json_str(value, "projectId");
-    let status = json_str(value, "status");
+    let resolved = t3_client::sidebar::resolve_thread_status(value, now_ms);
     // 对齐 t3code `packages/client-runtime/src/relativeTime.ts` 的
     // `formatCompactRelativeTime`（行右侧紧凑时间 `now` / `33m` / `3h` / `2d`）。
-    let updated_at = format_compact_relative_time(&json_str(value, "updatedAt"), now_ms);
+    let updated_at = format_compact_relative_time(
+        resolved.activity_at.as_deref().unwrap_or(""),
+        now_ms.max(0) as u64,
+    );
+    let duration_label = duration_label(resolved.badge.as_ref(), now_ms);
     ThreadRow {
         project_title: shell.project_title(&project_id).unwrap_or("").to_owned(),
         id,
         project_id,
         title,
-        status,
+        status: resolved.status,
+        badge: resolved.badge,
+        duration_label,
+        activity_at: resolved.activity_at,
         updated_at,
+        is_unread: resolved.is_unread,
+        is_woke: resolved.is_woke,
     }
+}
+
+/// 刷新行上的实时时钟（运行时长、相对时间）；仅当显示文案实际变化时返回 true。
+fn update_sidebar_clocks(s: &mut AppState, now_ms: i64) -> bool {
+    let mut changed = false;
+    for row in &mut s.threads {
+        let next_duration = duration_label(row.badge.as_ref(), now_ms);
+        if row.duration_label != next_duration {
+            row.duration_label = next_duration;
+            changed = true;
+        }
+        let next_updated = format_compact_relative_time(
+            row.activity_at.as_deref().unwrap_or(""),
+            now_ms.max(0) as u64,
+        );
+        if row.updated_at != next_updated {
+            row.updated_at = next_updated;
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// 从领域状态 `ShellState` 派生视图行，并在选中线程/项目被删除时回退。
 pub(crate) fn refresh_shell_rows(s: &mut AppState) {
-    let now_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
+    let now_ms = now_ms();
     s.projects = project_rows(&s.shell);
     s.threads = s
         .shell
@@ -637,6 +688,7 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
         }
     }
     s.rx = Some(rx);
+    changed |= update_sidebar_clocks(s, now_ms());
     if s.rx.is_some() {
         tx.wake_after(std::time::Duration::from_millis(POLL_MS));
     }
@@ -1081,18 +1133,31 @@ mod tests {
         apply_snapshot(&mut s, test_snapshot());
         s.project_scope = Some("p1".into());
 
-        // 线程 patch：只改标题与状态，保留 projectId。
+        // 线程 patch：标题 + 未读失败运行，保留 projectId；状态由 shell 运行信息派生。
         apply_shell_item(
             &mut s,
             &ShellStreamItem::ThreadPatched {
                 sequence: 6,
                 location: "active".into(),
                 thread_id: "t1".into(),
-                patch: serde_json::json!({ "title": "Renamed", "status": "failed" }),
+                patch: serde_json::json!({
+                    "title": "Renamed",
+                    "status": "failed",
+                    "latestRunId": "run:1",
+                    "latestRunRequestedAt": "2026-12-30T12:00:00.000Z",
+                    "latestRunCompletedAt": "2026-12-30T12:01:00.000Z",
+                    "updatedAt": "2026-12-30T12:01:00.000Z"
+                }),
             },
         );
         assert_eq!(s.threads[0].title, "Renamed");
-        assert_eq!(s.threads[0].status, "failed");
+        assert_eq!(s.threads[0].status, ThreadListStatus::Failed);
+        let badge = s.threads[0].badge.as_ref().expect("failed badge");
+        assert_eq!(badge.label, "Failed");
+        assert_eq!(
+            badge.icon,
+            t3_shared::thread_status::ThreadStatusIcon::Failed
+        );
         assert_eq!(s.threads[0].project_title, "t3code");
 
         // 选中的线程被删除：时间线清空，回退到剩余的第一条。
@@ -1140,8 +1205,13 @@ mod tests {
             project_id: "p1".into(),
             title: "Fix Login".into(),
             project_title: "t3code".into(),
-            status: "ready".into(),
+            status: ThreadListStatus::Ready,
+            badge: None,
+            duration_label: None,
+            activity_at: None,
             updated_at: String::new(),
+            is_unread: false,
+            is_woke: false,
         };
         assert!(thread_visible(&s, &row, ""));
         assert!(thread_visible(&s, &row, "login"));
@@ -1171,6 +1241,75 @@ mod tests {
         assert_eq!(rt.cursor(), rune::Cursor::ResizeEw);
         rt.pointer_move(600.0, 400.0);
         assert_ne!(rt.cursor(), rune::Cursor::ResizeEw);
+    }
+
+    #[test]
+    fn sidebar_duration_label_ticks_only_when_displayed_unit_changes() {
+        let badge = ThreadStatusBadge {
+            label: "Working",
+            icon: t3_shared::thread_status::ThreadStatusIcon::Working,
+            tone: t3_shared::thread_status::ThreadStatusTone::Info,
+            duration_start: Some("2026-12-30T12:00:00.000Z".into()),
+        };
+        let start = parse_iso_ms("2026-12-30T12:00:00.000Z").unwrap();
+        assert_eq!(
+            duration_label(Some(&badge), start + 5_000).as_deref(),
+            Some("5s")
+        );
+        assert_eq!(
+            duration_label(Some(&badge), start + 59_900).as_deref(),
+            Some("59s")
+        );
+        assert_eq!(
+            duration_label(Some(&badge), start + 61_500).as_deref(),
+            Some("1m")
+        );
+
+        let mut s = empty_state();
+        s.threads = vec![ThreadRow {
+            id: "t1".into(),
+            project_id: "p1".into(),
+            title: "Working".into(),
+            project_title: "t3code".into(),
+            status: ThreadListStatus::Working,
+            badge: Some(badge),
+            duration_label: Some("5s".into()),
+            activity_at: Some("2026-12-30T12:00:00.000Z".into()),
+            updated_at: "now".into(),
+            is_unread: false,
+            is_woke: false,
+        }];
+        assert!(!update_sidebar_clocks(&mut s, start + 5_400));
+        assert!(update_sidebar_clocks(&mut s, start + 6_000));
+        assert_eq!(s.threads[0].duration_label.as_deref(), Some("6s"));
+        assert!(!update_sidebar_clocks(&mut s, start + 6_500));
+    }
+
+    #[test]
+    fn thread_row_projects_failed_shell_to_failed_badge() {
+        let shell = ShellState::default();
+        let now = parse_iso_ms("2026-12-30T20:50:00.000Z").unwrap();
+        let row = thread_row(
+            &serde_json::json!({
+                "id": "thread:1",
+                "projectId": "project:1",
+                "title": "New thread",
+                "status": "failed",
+                "latestRunId": "run:1",
+                "latestRunRequestedAt": "2026-12-30T20:45:37.881Z",
+                "latestRunStartedAt": null,
+                "latestRunCompletedAt": "2026-12-30T20:45:46.230Z",
+                "lastVisitedAt": "2026-12-27T19:11:06.625Z",
+                "updatedAt": "2026-12-30T20:45:46.347Z"
+            }),
+            &shell,
+            now,
+        );
+        assert_eq!(row.status, ThreadListStatus::Failed);
+        assert_eq!(row.badge.as_ref().unwrap().label, "Failed");
+        assert_eq!(row.duration_label, None);
+        assert_eq!(row.updated_at, "4m");
+        assert!(row.is_unread);
     }
 
     #[test]

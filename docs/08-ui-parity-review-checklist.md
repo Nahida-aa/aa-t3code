@@ -17,6 +17,7 @@
 | 设置操作按钮 | `t3_ui::settings::styled_action_button`（`action_button` / `env_action_button`） | SettingsRow 操作、Environments 行内按钮 |
 | Typography 字体族行 | `font_family_row`（`FontFamilySlot`） | Interface / Monospace / Prompt / Terminal 四行 |
 | 侧边栏线程过滤 | `thread_visible` | 侧边栏可见计数与线程行列表（同一判断，只算一次） |
+| 侧边栏线程状态/徽标 | `t3_shared::thread_status`（纯派生）+ `t3_client::sidebar::resolve_thread_status`（shell JSON 投影） | 线程行右上角 `statusNode ?? activityTime`、行变淡、时长缓存；`ThreadStatusTone` → 主题 `*-foreground` token |
 | Background activity | `t3_ui::settings::background_activity` + `t3_shared::background_activity`（对齐 `BackgroundActivitySettingsRow` / Dialog） | 预设选择清空 overrides；弹窗各字段走 `backgroundActivityOverridePatch` 保留其余 resolved 值；interval 控件统一用 `settings::interval_seconds_field`，不重复手写 stepper |
 | Maintenance 设置 | `t3_ui::settings::maintenance` + `t3_contracts::server_settings::ServerSettingsSnapshot`（对齐 `MaintenanceSettingsPanel.tsx` Updates/Background/Diagnostics） | 所有开关必须真实写回 `server.updateSettings`；diagnostics 展示 config snapshot 真实数据，不写死版本 |
 | Providers 设置 | `t3_ui::settings::providers` + `t3_shared::provider`（对齐 `ProviderSettingsPanel.tsx` / `ProviderInstanceRow.tsx` / `providerStatus.ts`） | 开关写入走 `server.updateSettings` 的 `providerInstanceMutation`；`ProviderInstanceConfig` 必须 flatten 保留未知字段（environment/usageAccess）；health check interval 走 `backgroundActivity` custom overrides，Reset 需移除 override 并保留其它字段 |
@@ -77,6 +78,13 @@
   `All projects` 用 `FolderIcon`，无筛选时触发按钮用 `ListFilterIcon`。
 - 侧边栏最小宽度：`max(13rem, 13 × fontSizeInterface, ceil(brandWidth))`，
   `fontSizeInterface` 12–20，默认 16。
+- 侧边栏线程行右上角槽位是 `statusNode ?? activityTime`：`resolveThreadStatusPresentation`
+  在 `preparing/working/waiting/approval/input/action/request/limited/failed` 之后依次检查
+  `woke`、`unread`，无内容才显示 `resolveThreadActivityTimestamp` 的相对时间；`WorkingDuration`
+  取 `resolveThreadWorkingStartedAt`（waiting 取 `latestRun.completedAt`），`shellRuntime`
+  仅在 `latestRunId != null`、awaited/长期后台任务 park 或 `activityRunStatus != null` 时存在。
+  状态色：error/warning 来自各主题调色板，info/success/guest/indigo 固定 Tailwind
+  blue/emerald/fuchsia/indigo（light 700/700/600/600，dark 400/400/300/300）。
 - 设置模态遮罩：`#0a0a0a` 64% + `backdrop-filter: blur(4px)`；
   `rune_kit::Dialog` 默认 scrim 无模糊，需用 `headless::Dialog` 自定义 scrim。
 - aacode 标题栏右槽顺序：状态文字 → 右面板切换 → 右侧窗口按钮；

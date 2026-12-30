@@ -53,11 +53,22 @@ pub struct Palette {
     pub action_fg: Color,
     pub accent_fg: Color,
     pub success: Color,
+    pub success_foreground: Color,
     pub destructive: Color,
+    pub error_foreground: Color,
+    pub warning_foreground: Color,
+    pub info_foreground: Color,
+    pub guest_foreground: Color,
+    pub indigo_foreground: Color,
 }
 
 impl Palette {
-    pub fn from_palette(src: ThemePalette) -> Self {
+    pub fn from_palette(src: ThemePalette, appearance: Appearance) -> Self {
+        let (info_foreground, success_foreground, guest_foreground, indigo_foreground) =
+            match appearance {
+                Appearance::Light => ("#1447e6", "#007a55", "#c800de", "#4f39f6"),
+                Appearance::Dark => ("#51a2ff", "#00d492", "#f4a8ff", "#a3b3ff"),
+            };
         Self {
             bg: color(src.canvas),
             nav: color(src.sidebar),
@@ -78,7 +89,13 @@ impl Palette {
             action_fg: color(src.action_fg),
             accent_fg: color(src.accent_fg),
             success: color(src.success),
+            success_foreground: color(success_foreground),
             destructive: color(src.destructive),
+            error_foreground: color(src.error_foreground),
+            warning_foreground: color(src.warning_foreground),
+            info_foreground: color(info_foreground),
+            guest_foreground: color(guest_foreground),
+            indigo_foreground: color(indigo_foreground),
         }
     }
 }
@@ -125,7 +142,7 @@ impl Theme {
         system_dark: bool,
     ) -> Self {
         let appearance = mode.resolve(system_dark);
-        let palette = Palette::from_palette(theme.palette(appearance));
+        let palette = Palette::from_palette(theme.palette(appearance), appearance);
         let sidebar = SidebarStyle::from_palette(theme.palette(appearance));
         let (palette, sidebar) = apply_contrast(palette, sidebar, contrast);
         // `--surface-grain` 是叠在侧边栏表面的 feTurbulence 噪点纹理，不改动底色；
@@ -232,6 +249,23 @@ mod tests {
         assert_eq!(t.sidebar.active, color("#1a1b1b"));
         assert_eq!(t.sidebar.selected, color("#111111"));
         assert_eq!(t.palette.success, color("#10b981"));
+        assert_eq!(t.palette.success_foreground, color("#00d492"));
+        assert_eq!(t.palette.error_foreground, color("#ff6467"));
+        assert_eq!(t.palette.warning_foreground, color("#ffb900"));
+        assert_eq!(t.palette.info_foreground, color("#51a2ff"));
+        assert_eq!(t.palette.guest_foreground, color("#f4a8ff"));
+        assert_eq!(t.palette.indigo_foreground, color("#a3b3ff"));
+    }
+
+    #[test]
+    fn light_status_foregrounds_match_tailwind_palette() {
+        let t = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Light, 100, false);
+        assert_eq!(t.palette.success_foreground, color("#007a55"));
+        assert_eq!(t.palette.error_foreground, color("#c10007"));
+        assert_eq!(t.palette.warning_foreground, color("#bb4d00"));
+        assert_eq!(t.palette.info_foreground, color("#1447e6"));
+        assert_eq!(t.palette.guest_foreground, color("#c800de"));
+        assert_eq!(t.palette.indigo_foreground, color("#4f39f6"));
     }
 
     #[test]

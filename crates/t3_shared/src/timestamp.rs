@@ -21,46 +21,68 @@ pub fn format_thread_timestamp(iso: &str, timestamp_format: &str) -> String {
     }
 }
 
+/// 解析 ISO 8601 时间戳为 Unix epoch 毫秒（UTC），对齐 `Date.parse` 对服务端 UTC 串的行为。
+///
+/// 支持 `YYYY-MM-DDTHH:MM:SS` + 可选小数秒 + `Z` 或 `±HH:MM` 时区；无法解析返回 `None`。
+pub fn parse_iso_ms(iso: &str) -> Option<i64> {
+    let date = iso.get(..10)?;
+    let time = iso.get(11..19)?;
+    if iso.as_bytes().get(10) != Some(&b'T') && iso.as_bytes().get(10) != Some(&b't') {
+        return None;
+    }
+    if !date.as_bytes().iter().enumerate().all(|(i, b)| match i {
+        4 | 7 => *b == b'-',
+        _ => b.is_ascii_digit(),
+    }) || !time.as_bytes().iter().enumerate().all(|(i, b)| match i {
+        2 | 5 => *b == b':',
+        _ => b.is_ascii_digit(),
+    }) {
+        return None;
+    }
+    let y = date[0..4].parse::<i64>().ok()?;
+    let mo = date[5..7].parse::<u32>().ok()?;
+    let d = date[8..10].parse::<u32>().ok()?;
+    let h = time[0..2].parse::<u32>().ok()?;
+    let mi = time[3..5].parse::<u32>().ok()?;
+    let s = time[6..8].parse::<u32>().ok()?;
+    let mut rest = iso.get(19..)?;
+    let mut millis = 0i64;
+    if let Some(frac) = rest.strip_prefix('.') {
+        let digits = frac.bytes().take_while(|b| b.is_ascii_digit()).count();
+        if digits == 0 {
+            return None;
+        }
+        let taken = digits.min(3);
+        let mut scaled = 0i64;
+        for b in frac.as_bytes().iter().take(taken) {
+            scaled = scaled * 10 + i64::from(b - b'0');
+        }
+        if taken < 3 {
+            scaled *= 10i64.pow((3 - taken) as u32);
+        }
+        millis = scaled;
+        rest = &frac[digits..];
+    }
+    let offset_secs: i64 = if rest.is_empty() || rest == "Z" || rest == "z" {
+        0
+    } else {
+        let sign = rest.strip_prefix('+').or_else(|| rest.strip_prefix('-'))?;
+        let negative = rest.starts_with('-');
+        let (hh, mm) = match (sign.get(..2), sign.get(3..5), sign.get(2..3)) {
+            (Some(hh), Some(mm), Some(":")) => (hh.parse::<i64>().ok()?, mm.parse::<i64>().ok()?),
+            _ => return None,
+        };
+        let value = hh * 3600 + mm * 60;
+        if negative { -value } else { value }
+    };
+    let base = civil_to_epoch_ms(y, mo, d, h, mi, s)? + millis;
+    Some(base - offset_secs * 1_000)
+}
+
 /// t3code `packages/client-runtime/src/relativeTime.ts` 的 `formatCompactRelativeTime`：
 /// 线程行右侧紧凑标签 `now` / `5m` / `3h` / `2d`，无法解析时返回空串。
 pub fn format_compact_relative_time(iso: &str, now_ms: u64) -> String {
-    // 只解析 `YYYY-MM-DDTHH:MM:SS`，与上游 `Date.parse` 对 ISO UTC 串的行为一致。
-    let Some(date) = iso.get(..10) else {
-        return String::new();
-    };
-    let Some(time) = iso.get(11..19) else {
-        return String::new();
-    };
-    if !date
-        .as_bytes()
-        .iter()
-        .all(|b| b.is_ascii_digit() || *b == b'-')
-        || !time
-            .as_bytes()
-            .iter()
-            .all(|b| b.is_ascii_digit() || *b == b':')
-    {
-        return String::new();
-    }
-    let Some((y, mo, d)) = (|| {
-        Some((
-            date[0..4].parse::<i64>().ok()?,
-            date[5..7].parse::<u32>().ok()?,
-            date[8..10].parse::<u32>().ok()?,
-        ))
-    })() else {
-        return String::new();
-    };
-    let Some((h, mi, s)) = (|| {
-        Some((
-            time[0..2].parse::<u32>().ok()?,
-            time[3..5].parse::<u32>().ok()?,
-            time[6..8].parse::<u32>().ok()?,
-        ))
-    })() else {
-        return String::new();
-    };
-    let Some(stamp_ms) = civil_to_epoch_ms(y, mo, d, h, mi, s) else {
+    let Some(stamp_ms) = parse_iso_ms(iso) else {
         return String::new();
     };
     let elapsed_ms = now_ms.saturating_sub(stamp_ms as u64);
@@ -138,6 +160,17 @@ mod tests {
             "2d"
         );
         assert_eq!(format_compact_relative_time("bad", now), "");
+    }
+
+    #[test]
+    fn parse_iso_ms_handles_fraction_and_offsets() {
+        let utc = parse_iso_ms("2026-12-30T12:00:00.000Z").unwrap();
+        assert_eq!(parse_iso_ms("2026-12-30T12:00:00Z"), Some(utc));
+        assert_eq!(parse_iso_ms("2026-12-30T12:00:00.5Z"), Some(utc + 500));
+        assert_eq!(parse_iso_ms("2026-12-30T20:00:00+08:00"), Some(utc));
+        assert_eq!(parse_iso_ms("2026-12-30T04:00:00-08:00"), Some(utc));
+        assert_eq!(parse_iso_ms("bad"), None);
+        assert_eq!(parse_iso_ms("2026-12-30T25:00:00Z"), None);
     }
 
     #[test]

@@ -170,6 +170,8 @@ pub struct ThemePalette {
     pub selected: &'static str,
     pub success: &'static str,
     pub destructive: &'static str,
+    pub error_foreground: &'static str,
+    pub warning_foreground: &'static str,
     pub sidebar_border: &'static str,
     pub sidebar_fg: &'static str,
     pub sidebar_muted: &'static str,
@@ -204,6 +206,8 @@ fn t3_code_dark() -> ThemePalette {
         selected: "#111111",
         success: "#10b981",
         destructive: "#fb414a",
+        error_foreground: "#ff6467",
+        warning_foreground: "#ffb900",
         sidebar_border: "#141414",
         sidebar_fg: "#f1f3f7",
         sidebar_muted: "#a3a3a3",
@@ -235,6 +239,8 @@ fn t3_code_light() -> ThemePalette {
         selected: "#fafafa",
         success: "#10b981",
         destructive: "#fb2c36",
+        error_foreground: "#c10007",
+        warning_foreground: "#bb4d00",
         sidebar_border: "#e4e4e7",
         sidebar_fg: "#27272a",
         sidebar_muted: "#71717b",
@@ -262,6 +268,8 @@ fn tinted(
     action: &'static str,
     sidebar_border: &'static str,
     sidebar_control: &'static str,
+    error_foreground: &'static str,
+    warning_foreground: &'static str,
     dark: bool,
 ) -> ThemePalette {
     ThemePalette {
@@ -284,6 +292,8 @@ fn tinted(
         selected: sidebar_control,
         success: "#10b981",
         destructive: "#ef4444",
+        error_foreground,
+        warning_foreground,
         sidebar_border,
         sidebar_fg: fg,
         sidebar_muted: icon_muted,
@@ -296,70 +306,80 @@ fn tinted(
 fn t3_chat_dark() -> ThemePalette {
     tinted(
         "#1f1a24", "#171018", "#29232d", "#100a0e", "#f9f8fb", "#e7d0dd", "#d4c7e1", "#27242c",
-        "#302029", "#a3004c", "#463753", "#fbd0e8", "#a3004c", "#322028", "#261922", true,
+        "#302029", "#a3004c", "#463753", "#fbd0e8", "#a3004c", "#322028", "#261922", "#fbd0e8",
+        "#fbbf24", true,
     )
 }
 
 fn t3_chat_light() -> ThemePalette {
     tinted(
         "#fdf7fd", "#f2e1f4", "#faf3fb", "#ffffff", "#501854", "#ac1668", "#ac1668", "#eee1ed",
-        "#e7c1dc", "#db2777", "#f3e6f5", "#fffaff", "#db2777", "#eceae9", "#f8f8f7", false,
+        "#e7c1dc", "#db2777", "#f3e6f5", "#fffaff", "#db2777", "#eceae9", "#f8f8f7", "#9d174d",
+        "#b05109", false,
     )
 }
 
 fn grove_dark() -> ThemePalette {
     tinted(
         "#1b2821", "#21362b", "#36413c", "#325c46", "#fffaff", "#9da5a2", "#919595", "#415f4f",
-        "#4f725f", "#69d69a", "#325c46", "#241523", "#e3b34e", "#6f7a75", "#45554d", true,
+        "#4f725f", "#69d69a", "#325c46", "#241523", "#e3b34e", "#6f7a75", "#45554d", "#ff6668",
+        "#ffb900", true,
     )
 }
 
 fn grove_light() -> ThemePalette {
     tinted(
         "#f3f7f4", "#e2ede7", "#ecefed", "#d5e6dd", "#241523", "#6e696f", "#746c73", "#cbd5d1",
-        "#becbc5", "#1b7d50", "#d5e6dd", "#fffaff", "#8f6410", "#cbd3d0", "#d3dcd8", false,
+        "#becbc5", "#1b7d50", "#d5e6dd", "#fffaff", "#8f6410", "#cbd3d0", "#d3dcd8", "#c10007",
+        "#b64a00", false,
     )
 }
 
 fn ocean_dark() -> ThemePalette {
     tinted(
         "#17212b", "#1e2d3b", "#333b45", "#324e66", "#fffaff", "#969ca6", "#8d8f97", "#405567",
-        "#4f677b", "#70b9ee", "#324e66", "#241523", "#5bd0d6", "#6d757f", "#424e5a", true,
+        "#4f677b", "#70b9ee", "#324e66", "#241523", "#5bd0d6", "#6d757f", "#424e5a", "#ff6467",
+        "#ffb900", true,
     )
 }
 
 fn ocean_light() -> ThemePalette {
     tinted(
         "#f5f7f8", "#e4ecf2", "#edeff1", "#d8e4ee", "#241523", "#6f6873", "#746c75", "#cdd4dc",
-        "#c0c9d4", "#2672af", "#d8e4ee", "#fffaff", "#0a6f75", "#cdd2d9", "#d5dbe2", false,
+        "#c0c9d4", "#2672af", "#d8e4ee", "#fffaff", "#0a6f75", "#cdd2d9", "#d5dbe2", "#c10007",
+        "#b74b00", false,
     )
 }
 
 fn ember_dark() -> ThemePalette {
     tinted(
         "#291e1a", "#39281f", "#433835", "#644330", "#fffaff", "#a59996", "#968e8f", "#664c3f",
-        "#7a5d4d", "#f09a64", "#644330", "#241523", "#f78a7a", "#7e716e", "#584943", true,
+        "#7a5d4d", "#f09a64", "#644330", "#241523", "#f78a7a", "#7e716e", "#584943", "#ff6467",
+        "#ffb900", true,
     )
 }
 
 fn ember_light() -> ThemePalette {
     tinted(
         "#f9f7f5", "#f3eae5", "#f1efee", "#eee0d9", "#241523", "#74686f", "#766c74", "#ddd2ce",
-        "#d4c6c1", "#ae552a", "#eee0d9", "#fffaff", "#b23535", "#dad0ce", "#e2d9d6", false,
+        "#d4c6c1", "#ae552a", "#eee0d9", "#fffaff", "#b23535", "#dad0ce", "#e2d9d6", "#c10007",
+        "#b84b00", false,
     )
 }
 
 fn iris_dark() -> ThemePalette {
     tinted(
         "#1d1929", "#272139", "#383443", "#433765", "#fffaff", "#9690a1", "#8e8a95", "#4d4366",
-        "#5d527b", "#9d7df2", "#433765", "#241523", "#f099d8", "#736d7e", "#494459", true,
+        "#5d527b", "#9d7df2", "#433765", "#241523", "#f099d8", "#736d7e", "#494459", "#ff6467",
+        "#ffb900", true,
     )
 }
 
 fn iris_light() -> ThemePalette {
     tinted(
         "#f8f7f9", "#edeaf4", "#f0eff2", "#e5e0f0", "#241523", "#726874", "#766c76", "#d6d1de",
-        "#ccc5d6", "#7253b9", "#e5e0f0", "#fffaff", "#a82c87", "#d5d0db", "#ddd9e3", false,
+        "#ccc5d6", "#7253b9", "#e5e0f0", "#fffaff", "#a82c87", "#d5d0db", "#ddd9e3", "#c10007",
+        "#b84b00", false,
     )
 }
 
@@ -411,6 +431,8 @@ mod tests {
         assert_eq!(p.hover, "#141414");
         assert_eq!(p.selected, "#111111");
         assert_eq!(p.destructive, "#fb414a");
+        assert_eq!(p.error_foreground, "#ff6467");
+        assert_eq!(p.warning_foreground, "#ffb900");
         assert_eq!(p.sidebar_border, "#141414");
         assert_eq!(p.sidebar_fg, "#f1f3f7");
         assert_eq!(p.sidebar_muted, "#a3a3a3");
@@ -436,6 +458,8 @@ mod tests {
         assert_eq!(p.accent_surface, "#f4f4f5");
         assert_eq!(p.selected, "#fafafa");
         assert_eq!(p.destructive, "#fb2c36");
+        assert_eq!(p.error_foreground, "#c10007");
+        assert_eq!(p.warning_foreground, "#bb4d00");
         assert_eq!(p.sidebar_border, "#e4e4e7");
         assert_eq!(p.sidebar_fg, "#27272a");
         assert_eq!(p.sidebar_row_hover, "#fcfcfc");

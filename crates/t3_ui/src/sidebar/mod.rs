@@ -11,6 +11,7 @@ use rune::{
 use t3_shared::sidebar_width::{
     DEFAULT_SIDEBAR_WIDTH as SIDEBAR_DEFAULT_W, clamp_sidebar_width, should_collapse_on_drag,
 };
+use t3_shared::thread_status::{ThreadStatusIcon, ThreadStatusTone, should_recede_thread_list_row};
 
 use crate::app::{
     AppState, ProjectRow, TITLEBAR_H, ThreadRow, persist_ui, start_new_thread, thread_visible,
@@ -190,6 +191,68 @@ fn sidebar_search_row(s: &AppState, st: theme::SidebarStyle) -> El {
         .child(new_thread_btn)
 }
 
+/// t3code `TOP_STATUS_ICONS` / `text-*-foreground` 的 Rune 映射。
+fn status_icon(icon: ThreadStatusIcon) -> &'static rune::Icon {
+    match icon {
+        ThreadStatusIcon::Connection => &icons::UNPLUG,
+        ThreadStatusIcon::Working => &icons::CIRCLE_DASHED,
+        ThreadStatusIcon::Waiting => &icons::CIRCLE_DOT_DASHED,
+        ThreadStatusIcon::Input => &icons::CIRCLE_HELP_FILLED,
+        ThreadStatusIcon::Action => &icons::USER_ALERT_FILLED,
+        ThreadStatusIcon::Request => &icons::USER_FILLED,
+        ThreadStatusIcon::Approval => &icons::SHIELD_ALERT_FILLED,
+        ThreadStatusIcon::Failed => &icons::CIRCLE_ALERT_FILLED,
+        ThreadStatusIcon::Done => &icons::CIRCLE_CHECK_FILLED,
+        ThreadStatusIcon::Woke => &icons::ALARM_CLOCK_FILLED,
+    }
+}
+
+fn status_tone_color(palette: &theme::Palette, tone: ThreadStatusTone) -> Color {
+    match tone {
+        ThreadStatusTone::Info => palette.info_foreground,
+        ThreadStatusTone::Muted => palette.muted,
+        ThreadStatusTone::Warning => palette.warning_foreground,
+        ThreadStatusTone::Indigo => palette.indigo_foreground,
+        ThreadStatusTone::Guest => palette.guest_foreground,
+        ThreadStatusTone::Error => palette.error_foreground,
+        ThreadStatusTone::Success => palette.success_foreground,
+    }
+}
+
+/// 行右上角槽位：有状态徽标时显示 `icon + label(+ duration)`，否则显示活动时间。
+fn row_status_slot(row_data: &ThreadRow, st: theme::SidebarStyle, palette: &theme::Palette) -> El {
+    let Some(badge) = &row_data.badge else {
+        return text(row_data.updated_at.clone())
+            .font(theme::ui_font(type_::LABEL, false))
+            .color(st.muted);
+    };
+    let color = status_tone_color(palette, badge.tone);
+    let mut slot = row()
+        .key(format!("status-slot-{}", row_data.id))
+        .gap(4.0)
+        .items_center()
+        .child(
+            icon(status_icon(badge.icon), 14.0)
+                .key(format!("status-icon-{}", row_data.id))
+                .color(color),
+        )
+        .child(
+            text(badge.label)
+                .key(format!("status-label-{}", row_data.id))
+                .font(theme::ui_font(type_::LABEL, false))
+                .color(color),
+        );
+    if let Some(duration) = &row_data.duration_label {
+        slot = slot.child(
+            text(duration.clone())
+                .key(format!("status-duration-{}", row_data.id))
+                .font(theme::ui_font(type_::LABEL, false))
+                .color(color),
+        );
+    }
+    slot
+}
+
 /// 左侧栏：对齐 t3code 桌面侧边栏——
 /// 独立背景（`theme.sidebar.bg`）与 1px 全高分割线、固定顶部 chrome 与底部 footer，
 /// 仅项目/线程列表滚动；右缘 rail 可拖拽宽度（双击复位、拖过阈值折叠）。
@@ -275,6 +338,14 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
     }
     for row_data in visible_threads {
         let selected = s.selected_thread.as_deref() == Some(row_data.id.as_str());
+        let recede = should_recede_thread_list_row(
+            row_data.status,
+            row_data.is_unread,
+            row_data.is_woke,
+            selected,
+            selected,
+        );
+        let title_color = if recede { st.fg.alpha(0.75) } else { st.fg };
         let id = row_data.id.clone();
         // t3code 默认行布局（packages/shared/src/sidebarRowLayout.ts:49）：
         // top = [projectIcon, projectName, spacer, time]；middle = [title]。
@@ -319,16 +390,12 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
                                 .color(st.muted),
                         )
                         .child(el().grow(1.0))
-                        .child(
-                            text(row_data.updated_at.clone())
-                                .font(theme::ui_font(type_::LABEL, false))
-                                .color(st.muted),
-                        ),
+                        .child(row_status_slot(row_data, st, &theme.palette)),
                 )
                 .child(
                     text(row_data.title.clone())
                         .font(theme::ui_font(type_::BODY, false))
-                        .color(st.fg),
+                        .color(title_color),
                 ),
         );
     }

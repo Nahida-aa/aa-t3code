@@ -251,6 +251,32 @@ def main() -> int:
                     f"侧边栏悬停高亮条中心未对齐分割线中心: bar={bar['rect']} divider={divider['rect']}",
                 )
 
+    # 基础 proof 使用 live dev server 快照：两条线程均为未读失败运行，
+    # 行右上角应显示错误色状态徽标（而非相对时间）。
+    if len(sys.argv) == 2:
+        status_slots = [e for k, e in by_key.items() if k.startswith("status-slot-")]
+        status_labels = [e for k, e in by_key.items() if k.startswith("status-label-")]
+        status_icons = [e for k, e in by_key.items() if k.startswith("status-icon-")]
+        check(len(status_slots) == 2, f"未读失败线程缺少状态徽标槽位: {len(status_slots)}")
+        check(len(status_labels) == 2, f"未读失败线程缺少状态徽标文案: {len(status_labels)}")
+        check(len(status_icons) == 2, f"未读失败线程缺少状态徽标图标: {len(status_icons)}")
+        for label in status_labels:
+            check(label.get("text") == "Failed", f"失败线程徽标文案不是 Failed: {label.get('text')}")
+            check(
+                label.get("color") == "#ff6467ff",
+                f"失败线程徽标颜色不是深色主题 error-foreground #ff6467: {label.get('color')}",
+            )
+        for icon_el in status_icons:
+            rect = icon_el.get("rect", [0, 0, 0, 0])
+            check(
+                abs(rect[2] - 14.0) < 0.01 and abs(rect[3] - 14.0) < 0.01,
+                f"状态徽标图标不是 14pt (size-3.5): {rect}",
+            )
+            check(
+                icon_el.get("color") == "#ff6467ff",
+                f"状态徽标图标颜色不是 #ff6467: {icon_el.get('color')}",
+            )
+
     composer = by_key.get("composer")
     settings_view = by_key.get("settings-view")
     if settings or settings_nav or min_width:

@@ -37,7 +37,9 @@
       `WorkingDuration` 缓存（`poll` 定时刷新）、活动时间、未读/woke，侧边栏按
       `statusNode ?? activityTime` 渲染 14pt lucide 实心/虚线图标 + 12/500 标签，并使用
       主题 `error/warning/info/success/guest/indigo-foreground` token。已补单测与
-      live `Failed` proof 断言（图标/文案颜色 `#ff6467`）。
+      live `Failed` proof 断言（图标/文案颜色 `#ff6467`）。7 个实心图标在 `aa-stack`
+      改为无 `<mask>` 的 `fill-rule="evenodd"` 镂空路径（Rune 图集不合成 SVG mask），
+      与上游 `FilledGlyphIcon` 的图案一致。
 - [ ] **项目范围菜单**：上游 `SidebarProjectScopeMenu.tsx`（18KB）支持多项目筛选、
       环境过滤、添加项目、打开项目设置；我们的 `projects_menu.rs` 只有基础项目选择。
 - [ ] **更新胶囊 / 架构警告 / 宿主压力警告**：`SidebarUpdatePill.tsx`（26KB）、

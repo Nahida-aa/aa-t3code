@@ -861,3 +861,14 @@
         `sidebar::shelf_header` / `thread_list_row` 抽出唯一构造器。
       - 新增 `t3_shared` / `t3_client` / `t3_ui` 单测；`check_tree.py` 断言三个货架标题
         高度 32pt；`just check`、`just prove`（33 条脚本断言）通过。
+
+- [x] 实心状态图标镂空修复（2026-12-31）：
+      - 发现 Rune 图标图集光栅化不合成 `<mask>`，导致上游 `FilledGlyphIcon`
+        的 7 个实心状态图标（`CircleAlertFilled` / `CircleCheckFilled` /
+        `CircleHelpFilled` / `ShieldAlertFilled` / `UserAlertFilled` / `UserFilled` /
+        `AlarmClockFilled`）退化为纯色圆点，`Failed` 丢失中间的 `!`。
+      - 在 `aa-stack` 中改为无 mask 的 `fill-rule="evenodd"` 复合路径镂空，
+        保留与上游相同的外轮廓与镂空图案；`aa_ui_rune` 新增防回归单测
+        `filled_status_icons_are_mask_free_evenodd_paths`。
+      - proof 截图放大核对 `Failed` 已显示红色实心圆 + 黑色 `!`；`just check`、
+        `just prove` 通过。

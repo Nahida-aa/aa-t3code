@@ -79,5 +79,5 @@
 4. **server 版本演进**：`ORCHESTRATION_PROTOCOL_VERSION = 2`；
    协议版本与 `ServerConfig.capabilities` 的 opt-in 标记是兼容性的主要抓手。
 5. **Rune rev 统一**：opencode desktop pin `591bc516d500b169855c176a50eab40f38c11dec`，
-   aa-audio-edit 与本地 rune 克隆 HEAD 均为 `fae33333e03aef1b3c4aa2a9f8b656b482c37c19`；
+   aa-audio-edit 与本地 rune 克隆 HEAD 均为 `5f6a44bebfe71ff04f8e9eadd8fa63f0735800f2`；
    Rune 要求所有 rune 系列 crate 使用同一 URL + 同一 rev，新项目建议统一后者并独立 workspace。

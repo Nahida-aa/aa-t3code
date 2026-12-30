@@ -776,3 +776,9 @@
         `CHEVRON_DOWN`/`CHEVRON_RIGHT`/`SQUARE_PEN` → `*_1` 等。
       - 测试改为校验全部根资产与生成常量一一对应、`Icon.body` 与文件字节一致、独立 SVG 格式及
         view 尺寸；`aa_ui_rune` 6 项测试、`just check` 通过。
+- [x] Rune 升级到 `5f6a44bebfe71ff04f8e9eadd8fa63f0735800f2`（2026-12-31）：
+      - 从 `fae33333e03` 前进 69 个提交（42 fix / 19 feat / 3 perf），包含文本输入滚动与 IME
+        preedit 修复、`rune-edit` undo/redo `is_pristine` 修复、Combobox 24pt hit-slop、
+        `OffscreenPlacement::ClampToNearest`、devtools tree JSON `effectiveFill`/`outline` 等。
+      - 同步更新 aa-t3code、aa-stack 根与 `aa_ui_rune` 的 `rune`/`rune-kit` rev 与 Cargo.lock；
+        `aa_ui_rune`、`just check` 验证通过。

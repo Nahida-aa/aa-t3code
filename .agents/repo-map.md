@@ -101,7 +101,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
   - 连接/订阅文档：`docs/internals/09_connection-runtime.md`、`10_web-ui.md`
   - 客户端状态：`packages/client-runtime/src/**`
   - 设置/侧边栏 UI：`apps/web/src/components/settings/**`、`components/sidebar/**`、`index.css`
-- Rune：`/home/aa/repos/ui_ls/learn_ls/rune/`（pin `fae33333e03aef1b3c4aa2a9f8b656b482c37c19`）
+- Rune：`/home/aa/repos/ui_ls/learn_ls/rune/`（pin `5f6a44bebfe71ff04f8e9eadd8fa63f0735800f2`）
   - 迁移指南：`REACT.md`；元素/拖拽/文本 API：`crates/rune-el/src/**`
   - headless 验证：`crates/rune-headless`、`rune/src/tooling/headless`
 - 本地参考实现：`/home/aa/repos/ide_ls/aacode/`（只读）

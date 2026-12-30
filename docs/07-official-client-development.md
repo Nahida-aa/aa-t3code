@@ -782,3 +782,9 @@
         `OffscreenPlacement::ClampToNearest`、devtools tree JSON `effectiveFill`/`outline` 等。
       - 同步更新 aa-t3code、aa-stack 根与 `aa_ui_rune` 的 `rune`/`rune-kit` rev 与 Cargo.lock；
         `aa_ui_rune`、`just check` 验证通过。
+- [x] 图标按钮迁移到 `rune_kit::IconButton`（2026-12-31）：
+      - `sidebar_icon_button` 内部改用内置 `rune_kit::IconButton`（`ControlSize::Large` + `Ghost`
+        + 侧边栏 `ButtonSkin`、6pt 圆角），移除临时对比按钮。
+      - 删除 `aa_ui_rune` 重复的 `icon_button` / `icon_button_with_style` /
+        `icon_button_with_palette` / `IconButtonPalette` / `IconButtonStyle` 实现；`just check`、
+        `just prove` 验证通过。

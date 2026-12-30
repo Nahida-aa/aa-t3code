@@ -11,7 +11,7 @@ crates/t3_contracts/ serde 类型：ServerConfig / ShellStreamItem / ThreadStrea
 crates/t3_protocol/ WS 帧、effect/rpc JSON 消息、分块与心跳
 crates/t3_shared/   全客户端共享的非 GUI 核心（默认不依赖 Rune/文件系统）：UiPrefs、主题色板、侧边栏宽度、项目算法、时间格式化；可选 `fs` feature 提供宿主文件持久化（仅桌面/CLI 等启用）
 crates/t3_ui/       Rune GUI 共享层：状态/视图（app、sidebar、chat、settings、chrome）与组件（theme、settings 原语、project_tile），可被桌面/web/iOS/Android 的 Rune 端共享
-aa_ui_rune/         跨项目 Rune 原语（aa-stack/packages/ui/aa_ui_rune）：icons、window_buttons、icon_button
+aa_ui_rune/         跨项目 Rune 原语（aa-stack/packages/ui/aa_ui_rune）：icons、window_buttons（图标按钮直接用 rune-kit）
 scripts/            proof 交互脚本与 check_tree.py 结构断言
 docs/               上游源码研究、官方开发流程、UI 对齐评审清单
 ```
@@ -78,9 +78,9 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 
 | 模块 | 职责 |
 | --- | --- |
-| `icons.rs` + `assets/icons/*.svg` | 通用图标（lucide 24pt + aacode 16pt）；与 `aa-stack/assets/icons` 的 iced 图标同名不同 viewBox，不混用 |
+| `build.rs` + `src/icons.rs` | 编译期扫描 `aa-stack/assets/icons/*.svg` 生成全部 `Icon` 静态常量（`UPPER_SNAKE_CASE`） |
 | `window_buttons.rs` | 窗口控件布局读取与自绘按钮（泛型 `S`） |
-| `lib.rs` | `icon_button` / `icon_button_with_style` / `icon_button_with_palette` |
+| `lib.rs` | 仅导出 `icons`、`window_buttons`；图标按钮统一用 `rune_kit::IconButton` |
 
 ## crates/t3_client 文件职责
 

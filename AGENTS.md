@@ -55,7 +55,7 @@ just dev-hot    # rune dev 热更新开发
 | Rune GUI 共享功能模块（按功能建目录） | `crates/t3_ui/src/settings/`（导航、General、Appearance、Environments 列表/`map` 地图、Sharing & access）、`sidebar/`、`chat/`、`chrome/`（偏好的纯模型/校验在 `t3_shared::prefs`，`t3_ui::prefs` 仅 re-export） |
 | Rune GUI 共享组件（主题/Settings 原语/项目图标） | `crates/t3_ui`（桌面/web/iOS/Android 的 Rune 端共享；CLI 不用 Rune；不放非 Rune 平台耦合逻辑） |
 | 各端平台适配（状态路径、文件/浏览器存储、入口） | `apps/desktop/src/{main.rs,host.rs,prefs.rs,environments.rs,app/mod.rs,app/state_paths.rs}`；通过 `t3_ui::app::UiHost` 注入 |
-| 跨项目 Rune 原语（图标、窗口按钮、icon_button） | `aa_ui_rune`（`aa-stack/packages/ui/aa_ui_rune`） |
+| 跨项目 Rune 原语（图标、窗口按钮） | `aa_ui_rune`（`aa-stack/packages/ui/aa_ui_rune`）；图标按钮用 `rune_kit::IconButton` |
 | proof / 结构断言 | `scripts/proof/*.json`, `scripts/check_tree.py`, `justfile` |
 | 上游事实与变更日志 | `docs/07-official-client-development.md`（追加日志，不删历史） |
 | UI 复用评审 | `docs/08-ui-parity-review-checklist.md` |

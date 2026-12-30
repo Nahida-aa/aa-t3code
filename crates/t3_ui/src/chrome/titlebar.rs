@@ -55,6 +55,7 @@ pub(crate) fn titlebar(s: &AppState, _cx: &Cx<AppState>, theme: &theme::Theme) -
             "展开侧边栏",
             "展开侧边栏",
             st,
+            &theme.palette,
             |s, _| {
                 s.sidebar_open = true;
                 persist_ui(s);

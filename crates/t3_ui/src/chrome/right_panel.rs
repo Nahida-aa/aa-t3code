@@ -22,6 +22,7 @@ pub(crate) fn right_panel_toggle(s: &AppState, theme: &theme::Theme) -> El {
         "切换右面板",
         "切换右面板",
         theme.sidebar,
+        &theme.palette,
         |s, _| s.right_panel_open = !s.right_panel_open,
     )
 }

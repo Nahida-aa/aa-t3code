@@ -767,3 +767,12 @@
       - `aa_icons/build.rs` 改为逐变体 `#[strum(serialize = "<文件 stem>")]`，修复此前
         `folder_git_2`/`undo_2` 及 kebab-case 文件名无法反解析的 `test_no_dangling_icons`。
       - `aa_ui_rune` 7 项测试、`aa_icons` 6 项测试、`just check` 全部通过。
+- [x] Rune 图标改为 build.rs 自动生成（2026-12-31）：
+      - 新增 `aa_ui_rune/build.rs` 扫描仓库根 `assets/icons/*.svg`，在 `OUT_DIR` 生成全部 `Icon`
+        静态常量；常量名按文件名转 `UPPER_SNAKE_CASE`，`Icon.name` 用文件 stem，`Icon.view`
+        从根 `<svg viewBox>` / `width` 解析。`aa_ui_rune/src/icons.rs` 改为 `include!` 生成文件。
+      - 不再保留旧语义别名，直接迁移应用端调用：`WINDOW_*` → `GENERIC_*`、`SIDEBAR_*` →
+        `THREADS_SIDEBAR_*`、`FOLDER`/`PLUS`/`INFO`/`MAXIMIZE`/`COPY`/`ELLIPSIS`/`CIRCLE_HELP`/
+        `CHEVRON_DOWN`/`CHEVRON_RIGHT`/`SQUARE_PEN` → `*_1` 等。
+      - 测试改为校验全部根资产与生成常量一一对应、`Icon.body` 与文件字节一致、独立 SVG 格式及
+        view 尺寸；`aa_ui_rune` 6 项测试、`just check` 通过。

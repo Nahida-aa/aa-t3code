@@ -99,7 +99,7 @@ impl SettingsSection {
             Self::SharingAccess => &icons::SHIELD_CHECK,
             Self::Maintenance => &icons::WRENCH,
             Self::Labs => &icons::FLASK_CONICAL,
-            Self::About => &icons::INFO,
+            Self::About => &icons::INFO_1,
         }
     }
 
@@ -714,11 +714,8 @@ mod tests {
                 SettingsSection::About
             ]
         );
-        assert_eq!(SettingsSection::General.icon().name, "lucide-settings-2");
-        assert_eq!(
-            SettingsSection::SharingAccess.icon().name,
-            "lucide-shield-check"
-        );
+        assert_eq!(SettingsSection::General.icon().name, "settings-2");
+        assert_eq!(SettingsSection::SharingAccess.icon().name, "shield-check");
         assert_eq!(SettingsSection::Environments.id(), "connections");
         assert_eq!(SettingsSection::Providers.id(), "providers");
         assert_eq!(SettingsSection::Providers.label(), "Providers");
@@ -744,8 +741,8 @@ mod tests {
             resolve_environment_machine_kind(&serde_json::json!({}), None),
             EnvironmentKind::Desktop
         );
-        assert_eq!(EnvironmentKind::Client.icon().name, "lucide-app-window");
-        assert_eq!(EnvironmentKind::Desktop.icon().name, "lucide-monitor");
+        assert_eq!(EnvironmentKind::Client.icon().name, "app-window");
+        assert_eq!(EnvironmentKind::Desktop.icon().name, "monitor");
     }
 
     #[test]

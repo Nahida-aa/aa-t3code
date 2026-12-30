@@ -305,7 +305,7 @@ pub fn folded_settings_section<S: 'static>(
     body: Option<El>,
 ) -> El {
     let open = body.is_some();
-    let chevron = icon(&icons::CHEVRON_RIGHT, 16.0)
+    let chevron = icon(&icons::CHEVRON_RIGHT_1, 16.0)
         .color(p.muted)
         .rotate(if open {
             std::f32::consts::FRAC_PI_2

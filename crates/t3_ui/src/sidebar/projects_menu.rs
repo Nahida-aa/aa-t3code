@@ -27,7 +27,7 @@ pub(crate) fn projects_menu(s: &AppState, theme: &Theme, layer: &mut Vec<El>) {
                 row()
                     .size(16.0, 16.0)
                     .center()
-                    .child(icon(&icons::FOLDER, 16.0).color(Color::WHITE))
+                    .child(icon(&icons::FOLDER_1, 16.0).color(Color::WHITE))
                     .child(
                         el().key("projects-menu-all-check")
                             .pin(Some(11.0), Some(11.0), None, None)

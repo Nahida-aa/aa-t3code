@@ -12,9 +12,9 @@ use super::{caption_buttons, sidebar_icon_button};
 /// 与 `sidebar-toggle` 共用 `sidebar_icon_button`，保证尺寸/配色永不漂移。
 pub(crate) fn right_panel_toggle(s: &AppState, theme: &theme::Theme) -> El {
     let glyph = if s.right_panel_open {
-        &icons::SIDEBAR_RIGHT_OPEN
+        &icons::THREADS_SIDEBAR_RIGHT_OPEN
     } else {
-        &icons::SIDEBAR_RIGHT_CLOSED
+        &icons::THREADS_SIDEBAR_RIGHT_CLOSED
     };
     sidebar_icon_button(
         "right-panel-toggle",

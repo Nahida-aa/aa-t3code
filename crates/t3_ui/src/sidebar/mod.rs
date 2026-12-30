@@ -112,7 +112,7 @@ fn sidebar_search_row(s: &AppState, st: theme::SidebarStyle) -> El {
         .label("New Thread")
         .help("新建会话")
         .on_press(|s: &mut AppState, _: &mut Tx| start_new_thread(s))
-        .child(icon(&icons::SQUARE_PEN, 16.0).color(st.muted));
+        .child(icon(&icons::SQUARE_PEN_1, 16.0).color(st.muted));
 
     row()
         .key("sidebar-search-row")
@@ -171,7 +171,7 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
     header = header
         .child(sidebar_icon_button(
             "sidebar-toggle",
-            &icons::SIDEBAR_LEFT_OPEN,
+            &icons::THREADS_SIDEBAR_LEFT_OPEN,
             "折叠侧边栏",
             "折叠侧边栏",
             st,

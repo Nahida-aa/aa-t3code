@@ -130,7 +130,7 @@ pub(crate) fn environment_row(data: EnvironmentRowData<'_>, p: Palette) -> El {
                                 Some((env_id_more.clone(), more_anchor.clone()))
                             };
                     })
-                    .child(icon(&icons::ELLIPSIS, 14.0).color(p.icon_muted)),
+                    .child(icon(&icons::ELLIPSIS_1, 14.0).color(p.icon_muted)),
             );
     }
     if active {
@@ -302,7 +302,7 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
         .role("button")
         .label("Add environment")
         .on_press(|s: &mut AppState, _: &mut Tx| s.env_add_open = !s.env_add_open)
-        .child(icon(&icons::PLUS, 14.0).color(p.fg))
+        .child(icon(&icons::PLUS_1, 14.0).color(p.fg))
         .child(
             text("Add environment")
                 .font(theme::ui_font(type_::LABEL, false))

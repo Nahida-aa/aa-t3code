@@ -36,22 +36,27 @@
 ## 2. 图标直接从上游 SVG 导入，不手写近似
 
 - 所有图标统一放在仓库根 `aa-stack/assets/icons/*.svg`，gpui、iced 与 Rune 共用同一目录；
-  Rune 不再维护 `packages/ui/aa_ui_rune/assets/icons` 局部副本，由 `aa_ui_rune/src/icons.rs`
-  用 `include_str!` 直接加载根资产。文件名冲突但图案不同的图标用 `-1`/`_1`/`_filled` 等后缀区分。
+  Rune 不再维护 `packages/ui/aa_ui_rune/assets/icons` 局部副本。文件名冲突但图案不同的图标用
+  `-1`/`_1`/`_filled` 等后缀区分。
+- `aa_ui_rune/build.rs` 编译期扫描根资产，为每个 SVG 自动生成 `UPPER_SNAKE_CASE` 的 `Icon`
+  静态常量（`generic_close` → `GENERIC_CLOSE`、`chevron-down-1` → `CHEVRON_DOWN_1`），
+  `Icon.name` 为文件 stem、`Icon.view` 从根 `<svg viewBox>` 或 `width` 解析；新增/删除 SVG
+  无需手改图标清单，应用端直接使用生成常量名。
 - t3code 图标来自 `lucide-react v0.564.0` 的 `__iconNode`（`apps/web` 同款）；aacode 图标同样在
   根资产目录，颜色统一为 `currentColor`。
-- Rune `Icon.body` 现在都是完整的独立 SVG 文档（含根 `<svg>`、`xmlns`、`viewBox`），可直接预览；
+- Rune `Icon.body` 都是完整的独立 SVG 文档（含根 `<svg>`、`xmlns`、`viewBox`），可直接预览；
   Lucide 图标的 `fill="none" stroke="currentColor" stroke-width="2" ...` 直接写在根 `<svg>` 上，
   不额外包一层 `<g>`。
-- `aa_icons` 的 `build.rs` 为每个枚举变体生成 `#[strum(serialize = "<文件 stem>")]`，
-  保证 `EnumString` / `IntoStaticStr` 与 SVG 文件路径（含 `-`、`_`、数字后缀）精确对应。
+- `aa_icons` 与 `aa_ui_rune` 的 `build.rs` 都以文件名为唯一事实源：`aa_icons` 为每个枚举变体生成
+  `#[strum(serialize = "<文件 stem>")]`，保证 `EnumString` / `IntoStaticStr` 与 SVG 路径精确对应；
+  `aa_ui_rune` 生成全部 `Icon` 静态常量。
 
 **踩坑记录**：手绘 `ListFilter` 用了「三个圆点 + 三条等长线」，与上游
 `M2 5h20 / M6 12h12 / M9 19h6` 完全不同；导出 SVG 后又剥掉 `<svg>` 包装却没补 `<g>`，
 导致搜索、New Thread、Projects 图标全部变成实心块。
 
-**评审动作**：任何新增图标先确认上游 SVG 路径，并检查片段是否带描边属性；
-`aa_ui_rune/src/icons.rs` 单测已覆盖 lucide 片段的描边属性。
+**评审动作**：任何新增图标先确认上游 SVG 路径，并检查完整 SVG 是否带根级描边属性；
+`aa_ui_rune/src/icons.rs` 单测已覆盖根资产与生成常量一一对应、内嵌内容一致、lucide 根级描边属性。
 
 **分层路由**：新增可复用组件前先判断归属——与具体 app/t3code 无关的放 `aa_ui_rune`；
 跨客户端纯逻辑/数据模型放 `crates/t3_shared`（默认不依赖 Rune/文件系统；宿主文件持久化 `atomic_write` 由可选 `fs` feature 提供、仅桌面/CLI 等 app 启用）；t3code Rune 视觉/语义绑定的放 `crates/t3_ui`；只供单个页面使用的留在对应 `t3_ui` 功能模块；平台入口/存储适配在各端薄 app。

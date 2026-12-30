@@ -51,7 +51,7 @@ pub(crate) fn titlebar(s: &AppState, _cx: &Cx<AppState>, theme: &theme::Theme) -
         }
         bar = bar.child(sidebar_icon_button(
             "sidebar-expand",
-            &icons::SIDEBAR_LEFT_CLOSED,
+            &icons::THREADS_SIDEBAR_LEFT_CLOSED,
             "展开侧边栏",
             "展开侧边栏",
             st,

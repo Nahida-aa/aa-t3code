@@ -332,7 +332,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 .on_press(|s: &mut AppState, _: &mut Tx| {
                     s.env_map_help_open = !s.env_map_help_open;
                 })
-                .child(icon(&icons::CIRCLE_HELP, 14.0).color(p.icon_muted)),
+                .child(icon(&icons::CIRCLE_HELP_1, 14.0).color(p.icon_muted)),
         );
     let help_popover = if s.env_map_help_open {
         Some(
@@ -568,13 +568,16 @@ pub(crate) fn map_legend_bar(_s: &AppState, p: Palette) -> El {
             &icons::MINUS,
             |s| s.env_map_zoom = (s.env_map_zoom * 0.8).clamp(0.5, 2.0),
         ))
-        .child(zoom_btn("env-map-zoom-in", "Zoom in", &icons::PLUS, |s| {
-            s.env_map_zoom = (s.env_map_zoom * 1.25).clamp(0.5, 2.0)
-        }))
+        .child(zoom_btn(
+            "env-map-zoom-in",
+            "Zoom in",
+            &icons::PLUS_1,
+            |s| s.env_map_zoom = (s.env_map_zoom * 1.25).clamp(0.5, 2.0),
+        ))
         .child(zoom_btn(
             "env-map-zoom-fit",
             "Fit the map to view",
-            &icons::MAXIMIZE,
+            &icons::MAXIMIZE_1,
             |s| s.env_map_zoom = 1.0,
         ));
 

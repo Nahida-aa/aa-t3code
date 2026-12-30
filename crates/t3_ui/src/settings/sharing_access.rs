@@ -32,7 +32,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
             s.settings_section = SettingsSection::Environments;
             s.env_add_open = true;
         })
-        .child(icon(&icons::PLUS, 14.0).color(p.fg))
+        .child(icon(&icons::PLUS_1, 14.0).color(p.fg))
         .child(
             text("Create link")
                 .font(theme::ui_font(type_::LABEL, false))

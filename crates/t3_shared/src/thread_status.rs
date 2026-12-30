@@ -241,6 +241,7 @@ pub struct ThreadStatusInput {
     pub snoozed_until: Option<String>,
     pub snoozed_at: Option<String>,
     pub settled_override: Option<SettledOverride>,
+    pub pinned_at: Option<String>,
     pub goal_active: bool,
 }
 
@@ -825,6 +826,72 @@ pub fn resolve_thread_status_badge(
     })
 }
 
+/// 上游 `packages/client-runtime/src/state/threadList.ts` 的 `ThreadListSection`。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SidebarSection {
+    Pinned,
+    Active,
+    Working,
+    Snoozed,
+    Settled,
+}
+
+impl SidebarSection {
+    /// 上游 `SidebarThreadGroup.tsx:136`：Snoozed / Settled 货架默认折叠。
+    pub fn starts_collapsed(self) -> bool {
+        matches!(self, SidebarSection::Snoozed | SidebarSection::Settled)
+    }
+}
+
+/// 上游 `effectiveSnoozed`：未到唤醒时间且期间没有举手（新请求/失败/访客消息）才处于 snoozed。
+pub fn effective_snoozed(input: &ThreadStatusInput, now_ms: i64) -> bool {
+    let Some(wake_at) = input.snoozed_until.as_deref() else {
+        return false;
+    };
+    let Some(wake_ms) = parse_iso_ms(wake_at) else {
+        return false;
+    };
+    if wake_ms <= now_ms {
+        return false;
+    }
+    !thread_raised_hand_while_snoozed(input)
+}
+
+/// 上游 `resolveThreadListSection`：snoozed → settled → pinned → working → active。
+pub fn resolve_thread_list_section(
+    input: &ThreadStatusInput,
+    now_ms: i64,
+    pinned: bool,
+    status: ThreadListStatus,
+) -> SidebarSection {
+    if effective_snoozed(input, now_ms) {
+        return SidebarSection::Snoozed;
+    }
+    if input.settled_override == Some(SettledOverride::Settled) {
+        return SidebarSection::Settled;
+    }
+    if pinned {
+        return SidebarSection::Pinned;
+    }
+    // 上游 `workingShelfEnabled` 下，只有正在运行的未分组线程进 Working 货架。
+    if matches!(
+        status,
+        ThreadListStatus::Preparing | ThreadListStatus::Working | ThreadListStatus::Waiting
+    ) {
+        return SidebarSection::Working;
+    }
+    SidebarSection::Active
+}
+
+/// 从 `ThreadStatusInput` 派生侧边栏分区（上游 `partitionThreadList` 的分区优先级）。
+pub fn resolve_sidebar_section(
+    input: &ThreadStatusInput,
+    now_ms: i64,
+    status: ThreadListStatus,
+) -> SidebarSection {
+    resolve_thread_list_section(input, now_ms, input.pinned_at.is_some(), status)
+}
+
 /// 一次完整派生：未读完成、行状态、woke、徽标与活动时间。
 pub fn resolve_sidebar_thread_status(
     input: &ThreadStatusInput,
@@ -1404,5 +1471,73 @@ mod tests {
         let resolved_seen = resolve_sidebar_thread_status(&seen_failed, parse_iso_ms(T2).unwrap());
         assert_eq!(resolved_seen.status, ThreadListStatus::Ready);
         assert!(resolved_seen.badge.is_none());
+    }
+
+    #[test]
+    fn sidebar_sections_follow_upstream_priority() {
+        let now = parse_iso_ms(T2).unwrap();
+        assert!(SidebarSection::Snoozed.starts_collapsed());
+        assert!(SidebarSection::Settled.starts_collapsed());
+        assert!(!SidebarSection::Working.starts_collapsed());
+
+        let base = ThreadStatusInput {
+            snoozed_until: Some("2026-12-30T21:00:00.000Z".into()),
+            ..Default::default()
+        };
+        // Snooze 未到点且无举手事件 → Snoozed（优先于 settled/pinned/working）。
+        assert_eq!(
+            resolve_thread_list_section(&base, now, true, ThreadListStatus::Working),
+            SidebarSection::Snoozed
+        );
+        // 到点后回落至 pinned。
+        assert_eq!(
+            resolve_thread_list_section(
+                &base,
+                parse_iso_ms("2026-12-30T21:01:00.000Z").unwrap(),
+                true,
+                ThreadListStatus::Working
+            ),
+            SidebarSection::Pinned
+        );
+        // 举手（新请求）解除 snooze。
+        let mut raised = base.clone();
+        raised.has_pending_approvals = true;
+        assert!(!effective_snoozed(&raised, now));
+
+        let settled = ThreadStatusInput {
+            settled_override: Some(SettledOverride::Settled),
+            ..Default::default()
+        };
+        assert_eq!(
+            resolve_thread_list_section(&settled, now, true, ThreadListStatus::Working),
+            SidebarSection::Settled
+        );
+        assert_eq!(
+            resolve_thread_list_section(
+                &ThreadStatusInput::default(),
+                now,
+                true,
+                ThreadListStatus::Ready
+            ),
+            SidebarSection::Pinned
+        );
+        assert_eq!(
+            resolve_thread_list_section(
+                &ThreadStatusInput::default(),
+                now,
+                false,
+                ThreadListStatus::Working
+            ),
+            SidebarSection::Working
+        );
+        assert_eq!(
+            resolve_thread_list_section(
+                &ThreadStatusInput::default(),
+                now,
+                false,
+                ThreadListStatus::Failed
+            ),
+            SidebarSection::Active
+        );
     }
 }

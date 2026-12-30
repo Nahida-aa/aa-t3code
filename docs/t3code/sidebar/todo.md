@@ -21,8 +21,13 @@
       `Show all projects` outline chip（ListFilter + 项目名 + X，点击清空范围）；
       已在 `sidebar_project_scope_chip` 实现，保留 projects 按钮橙色筛选圆点，
       `check_tree.py --filtered` / `--filtered-cleared` 覆盖显示与点击清除。
-- [ ] **分组标题（Working / Pinned / Settled）**：上游按状态分区并带计数与折叠箭头
-      （`SidebarThreadGroup.tsx`），我们目前线程平铺无分区。
+- [x] **分组标题（Working / Snoozed / Settled 货架）**：上游 `Sidebar.tsx:4447-4495`
+      与 `collapsible-section-header.tsx` 底部三个货架标题（32pt、muted、计数 + 折叠箭头、
+      `mt-auto` 贴底、空货架不可点、Snoozed/Settled 默认折叠）；分区优先级对齐
+      `partitionThreadList` / `effectiveSnoozed`（`t3_shared::thread_status`），
+      shell 字段投影在 `t3_client::sidebar::resolve_thread_section`，`AppState` 保存
+      `expanded_shelves` 并支持点击切换。Pinned / Active 的水平分割线标题属于拖拽态
+      （`SidebarDragBoundary`），未实现拖拽故不适用。
 - [x] **状态徽标**：上游 `SidebarThreadRow.tsx:1651-1654` / `ThreadTopStatusLabel` 的
       `time` 槽位是 `statusNode ?? activityTime`，运行中显示 `Working 48s`、未读完成显示
       `Done`、失败显示 `Failed`；已移除旧第三行占位。纯状态派生在

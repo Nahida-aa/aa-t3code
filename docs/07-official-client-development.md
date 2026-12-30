@@ -849,3 +849,15 @@
         overlay 宽度（`pl = overlay_w + 8`），避免面包屑与窗口按钮重叠；移除独立 `sidebar-expand`。
       - 新增 `chrome` 宽度单测；proof 断言展开/折叠两态 `sidebar-control` 均在 root 顶层、
         `sidebar-toggle` 与左侧窗口按钮都在其内且文案正确；`just check`、`just prove` 通过。
+
+- [x] 侧边栏货架分区标题（2026-12-31）：
+      - 对齐 `Sidebar.tsx:4447-4495` 的 Working / Snoozed / Settled 三个货架标题
+        （`CollapsibleSectionHeader`：32pt 高、muted 12/500 文案、右侧计数与 chevron、
+        `mt-auto` 贴底，空货架不可点击，Snoozed/Settled 默认折叠）。
+      - `t3_shared::thread_status` 新增 `SidebarSection`、`effective_snoozed`、
+        `resolve_thread_list_section`、`resolve_sidebar_section` 与 `pinned_at` 字段；
+        `t3_client::sidebar::resolve_thread_section` 投影原始 shell JSON。
+      - `ThreadRow` 携带 `section`；`AppState` 持有 `expanded_shelves` + `toggle_shelf`；
+        `sidebar::shelf_header` / `thread_list_row` 抽出唯一构造器。
+      - 新增 `t3_shared` / `t3_client` / `t3_ui` 单测；`check_tree.py` 断言三个货架标题
+        高度 32pt；`just check`、`just prove`（33 条脚本断言）通过。

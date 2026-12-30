@@ -74,6 +74,8 @@ pub(crate) struct ThreadRow {
     pub(crate) activity_at: Option<String>,
     /// 上游 `formatCompactRelativeTime` 的行右侧标签（`now` / `33m` / `3h` / `2d`）。
     pub(crate) updated_at: String,
+    /// 上游 `ThreadListSection`（决定归属哪个货架标题）。
+    pub(crate) section: t3_shared::thread_status::SidebarSection,
     pub(crate) is_unread: bool,
     pub(crate) is_woke: bool,
 }
@@ -92,6 +94,8 @@ pub struct AppState {
     pub(crate) composer: TextEdit,
     pub(crate) sidebar_search: TextEdit,
     pub(crate) sidebar_open: bool,
+    /// 已展开的侧边栏货架（默认只有 Working；Snoozed / Settled 对齐上游默认折叠）。
+    pub(crate) expanded_shelves: Vec<t3_shared::thread_status::SidebarSection>,
     pub(crate) right_panel_open: bool,
     pub(crate) window_control_layout: window_buttons::WindowButtonLayout,
     pub(crate) sidebar_width: f32,
@@ -171,6 +175,18 @@ pub struct AppState {
 }
 
 impl AppState {
+    pub(crate) fn shelf_expanded(&self, section: t3_shared::thread_status::SidebarSection) -> bool {
+        self.expanded_shelves.contains(&section)
+    }
+
+    pub(crate) fn toggle_shelf(&mut self, section: t3_shared::thread_status::SidebarSection) {
+        if let Some(pos) = self.expanded_shelves.iter().position(|s| *s == section) {
+            self.expanded_shelves.remove(pos);
+        } else {
+            self.expanded_shelves.push(section);
+        }
+    }
+
     pub(crate) fn theme(&self, system_dark: bool) -> theme::Theme {
         theme::Theme::from_prefs(
             self.theme_id,
@@ -355,6 +371,7 @@ fn state_from_prefs(
         composer: TextEdit::default(),
         sidebar_search: TextEdit::default(),
         sidebar_open: prefs.sidebar_open,
+        expanded_shelves: vec![t3_shared::thread_status::SidebarSection::Working],
         right_panel_open: false,
         window_control_layout: window_buttons::WindowButtonLayout::read_from_system(),
         sidebar_width: clamp_sidebar_width(
@@ -554,6 +571,7 @@ fn thread_row(value: &serde_json::Value, shell: &ShellState, now_ms: i64) -> Thr
         duration_label,
         activity_at: resolved.activity_at,
         updated_at,
+        section: t3_client::sidebar::resolve_thread_section(value, now_ms, resolved.status),
         is_unread: resolved.is_unread,
         is_woke: resolved.is_woke,
     }
@@ -1239,6 +1257,7 @@ mod tests {
             duration_label: None,
             activity_at: None,
             updated_at: String::new(),
+            section: t3_shared::thread_status::SidebarSection::Active,
             is_unread: false,
             is_woke: false,
         };
@@ -1305,6 +1324,7 @@ mod tests {
             duration_label: Some("5s".into()),
             activity_at: Some("2026-12-30T12:00:00.000Z".into()),
             updated_at: "now".into(),
+            section: t3_shared::thread_status::SidebarSection::Working,
             is_unread: false,
             is_woke: false,
         }];
@@ -1339,6 +1359,21 @@ mod tests {
         assert_eq!(row.duration_label, None);
         assert_eq!(row.updated_at, "4m");
         assert!(row.is_unread);
+    }
+
+    #[test]
+    fn shelf_expansion_defaults_and_toggles() {
+        use t3_shared::thread_status::SidebarSection;
+        let s = empty_state();
+        assert!(s.shelf_expanded(SidebarSection::Working));
+        assert!(!s.shelf_expanded(SidebarSection::Snoozed));
+        assert!(!s.shelf_expanded(SidebarSection::Settled));
+
+        let mut s = s;
+        s.toggle_shelf(SidebarSection::Settled);
+        assert!(s.shelf_expanded(SidebarSection::Settled));
+        s.toggle_shelf(SidebarSection::Working);
+        assert!(!s.shelf_expanded(SidebarSection::Working));
     }
 
     #[test]

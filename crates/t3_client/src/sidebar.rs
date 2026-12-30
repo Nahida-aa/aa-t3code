@@ -188,6 +188,7 @@ pub fn thread_status_input(shell: &Value) -> ThreadStatusInput {
         snoozed_at: string_field(shell, "snoozedAt"),
         settled_override: string_field(shell, "settledOverride")
             .and_then(|value| SettledOverride::parse(&value)),
+        pinned_at: string_field(shell, "pinnedAt"),
         goal_active: shell
             .get("goal")
             .and_then(|goal| goal.get("status"))
@@ -201,12 +202,22 @@ pub fn resolve_thread_status(shell: &Value, now_ms: i64) -> ResolvedThreadStatus
     resolve_sidebar_thread_status(&thread_status_input(shell), now_ms)
 }
 
+/// 从原始 shell JSON 派生侧边栏分区（Working / Snoozed / Settled / Pinned / Active）。
+pub fn resolve_thread_section(
+    shell: &Value,
+    now_ms: i64,
+    status: t3_shared::thread_status::ThreadListStatus,
+) -> t3_shared::thread_status::SidebarSection {
+    t3_shared::thread_status::resolve_sidebar_section(&thread_status_input(shell), now_ms, status)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use t3_shared::thread_status::{
         ThreadListStatus, ThreadStatusIcon, ThreadStatusTone, ThreadStatusValue,
     };
+    use t3_shared::timestamp::parse_iso_ms;
 
     fn live_failed_shell() -> Value {
         serde_json::json!({
@@ -427,6 +438,49 @@ mod tests {
         assert_eq!(
             resolve_thread_status(&action, 1_798_600_000_000).status,
             ThreadListStatus::Action
+        );
+    }
+
+    #[test]
+    fn resolve_thread_section_maps_shell_triage_fields() {
+        use t3_shared::thread_status::SidebarSection;
+        let now = parse_iso_ms("2026-12-30T20:50:00.000Z").unwrap();
+        let active = serde_json::json!({ "status": "ready" });
+        assert_eq!(
+            resolve_thread_section(&active, now, ThreadListStatus::Ready),
+            SidebarSection::Active
+        );
+        assert_eq!(
+            resolve_thread_section(
+                &serde_json::json!({ "status": "ready", "pinnedAt": "2026-12-30T20:00:00.000Z" }),
+                now,
+                ThreadListStatus::Ready,
+            ),
+            SidebarSection::Pinned
+        );
+        assert_eq!(
+            resolve_thread_section(
+                &serde_json::json!({ "status": "ready", "settledOverride": "settled" }),
+                now,
+                ThreadListStatus::Ready,
+            ),
+            SidebarSection::Settled
+        );
+        assert_eq!(
+            resolve_thread_section(
+                &serde_json::json!({
+                    "status": "ready",
+                    "snoozedUntil": "2026-12-31T00:00:00.000Z",
+                    "snoozedAt": "2026-12-30T20:00:00.000Z"
+                }),
+                now,
+                ThreadListStatus::Ready,
+            ),
+            SidebarSection::Snoozed
+        );
+        assert_eq!(
+            resolve_thread_section(&active, now, ThreadListStatus::Working),
+            SidebarSection::Working
         );
     }
 }

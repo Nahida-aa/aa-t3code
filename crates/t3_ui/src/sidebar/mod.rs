@@ -11,7 +11,9 @@ use rune::{
 use t3_shared::sidebar_width::{
     DEFAULT_SIDEBAR_WIDTH as SIDEBAR_DEFAULT_W, clamp_sidebar_width, should_collapse_on_drag,
 };
-use t3_shared::thread_status::{ThreadStatusIcon, ThreadStatusTone, should_recede_thread_list_row};
+use t3_shared::thread_status::{
+    SidebarSection, ThreadStatusIcon, ThreadStatusTone, should_recede_thread_list_row,
+};
 
 use crate::app::{
     AppState, ProjectRow, TITLEBAR_H, ThreadRow, persist_ui, start_new_thread, thread_visible,
@@ -253,6 +255,117 @@ fn row_status_slot(row_data: &ThreadRow, st: theme::SidebarStyle, palette: &them
     slot
 }
 
+/// 上游 `CollapsibleSectionHeader`：32pt 高、muted 12/500 文案、右侧计数与折叠箭头。
+/// 空货架不可点击（上游 `expanded={count > 0 ? ... : undefined}`）。
+fn shelf_header(
+    label: &'static str,
+    section: SidebarSection,
+    count: usize,
+    expanded: bool,
+    st: theme::SidebarStyle,
+) -> El {
+    let mut header = row()
+        .key(format!("shelf-header-{section:?}"))
+        .w_full()
+        .h(32.0)
+        .px(8.0)
+        .gap(8.0)
+        .items_center()
+        .child(
+            text(label)
+                .font(theme::ui_font(type_::LABEL, false))
+                .color(st.muted),
+        )
+        .child(el().grow(1.0))
+        .child(
+            text(count.to_string())
+                .font(theme::ui_font(type_::LABEL, false))
+                .color(st.muted),
+        );
+    if count > 0 {
+        header = header
+            .child(
+                icon(
+                    if expanded {
+                        &icons::CHEVRON_DOWN
+                    } else {
+                        &icons::CHEVRON_RIGHT
+                    },
+                    12.0,
+                )
+                .color(st.muted),
+            )
+            .hover(st.hover)
+            .press(st.active)
+            .on_press(move |s: &mut AppState, _: &mut Tx| s.toggle_shelf(section));
+    }
+    header
+}
+
+/// 上游默认线程行：`top: [projectIcon, projectName, spacer, time/status]`、`middle: [title]`。
+fn thread_list_row(
+    s: &AppState,
+    row_data: &ThreadRow,
+    st: theme::SidebarStyle,
+    theme: &theme::Theme,
+) -> El {
+    let selected = s.selected_thread.as_deref() == Some(row_data.id.as_str());
+    let recede = should_recede_thread_list_row(
+        row_data.status,
+        row_data.is_unread,
+        row_data.is_woke,
+        selected,
+        selected,
+    );
+    let title_color = if recede { st.fg.alpha(0.75) } else { st.fg };
+    let id = row_data.id.clone();
+    col()
+        .key(format!("thread-{}", row_data.id))
+        .w_full()
+        .px(8.0)
+        .py(6.0)
+        .gap(2.0)
+        .radius(5.0)
+        .fill(if selected {
+            st.selected
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover(st.hover)
+        .press(st.active)
+        .on_press(move |s: &mut AppState, _: &mut Tx| {
+            s.selected_thread = Some(id.clone());
+            s.timeline.clear();
+            if let Some(handle) = &s.handle {
+                handle.select_thread(Some(id.clone()));
+            }
+        })
+        .child(
+            row()
+                .w_full()
+                .gap(4.0)
+                .items_center()
+                .child(project_tile_for(
+                    s,
+                    &row_data.project_id,
+                    &row_data.project_title,
+                    16.0,
+                ))
+                .child(
+                    text(row_data.project_title.clone())
+                        .font(theme::ui_font(type_::LABEL, false))
+                        .color(st.muted),
+                )
+                .child(el().grow(1.0))
+                .child(row_status_slot(row_data, st, &theme.palette)),
+        )
+        .child(
+            text(row_data.title.clone())
+                .font(theme::ui_font(type_::BODY, false))
+                .color(title_color),
+        )
+}
+
 /// 左侧栏：对齐 t3code 桌面侧边栏——
 /// 独立背景（`theme.sidebar.bg`）与 1px 全高分割线、固定顶部 chrome 与底部 footer，
 /// 仅项目/线程列表滚动；右缘 rail 可拖拽宽度（双击复位、拖过阈值折叠）。
@@ -316,68 +429,39 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
                 .color(st.muted),
         );
     }
-    for row_data in visible_threads {
-        let selected = s.selected_thread.as_deref() == Some(row_data.id.as_str());
-        let recede = should_recede_thread_list_row(
-            row_data.status,
-            row_data.is_unread,
-            row_data.is_woke,
-            selected,
-            selected,
-        );
-        let title_color = if recede { st.fg.alpha(0.75) } else { st.fg };
-        let id = row_data.id.clone();
-        // t3code 默认行布局（packages/shared/src/sidebarRowLayout.ts:49）：
-        // top = [projectIcon, projectName, spacer, time]；middle = [title]。
-        // bottom 行仅在有 environment/PR/issues/agents 等数据时出现，不硬塞状态+provider。
-        // 详见 docs/t3code/sidebar/todo.md。
-        body = body.child(
-            col()
-                .key(format!("thread-{}", row_data.id))
-                .w_full()
-                .px(8.0)
-                .py(6.0)
-                .gap(2.0)
-                .radius(5.0)
-                .fill(if selected {
-                    st.selected
-                } else {
-                    Color::TRANSPARENT
-                })
-                .hover(st.hover)
-                .press(st.active)
-                .on_press(move |s: &mut AppState, _: &mut Tx| {
-                    s.selected_thread = Some(id.clone());
-                    s.timeline.clear();
-                    if let Some(handle) = &s.handle {
-                        handle.select_thread(Some(id.clone()));
-                    }
-                })
-                .child(
-                    row()
-                        .w_full()
-                        .gap(4.0)
-                        .items_center()
-                        .child(project_tile_for(
-                            s,
-                            &row_data.project_id,
-                            &row_data.project_title,
-                            16.0,
-                        ))
-                        .child(
-                            text(row_data.project_title.clone())
-                                .font(theme::ui_font(type_::LABEL, false))
-                                .color(st.muted),
-                        )
-                        .child(el().grow(1.0))
-                        .child(row_status_slot(row_data, st, &theme.palette)),
-                )
-                .child(
-                    text(row_data.title.clone())
-                        .font(theme::ui_font(type_::BODY, false))
-                        .color(title_color),
-                ),
-        );
+    // 上游分区顺序（Sidebar.tsx:4406-4495）：Pinned / Active 主列表，随后
+    // Working / Snoozed / Settled 三个货架标题（带计数与折叠箭头）。
+    for row_data in &visible_threads {
+        if matches!(
+            row_data.section,
+            SidebarSection::Pinned | SidebarSection::Active
+        ) {
+            body = body.child(thread_list_row(s, row_data, st, theme));
+        }
+    }
+    // 上游 `Sidebar.tsx:4452` 的 `mt-auto`：主列表短时货架贴底。
+    body = body.child(el().grow(1.0));
+    for (label, section) in [
+        ("Working", SidebarSection::Working),
+        ("Snoozed", SidebarSection::Snoozed),
+        ("Settled", SidebarSection::Settled),
+    ] {
+        let members: Vec<&&ThreadRow> = visible_threads
+            .iter()
+            .filter(|t| t.section == section)
+            .collect();
+        body = body.child(shelf_header(
+            label,
+            section,
+            members.len(),
+            s.shelf_expanded(section),
+            st,
+        ));
+        if s.shelf_expanded(section) {
+            for row_data in members {
+                body = body.child(thread_list_row(s, row_data, st, theme));
+            }
+        }
     }
     panel = panel.child(body.scroll(rune::ScrollSpec {
         stick_bottom: false,

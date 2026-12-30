@@ -183,6 +183,20 @@ def main() -> int:
         check("sidebar-search-input" in by_key, "侧边栏缺少搜索输入框")
         check("sidebar-projects" in by_key, "侧边栏缺少 Projects 按钮")
         check("sidebar-new-thread" in by_key, "侧边栏缺少 New Thread 按钮")
+        # 对齐上游 Sidebar.tsx 的 Working / Snoozed / Settled 货架标题。
+        for shelf, label in (
+            ("Working", "Working"),
+            ("Snoozed", "Snoozed"),
+            ("Settled", "Settled"),
+        ):
+            key = f"shelf-header-{shelf}"
+            check(key in by_key, f"侧边栏缺少 {label} 货架标题")
+            hdr = by_key.get(key)
+            if hdr:
+                check(
+                    abs(hdr["rect"][3] - 32.0) < 0.01,
+                    f"{label} 货架标题高度非 32pt: {hdr['rect']}",
+                )
         sidebar = by_key.get("sidebar")
         divider = by_key.get("sidebar-divider")
         topbar = by_key.get("sidebar-topbar")

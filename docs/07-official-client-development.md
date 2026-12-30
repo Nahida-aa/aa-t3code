@@ -758,3 +758,12 @@
       `formatCompactRelativeTime`（`now` / `33m` / `3h` / `2d`），`ThreadRow.updated_at`
       改用相对时间；移除线程行中硬塞的第三行 `status + provider`，对齐上游默认行布局
       `top: [projectIcon, projectName, spacer, time]` + `middle: [title]`。
+- [x] 图标资产统一到 `aa-stack/assets/icons`（2026-12-31）：
+      - Rune 内联的 11 个工具图标（open/undo/redo/play/pause/cut/copy/paste/delete/split/export）
+        全部提取为独立 SVG；随后将 `aa_ui_rune/assets/icons` 的 47 个文件合并进仓库根共享图标目录，
+        移除 Rune 局部目录并改 `aa_ui_rune/src/icons.rs` 从根目录 `include_str!`。
+      - 合并前去重 9 个完全相同文件；对仅 PascalCase 冲突的 4 个 Lucide 图标
+        （`chevron-down`/`chevron-right`/`circle-help`/`square-pen`）按既有规则加 `-1` 后缀。
+      - `aa_icons/build.rs` 改为逐变体 `#[strum(serialize = "<文件 stem>")]`，修复此前
+        `folder_git_2`/`undo_2` 及 kebab-case 文件名无法反解析的 `test_no_dangling_icons`。
+      - `aa_ui_rune` 7 项测试、`aa_icons` 6 项测试、`just check` 全部通过。

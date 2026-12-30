@@ -35,14 +35,16 @@
 
 ## 2. 图标直接从上游 SVG 导入，不手写近似
 
-- t3code 图标来自 `lucide-react v0.564.0` 的 `__iconNode`（`apps/web` 同款），
-  导出到 `aa-stack/packages/ui/aa_ui_rune/assets/icons/*.svg`，由 `aa_ui_rune/src/icons.rs`
-  用 `include_str!` 加载（与 `aa-stack/assets/icons` 的 iced 套同名不同 viewBox，不可合并）。
-- aacode 图标来自 `aa-stack/assets/icons`，颜色替换为 `currentColor`；Rune 侧副本同样在
-  `aa_ui_rune/assets/icons`。
-- Rune `Icon.body` 是**裸 SVG 片段**，不含 `<svg>` 根元素，所以根元素上的
-  `fill="none" stroke="currentColor" stroke-width="2" ...` 不会生效；
-  每个 lucide 片段必须自带 `<g fill="none" stroke="currentColor" stroke-width="2" ...>`。
+- 所有图标统一放在仓库根 `aa-stack/assets/icons/*.svg`，gpui、iced 与 Rune 共用同一目录；
+  Rune 不再维护 `packages/ui/aa_ui_rune/assets/icons` 局部副本，由 `aa_ui_rune/src/icons.rs`
+  用 `include_str!` 直接加载根资产。文件名冲突但图案不同的图标用 `-1`/`_1`/`_filled` 等后缀区分。
+- t3code 图标来自 `lucide-react v0.564.0` 的 `__iconNode`（`apps/web` 同款）；aacode 图标同样在
+  根资产目录，颜色统一为 `currentColor`。
+- Rune `Icon.body` 现在都是完整的独立 SVG 文档（含根 `<svg>`、`xmlns`、`viewBox`），可直接预览；
+  Lucide 图标的 `fill="none" stroke="currentColor" stroke-width="2" ...` 直接写在根 `<svg>` 上，
+  不额外包一层 `<g>`。
+- `aa_icons` 的 `build.rs` 为每个枚举变体生成 `#[strum(serialize = "<文件 stem>")]`，
+  保证 `EnumString` / `IntoStaticStr` 与 SVG 文件路径（含 `-`、`_`、数字后缀）精确对应。
 
 **踩坑记录**：手绘 `ListFilter` 用了「三个圆点 + 三条等长线」，与上游
 `M2 5h20 / M6 12h12 / M9 19h6` 完全不同；导出 SVG 后又剥掉 `<svg>` 包装却没补 `<g>`，

@@ -788,6 +788,17 @@
       - 删除 `aa_ui_rune` 重复的 `icon_button` / `icon_button_with_style` /
         `icon_button_with_palette` / `IconButtonPalette` / `IconButtonStyle` 实现；`just check`、
         `just prove` 验证通过。
+- [x] `/settings/providers` 继续对齐（2026-12-31）：
+      - 对齐 `SettingsSidebarNav`：Providers 导航改用 `BotIcon`（`BOT`），Environments 保持
+        `SERVER`。
+      - 对齐 `ProviderInstanceIcon`：列表行与详情标题按 driver 映射品牌图标（OpenAI、Claude、
+        OpenRouter、Ollama、Copilot、Gemini、xAI 等），未知 driver 回退首字母 badge；详情补充
+        账号 Email / Endpoint 元信息（`ProviderRow` 新增去空白的 `auth_email` / `auth_endpoint`）。
+      - 新增 Providers 标题右侧 Refresh 按钮（`rune_kit::IconButton` + `REFRESH_CW`），真实调用
+        `server.refreshProviders`（`refreshModels: true`、`reloadSecrets: true`）；`ClientEvent::CommandResult`
+        增加 `tag` 以区分刷新响应并写回 provider snapshot；根资产新增 Lucide `refresh-cw.svg`。
+      - 新增 `t3_shared` / `t3_ui` 单测覆盖邮箱/端点派生、driver 图标映射与刷新响应解析；
+        proof 增加 `providers-refresh` 断言，`just check`、`just prove`（33 条脚本断言）通过。
 - [x] 侧边栏项目范围 chip（2026-12-31）：对齐上游 `Sidebar.tsx` 在搜索行下方渲染
       `Show all projects` outline chip（`ListFilter` + 项目名 + `X`，24pt 高 / 8pt 圆角 /
       1px `input` 边框，深色 `input/32`、浅色 `popover`，hover 相反提亮；项目名 `.truncate()`）。

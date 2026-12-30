@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 pub const DISPATCH_COMMAND: &str = "orchestration.dispatchCommand";
 /// 更新 server settings / provider instance（对齐 t3code `WS_METHODS.serverUpdateSettings`）。
 pub const UPDATE_SETTINGS: &str = "server.updateSettings";
+/// 刷新 provider 状态 / 模型 / 凭据（对齐 t3code `server.refreshProviders`）。
+pub const REFRESH_PROVIDERS: &str = "server.refreshProviders";
 
 /// 生成一个 UUID v4 风格的 `commandId`（无需额外依赖）。
 pub fn new_command_id() -> String {

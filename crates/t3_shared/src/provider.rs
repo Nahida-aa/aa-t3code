@@ -131,6 +131,8 @@ pub struct ProviderRow {
     pub headline: String,
     pub detail: String,
     pub auth_label: Option<String>,
+    pub auth_email: Option<String>,
+    pub auth_endpoint: Option<String>,
     pub version_label: Option<String>,
     pub model_count: usize,
     pub models: Vec<String>,
@@ -327,6 +329,16 @@ fn row_for(
         headline,
         detail,
         auth_label,
+        auth_email: provider
+            .and_then(|provider| provider.auth.email.as_deref())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned),
+        auth_endpoint: provider
+            .and_then(|provider| provider.auth.endpoint.as_deref())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned),
         version_label: provider.and_then(version_label),
         model_count: models.len(),
         models,
@@ -499,5 +511,25 @@ mod tests {
         assert_eq!(rows[2].name, "Opencode");
         assert!(!rows[2].enabled);
         assert_eq!(rows[2].headline, "Off");
+    }
+
+    #[test]
+    fn exposes_trimmed_auth_email_and_endpoint_for_account_details() {
+        let mut codex = provider("codex", "codex", true);
+        codex.auth.email = Some("  user@example.com  ".into());
+        codex.auth.endpoint = Some(" https://api.example.com/v1 ".into());
+        let rows = derive_provider_rows(&[codex], &BTreeMap::new());
+        assert_eq!(rows[0].auth_email.as_deref(), Some("user@example.com"));
+        assert_eq!(
+            rows[0].auth_endpoint.as_deref(),
+            Some("https://api.example.com/v1")
+        );
+
+        let mut blank = provider("claudeAgent", "claudeAgent", true);
+        blank.auth.email = Some("   ".into());
+        blank.auth.endpoint = Some(String::new());
+        let rows = derive_provider_rows(&[blank], &BTreeMap::new());
+        assert_eq!(rows[0].auth_email, None);
+        assert_eq!(rows[0].auth_endpoint, None);
     }
 }

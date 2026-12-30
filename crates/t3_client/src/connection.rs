@@ -65,9 +65,10 @@ pub enum ClientEvent {
     Cancelled {
         request_id: RequestId,
     },
-    /// 一元 RPC 的结果（如 `orchestration.dispatchCommand`）。
+    /// 一元 RPC 的结果（如 `orchestration.dispatchCommand`）；`tag` 供调用方区分返回类型。
     CommandResult {
         request_id: RequestId,
+        tag: String,
         result: Result<Value, String>,
     },
     Raw {
@@ -319,8 +320,11 @@ impl Connection {
                             t3_protocol::Exit::Success { value } => Ok(value),
                             t3_protocol::Exit::Failure { cause } => Err(format!("{cause:?}")),
                         };
-                        self.event_queue
-                            .push_back(ClientEvent::CommandResult { request_id, result });
+                        self.event_queue.push_back(ClientEvent::CommandResult {
+                            request_id,
+                            tag: p.tag,
+                            result,
+                        });
                         return;
                     }
                     let detail = match exit {

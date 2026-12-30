@@ -14,6 +14,8 @@ mod primitives;
 mod providers;
 mod sharing_access;
 
+pub(crate) use self::providers::parse_refreshed_providers;
+
 pub mod load_balancing;
 pub use load_balancing::{
     LoadBalancingEnvironment, LoadBalancingHost, LoadBalancingSettings, LoadPreference,

@@ -136,6 +136,7 @@ pub struct AppState {
     pub(crate) provider_snapshot: t3_contracts::provider::ProviderSnapshot,
     pub(crate) server_settings: t3_contracts::server_settings::ServerSettingsSnapshot,
     pub(crate) selected_provider_instance: Option<String>,
+    pub(crate) providers_refreshing: bool,
     /// t3code `ConnectionCatalogDocument` 与 `ClientSettings` 的本地持久化状态。
     pub(crate) env_catalog: ConnectionCatalogDocument,
     pub(crate) env_client_settings: ClientSettings,
@@ -394,6 +395,7 @@ fn state_from_prefs(
         provider_snapshot: t3_contracts::provider::ProviderSnapshot::default(),
         server_settings: t3_contracts::server_settings::ServerSettingsSnapshot::default(),
         selected_provider_instance: None,
+        providers_refreshing: false,
         env_catalog,
         env_client_settings,
         env_view: EnvironmentsView::from_pref(&prefs.environments_view),
@@ -665,14 +667,25 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
                     s.timeline.apply_stream_item(&item);
                 }
             }
-            ClientEvent::CommandResult { result, .. } => {
-                s.status = match result {
-                    Ok(value) => format!(
-                        "命令已接受 · seq {}",
-                        value.get("sequence").and_then(|v| v.as_u64()).unwrap_or(0)
-                    ),
-                    Err(msg) => format!("命令失败: {msg}"),
-                };
+            ClientEvent::CommandResult { tag, result, .. } => {
+                if tag == t3_client::commands::REFRESH_PROVIDERS {
+                    s.providers_refreshing = false;
+                    s.status = match crate::settings::parse_refreshed_providers(result) {
+                        Ok(providers) => {
+                            s.provider_snapshot.providers = providers;
+                            "provider 状态已刷新".to_owned()
+                        }
+                        Err(err) => format!("刷新 provider 失败: {err}"),
+                    };
+                } else {
+                    s.status = match result {
+                        Ok(value) => format!(
+                            "命令已接受 · seq {}",
+                            value.get("sequence").and_then(|v| v.as_u64()).unwrap_or(0)
+                        ),
+                        Err(msg) => format!("命令失败: {msg}"),
+                    };
+                }
                 changed = true;
             }
             ClientEvent::State(RpcState::Failed(msg)) => {
@@ -928,6 +941,7 @@ fn scene_provider_demo(s: &mut AppState) {
     s.settings_open = true;
     s.settings_section = crate::settings::SettingsSection::Providers;
     s.selected_provider_instance = Some("codex".into());
+    s.providers_refreshing = false;
     let providers: Vec<t3_contracts::provider::ServerProvider> =
         serde_json::from_value(serde_json::json!([
             {

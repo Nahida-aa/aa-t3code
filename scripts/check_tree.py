@@ -1147,6 +1147,7 @@ def main() -> int:
         check("settings-view" in by_key, "Providers 场景未打开设置模态")
         check("settings-nav-providers" in by_key, "设置导航缺少 Providers 入口")
         check("providers-page" in by_key, "Providers 页未渲染")
+        check("providers-refresh" in by_key, "Providers 页缺少刷新按钮")
         for row in ("codex", "claudeAgent", "cursor"):
             check(f"provider-row-{row}" in by_key, f"Providers 列表缺少 {row}")
         check("provider-detail-claudeAgent" in by_key, "点击后未展示 Claude 详情")

@@ -95,7 +95,7 @@ impl SettingsSection {
             Self::General => &icons::SETTINGS_2,
             Self::Appearance => &icons::PALETTE,
             Self::Environments => &icons::SERVER,
-            Self::Providers => &icons::SERVER,
+            Self::Providers => &icons::BOT,
             Self::SharingAccess => &icons::SHIELD_CHECK,
             Self::Maintenance => &icons::WRENCH,
             Self::Labs => &icons::FLASK_CONICAL,

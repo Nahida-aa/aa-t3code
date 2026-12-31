@@ -215,6 +215,13 @@ pub fn timeline_minimap_mark_top(index: usize, item_count: usize, rail_height: f
 /// t3code `TimelineMinimap.tsx` 的 `w-6`（24pt 基础条宽）。
 pub const TIMELINE_MINIMAP_STRIP_WIDTH: f32 = 24.0;
 
+/// 未悬停时 `activeIndex = null` → `activeDistance = null`，所有条落到
+/// `scale-x-[0.333]`（上游 `TimelineMinimap.tsx:370-376`），即 7.992pt 最小宽度。
+pub const TIMELINE_MINIMAP_IDLE_STRIP_WIDTH: f32 =
+    TIMELINE_MINIMAP_STRIP_WIDTH * TIMELINE_MINIMAP_STRIP_SCALE_FAR;
+
+const TIMELINE_MINIMAP_STRIP_SCALE_FAR: f32 = 0.333;
+
 /// 对齐 `TimelineMinimap.tsx:376-384` 的 fisheye 宽度比例：
 /// 激活条 1.0，相邻 0.667，次相邻 0.417，其余 0.333。
 fn timeline_minimap_strip_scale(active_distance: usize) -> f32 {
@@ -222,7 +229,7 @@ fn timeline_minimap_strip_scale(active_distance: usize) -> f32 {
         0 => 1.0,
         1 => 0.667,
         2 => 0.417,
-        _ => 0.333,
+        _ => TIMELINE_MINIMAP_STRIP_SCALE_FAR,
     }
 }
 
@@ -502,5 +509,13 @@ mod tests {
         assert!((alphas[3] - 0.25).abs() < 0.001);
         assert!(alphas[0] > alphas[1] && alphas[1] > alphas[2] && alphas[2] > alphas[3]);
         assert_eq!(alphas[3], alphas[4]);
+    }
+
+    #[test]
+    fn minimap_idle_strip_width_is_minimum_scale() {
+        assert!((TIMELINE_MINIMAP_IDLE_STRIP_WIDTH - 7.992).abs() < 0.001);
+        assert!(
+            (TIMELINE_MINIMAP_IDLE_STRIP_WIDTH - timeline_minimap_strip_width(3)).abs() < 0.001
+        );
     }
 }

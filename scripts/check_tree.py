@@ -207,10 +207,14 @@ def main() -> int:
         check("sidebar-projects" in by_key, "侧边栏缺少 Projects 按钮")
         check("sidebar-new-thread" in by_key, "侧边栏缺少 New Thread 按钮")
         # 对齐上游 Sidebar.tsx:2607-2615：Working/Snoozed 仅 count>0 显示，Settled 始终显示。
-        # 默认 live proof 的两条线程均为未读完成（Done），因此只有 Settled 标题；
-        # --interacted 会向选中线程发消息使其成为 Working，此时应显示 Working 标题。
+        # 默认 live proof 的两条线程均为完成（Done）；--interacted 发出的消息可能仍处于
+        # Working 或已快速完成（aimock 确定性回复），因此按是否存在活跃徽标判断。
         if not filtered and not filtered_cleared and not sidebar_search:
-            if interacted:
+            active_labels = [
+                e for k, e in by_key.items()
+                if k.startswith("status-label-") and e.get("text") != "Done"
+            ]
+            if active_labels:
                 check("shelf-header-Working" in by_key, "Working 有线程时缺少货架标题")
             else:
                 check("shelf-header-Working" not in by_key, "Working 为 0 时不应显示货架标题")
@@ -1431,26 +1435,16 @@ def main() -> int:
                 and abs(nxt["rect"][1] - (rail["rect"][1] + rail["rect"][3]) - 6.0) < 0.5,
                 "minimap 箭头与轨道两端间距应为 6pt",
             )
-        bar0 = by_key.get("timeline-minimap-bar-0")
-        bar1 = by_key.get("timeline-minimap-bar-1")
-        bar2 = by_key.get("timeline-minimap-bar-2")
-        bar3 = by_key.get("timeline-minimap-bar-3")
-        check(
-            bar0 is not None
-            and bar1 is not None
-            and bar0.get("fill") != bar1.get("fill"),
-            "点击 Previous turn 后激活轮次应切换为首轮",
-        )
         bars = [by_key.get(f"timeline-minimap-bar-{i}") for i in range(4)]
         widths = [b["rect"][2] for b in bars if b is not None]
         check(
-            len(widths) >= 2 and all(abs(w - 24.0) < 0.1 for w in widths),
-            f"minimap 默认应全部等宽 24pt（鱼眼只在悬停时生效）: {widths}",
+            len(widths) >= 2 and all(abs(w - 7.992) < 0.1 for w in widths),
+            f"minimap 未悬停时应全部为最小宽度 7.992pt（scale-x-[0.333]）: {widths}",
         )
         alphas = [b["fill"] for b in bars if b is not None]
         check(
-            len(alphas) >= 2 and len(set(alphas)) == 2,
-            f"minimap 默认应仅激活条 muted/60 高亮、其余 muted/25: {alphas}",
+            len(alphas) >= 2 and len(set(alphas)) == 1,
+            f"minimap 未悬停时应全部 muted/25 无高亮: {alphas}",
         )
         if minimap is not None and timeline_el is not None:
             check(minimap["rect"][0] < timeline_el["rect"][0],
@@ -1465,8 +1459,10 @@ def main() -> int:
         bars = [by_key.get(f"timeline-minimap-bar-{i}") for i in range(4)]
         widths = [b["rect"][2] for b in bars if b is not None]
         check(
-            len(widths) >= 2 and any(abs(w - 24.0) >= 0.1 for w in widths),
-            f"悬停 minimap 后应出现鱼眼条宽变化: {widths}",
+            len(widths) >= 2
+            and any(abs(w - 24.0) < 0.1 for w in widths)
+            and all(w > 7.992 + 0.1 for w in widths),
+            f"悬停 minimap 后应从最小 8pt 鱼眼展开（存在 24pt 激活条）: {widths}",
         )
         alphas = [b["fill"] for b in bars if b is not None]
         check(

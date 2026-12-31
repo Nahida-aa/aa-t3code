@@ -1,9 +1,10 @@
 //! 时间线左侧轮次导航条（对齐 t3code `TimelineMinimap`）。
 //!
 //! 只渲染在时间线 viewport 左侧 gutter（侧边栏分割线与居中聊天 lane 之间）：
-//! - 每个用户消息/轮次对应一条 2pt 高、24pt 宽横线；默认全部等宽，仅激活条
-//!   `muted/60` 高亮、其余 `muted/25`；指针悬停时按 `timeline_minimap_strip_width`
-//!   以悬停项为中心做鱼眼逐级收窄（24 / 16 / 10 / 8pt）与渐进高亮；
+//! - 每个用户消息/轮次对应一条 2pt 高横线；未悬停时 `activeIndex = null`，
+//!   全部条落到上游 `scale-x-[0.333]` 的最小宽度 7.992pt 与 `muted/25`；
+//!   指针悬停轨道时按 `timeline_minimap_strip_width` 以悬停项为中心做鱼眼
+//!   逐级展开（24 / 16 / 10 / 8pt）与渐进高亮；
 //! - 点击横线调用 `scroll_into_view_in("timeline", ...)` 跳到对应轮次；
 //! - 上个/下个轮次按钮位于轨道两端（对齐上游 `TimelineMinimapNavigationButton`）；
 //! - 当前激活轮次（点击或默认最后一轮）高亮；
@@ -55,8 +56,9 @@ pub(crate) fn timeline_minimap(
         .as_ref()
         .and_then(|id| items.iter().position(|item| &item.id == id))
         .unwrap_or(items.len() - 1);
-    // 上游 TimelineMinimap.tsx:358-376：鱼眼仅在指针悬停轨道时生效；
-    // 默认全部等宽 24pt，仅激活条 muted/60、其余 muted/25。
+    // 上游 TimelineMinimap.tsx:358-376：未悬停时 activeIndex = null，
+    // activeDistance = null → 所有条 scale-x-[0.333]（7.992pt）与 muted/25；
+    // 悬停时以悬停项为中心鱼眼展开 24 / 16 / 10 / 8pt 并渐进高亮。
     let fisheye_idx = s.timeline_minimap_hover.filter(|idx| *idx < items.len());
     let item_count = items.len();
 
@@ -87,10 +89,7 @@ pub(crate) fn timeline_minimap(
                     timeline_minimap_strip_alpha(distance),
                 )
             }
-            None => (
-                t3_shared::timeline::TIMELINE_MINIMAP_STRIP_WIDTH,
-                if idx == active_idx { 0.60 } else { 0.25 },
-            ),
+            None => (t3_shared::timeline::TIMELINE_MINIMAP_IDLE_STRIP_WIDTH, 0.25),
         };
         let bar = el()
             .key(format!("timeline-minimap-bar-{idx}"))

@@ -113,11 +113,12 @@ root
   导航按钮仅在 `hit_width >= 14.0`（`NAVIGATION_REACH`）时显示；每条标记高
   `MARK_HEIGHT = 2.0`、命中区高 `MARK_HIT_HEIGHT = 12.0`，`radius(1)`。
 - 默认态与悬停态（对齐 `TimelineMinimap.tsx:358-376`、`MessagesTimeline.logic.ts:432-447`）：
-  默认所有条等宽 24pt（`w-6`），仅激活条 `muted/60`、其余 `muted/25` 两档高亮；
-  `active_idx` 优先取 `s.timeline_minimap_active`，否则默认最后一条。
+  未悬停时 `activeIndex = null` → `activeDistance = null`，所有条落到
+  `scale-x-[0.333]` 的最小宽度 7.992pt（`TIMELINE_MINIMAP_IDLE_STRIP_WIDTH`）
+  与 `muted/25`，无高亮；`active_idx` 仅用于 prev/next 导航的当前轮次。
   鱼眼只在指针悬停轨道时生效：`on_hover_change` 清空 `s.timeline_minimap_hover`，
   `on_pointer_move_local` 按 `resolveTimelineMinimapIndexFromPointer` 的进度四舍五入
-  换算出悬停索引，再以该索引为中心逐级收窄（纯逻辑在
+  换算出悬停索引，再以该索引为中心逐级展开（纯逻辑在
   `t3_shared::timeline::timeline_minimap_strip_width`：24 / 16.008 / 10.008 / 7.992pt），
   并按 `timeline_minimap_strip_alpha` 随条宽比例线性递进（0.60 / 0.425 / 0.294 / 0.25）。
   上游 `after:bg-foreground/55` 的 in-view 高亮依赖视口滚动位置追踪，尚待接入。
@@ -168,10 +169,9 @@ root
   `--draft-hero-project-picker` 断言点击 hero 项目名打开 `projects-menu-content`，
   复用同一 Projects 菜单（动态 anchor）。
 - `--timeline-demo` 场景额外断言 `timeline-minimap-prev` / `next` 为 button，
-  点击 `prev` 后 `timeline-minimap-bar-0` 与 `bar-1` 激活态不同，
-  默认全部等宽 24pt 且仅有两档高亮（muted/60 与 muted/25）；
+  未悬停时全部为最小宽度 7.992pt（`scale-x-[0.333]`）且均为 `muted/25`；
   箭头中心相对条左缘 +4pt、与轨道两端各距 6pt。
 - `--minimap-hover`（`scripts/proof/minimap_hover.json`）移动指针到 `timeline-minimap-rail`，
-  断言悬停时鱼眼条宽变化且高亮随条宽递进。
+  断言悬停时鱼眼从最小宽度展开到 24pt 激活条且高亮随条宽递进。
 - `--timeline-demo` 场景未选中线程，标题栏当前标题为回退文案 `New Thread`；
   面包屑据此断言无项目段（见 `check_tree.py` 全局断言）。

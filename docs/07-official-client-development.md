@@ -1218,3 +1218,10 @@
       按 `MessagesTimeline.logic.ts:432-447` 换算悬停索引，仅悬停时启用鱼眼收窄
       （24/16/10/8pt）与随宽度递进的 alpha；新增 `--minimap-hover` proof 用例
       （44 条全绿），`just check` 通过，`CLAUDE.local.md` 记录 Effect 源码位置。
+
+- [x] 修正 minimap 未悬停宽度为最小档（2026-12-31）：上游 `TimelineMinimap.tsx:368-376`
+      的 `w-6` 是基础宽度，实际渲染宽度由 `scale-x-*` 决定；未悬停时 `activeIndex = null`
+      使 `activeDistance = null`，全部落到 `scale-x-[0.333]`（7.992pt）与 `muted/25`，
+      悬停时以悬停项为中心鱼眼展开至 24 / 16 / 10 / 8pt 与渐进高亮。
+      `t3_shared` 新增 `TIMELINE_MINIMAP_IDLE_STRIP_WIDTH` 与单测，
+      `check_tree.py` 默认断言改为 7.992pt + 全 muted/25、`--minimap-hover` 断言展开到 24pt。

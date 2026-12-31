@@ -161,6 +161,55 @@ pub fn composer_model_label(settings: Option<&serde_json::Value>) -> String {
     }
 }
 
+/// 对齐上游 `resolveProjectDefaultProviderModelSelection` / `defaultModelSelection`：
+/// 新线程默认模型优先取 server 设置的 `defaultModelSelection`，否则取第一个已启用、
+/// 已安装且提供文本生成模型的 provider 的第一个模型。
+pub fn composer_default_model_selection(
+    settings: Option<&serde_json::Value>,
+    snapshot: &t3_contracts::provider::ProviderSnapshot,
+) -> Option<ComposerModelOption> {
+    let default = settings
+        .and_then(|value| value.get("defaultModelSelection"))
+        .and_then(|selection| {
+            Some((
+                selection
+                    .get("instanceId")
+                    .and_then(serde_json::Value::as_str)?,
+                selection.get("model").and_then(serde_json::Value::as_str)?,
+            ))
+        });
+    let options = composer_model_options(snapshot);
+    if let Some((instance_id, model)) = default {
+        if let Some(option) = options
+            .iter()
+            .find(|option| option.instance_id == instance_id && option.model == model)
+        {
+            return Some(option.clone());
+        }
+        return Some(ComposerModelOption {
+            instance_id: instance_id.to_owned(),
+            model: model.to_owned(),
+            label: model.to_owned(),
+        });
+    }
+    for provider in &snapshot.providers {
+        if !provider.enabled
+            || !provider.installed
+            || provider.status != "ready"
+            || provider.supports_text_generation == Some(false)
+        {
+            continue;
+        }
+        if let Some(option) = options
+            .iter()
+            .find(|option| option.instance_id == provider.instance_id)
+        {
+            return Some(option.clone());
+        }
+    }
+    None
+}
+
 /// Composer 模型选择器中的一项（`instanceId` + `model`）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ComposerModelOption {
@@ -416,6 +465,67 @@ mod tests {
                 model: "aimock/mock".into(),
                 label: "Mock model".into(),
             }]
+        );
+    }
+    #[test]
+    fn composer_default_model_selection_prefers_settings_then_first_ready_provider() {
+        use t3_contracts::provider::{ProviderSnapshot, ServerProvider, ServerProviderModel};
+        let snapshot = ProviderSnapshot {
+            providers: vec![
+                ServerProvider {
+                    instance_id: "off".into(),
+                    enabled: false,
+                    installed: true,
+                    status: "ready".into(),
+                    supports_text_generation: Some(true),
+                    models: vec![ServerProviderModel {
+                        slug: "off/model".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                ServerProvider {
+                    instance_id: "pi".into(),
+                    enabled: true,
+                    installed: true,
+                    status: "ready".into(),
+                    supports_text_generation: Some(true),
+                    models: vec![ServerProviderModel {
+                        slug: "aimock/mock".into(),
+                        name: "Mock".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            instances: Default::default(),
+        };
+        assert_eq!(
+            composer_default_model_selection(None, &snapshot)
+                .map(|option| (option.instance_id, option.model)),
+            Some(("pi".into(), "aimock/mock".into()))
+        );
+        let settings = serde_json::json!({
+            "defaultModelSelection": { "instanceId": "pi", "model": "aimock/mock" }
+        });
+        assert_eq!(
+            composer_default_model_selection(Some(&settings), &snapshot).map(|option| option.label),
+            Some("Mock".into())
+        );
+        let settings = serde_json::json!({
+            "defaultModelSelection": { "instanceId": "codex", "model": "gpt-5.3-codex" }
+        });
+        assert_eq!(
+            composer_default_model_selection(Some(&settings), &snapshot).map(|option| (
+                option.instance_id,
+                option.model,
+                option.label
+            )),
+            Some((
+                "codex".into(),
+                "gpt-5.3-codex".into(),
+                "gpt-5.3-codex".into()
+            ))
         );
     }
 }

@@ -1631,3 +1631,28 @@
       迁至 `chat/provider_model_picker.rs`（`footer.rs` 仅装配行）。
       核实 dev server `~/.t3/dev/settings.json`：`providerInstances` 仅显式启用 `pi`，
       `codex` 与 `claudeAgent` 为内置默认 provider，未开启 `opencode`。
+
+- [x] Appearance Typography 剩余项对齐（2027-01-01）：
+      (1) macOS `FontSmoothing`：`UiPrefs::font_smoothing`（`DEFAULT_FONT_SMOOTHING = true`，
+      兼容旧文件缺省）、`AppState` 字段、`typography-font-smoothing` 开关与 reset；
+      macOS 启动 `App::font_smoothing`、运行时 `poll` 映射 `Tx::set_font_smoothing(On/Off)`。
+      (2) 运行时消费与预览保真：`theme::kit` 的 `ty.mono` 与新增 `theme::code_font_style`
+      应用已选字体族与 `font_size_code`；`chat::timeline` 用
+      `MarkdownStyle::from_kit(&kit).code_block_font(...)` + `Markdown::wrap_code(s.word_wrap)`
+      让字号和换行真正作用于代码块/内联代码；预览文本对齐上游 `PROMPT_PREVIEW_TEXT` /
+      `DIFF_PREVIEW_PATCH` / `TERMINAL_PREVIEW_TRANSCRIPT`。
+      (3) 搜索联动 Advanced：`typography::reveal_advanced_for_search` 对应上游
+      `isAdvancedTypographyTarget` / `revealSettingsSearchTarget` 与 `AdvancedSettings::targetIds`。
+      新增 `t3_shared` / `t3_ui` 单测，6 个 Appearance proof 全通过，文档同步更新。
+
+- [x] 默认模型解析接入 `provider_model_picker`（2027-01-01）：
+      核实上游 `defaultModelSelection` / `fallbackModelSelection` 与
+      `resolveProjectDefaultProviderModelSelection`（`apps/web/src/providerInstances.ts:271`）、
+      `seedDraftModelSelection.ts`：Composer 默认显示解析出的默认模型，
+      无可用默认才显示 `Choose model`。新增 `t3_shared::chat_settings::composer_default_model_selection`
+      （settings `defaultModelSelection` 优先，否则取首个 enabled+installed+ready 且有文本生成模型的
+      provider 的首个模型）并接线到 `chat::provider_model_picker::resolved_model`；
+      选择优先级为 乐观覆盖 → 显式 `textGenerationModelSelection` → 默认模型 → `Choose model`。
+      同步 dev server `~/.t3/dev/settings.json` 启用 `opencode`（`~/.bun/bin/opencode`，
+      `serverUrl: ""`）并恢复 `textGenerationModelSelection` 为 `pi / aimock/mock`；
+      运行中 server 已通过 `server.updateSettings` 受理，provider 列表需重启 dev server 后刷新。

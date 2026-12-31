@@ -8,7 +8,10 @@ use rune::{Align, Cursor, El, Side, TextStyle, Tx, icon, row, text};
 use rune_kit::{PopupItem, PopupList};
 use t3_contracts::model::ModelSelection;
 use t3_contracts::server_settings::ServerSettingsPatch;
-use t3_shared::chat_settings::{ComposerModelOption, composer_model_label, composer_model_options};
+use t3_shared::chat_settings::{
+    ComposerModelOption, composer_default_model_selection, composer_model_label,
+    composer_model_options,
+};
 
 use crate::app::AppState;
 use crate::provider_icon::composer_provider_icon;
@@ -42,33 +45,52 @@ fn resolve_active_instance_id<'a>(
         })
 }
 
-/// 当前 `textGenerationModelSelection` 对应的 provider（对齐上游 `activeEntry`）。
-/// 优先用乐观选中的模型名反查 `instanceId`，使图标在 server 配置快照回传前即显示。
-fn active_provider(s: &AppState) -> Option<&t3_contracts::provider::ServerProvider> {
-    let options = composer_model_options(&s.provider_snapshot);
+/// 解析当前触发器显示的模型与 provider（对齐上游 `draftModelResolution`：
+/// 显式选择 → `defaultModelSelection` → 第一个 ready provider 的默认模型）。
+fn resolved_model(s: &AppState) -> (String, Option<String>) {
     let settings = s
         .env_server_configs
         .values()
         .find_map(|config| config.settings.as_ref());
-    let instance_id =
-        resolve_active_instance_id(s.composer_model_override.as_deref(), &options, settings)?;
+    if let Some(label) = &s.composer_model_override {
+        let instance_id = composer_model_options(&s.provider_snapshot)
+            .into_iter()
+            .find(|option| option.label == *label)
+            .map(|option| option.instance_id);
+        return (label.clone(), instance_id);
+    }
+    if let Some(settings) = settings {
+        let label = composer_model_label(Some(settings));
+        if label != "Choose model" {
+            let instance_id = resolve_active_instance_id(
+                None,
+                &composer_model_options(&s.provider_snapshot),
+                Some(settings),
+            )
+            .map(str::to_owned);
+            return (label, instance_id);
+        }
+    }
+    match composer_default_model_selection(settings, &s.provider_snapshot) {
+        Some(option) => (option.label, Some(option.instance_id)),
+        None => ("Choose model".to_owned(), None),
+    }
+}
+
+/// 当前 `textGenerationModelSelection` 对应的 provider（对齐上游 `activeEntry`）。
+/// 优先用乐观选中的模型名反查 `instanceId`，使图标在 server 配置快照回传前即显示。
+fn active_provider(s: &AppState) -> Option<&t3_contracts::provider::ServerProvider> {
+    let (_, instance_id) = resolved_model(s);
     s.provider_snapshot
         .providers
         .iter()
-        .find(|provider| provider.instance_id == instance_id)
+        .find(|provider| Some(provider.instance_id.as_str()) == instance_id.as_deref())
 }
 
 /// 上游 `ComposerModelPicker` 触发器：`ComposerControl size="sm"`（h-7、px-2、
 /// 16pt 圆形 provider 图标 + 模型名 + 下拉箭头，对齐 `ProviderModelPicker`）。
 pub(super) fn model_button(s: &AppState, p: Palette) -> El {
-    let settings = s
-        .env_server_configs
-        .values()
-        .find_map(|config| config.settings.as_ref());
-    let label = s
-        .composer_model_override
-        .clone()
-        .unwrap_or_else(|| composer_model_label(settings));
+    let (label, _) = resolved_model(s);
     let provider_icon = active_provider(s).map(|provider| {
         composer_provider_icon(
             &provider.driver,

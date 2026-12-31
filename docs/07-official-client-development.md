@@ -1193,3 +1193,7 @@
       24 / 16.008 / 10.008 / 7.992pt 递减、激活 `muted/60` 其余 `muted/25`、
       命中区 `left=32 width=min(40, gutter-32)`；proof 增加条宽断言并移除统计行断言，
       `docs/t3code/chat/`、`.agents/repo-map.md` 同步。
+
+- [x] minimap 高亮随条宽渐进（2026-12-31）：`t3_shared::timeline::timeline_minimap_strip_alpha`
+      以宽度比例 0.333..1.0 线性映射上游 `muted/25..muted/60`，`timeline_minimap.rs` 使用该
+      透明度替代原先两档二元高亮；单测与 `--timeline-demo` 条宽/透明度递进断言同步。

@@ -1429,6 +1429,11 @@ def main() -> int:
             and all(abs(w - e) < 0.1 for w, e in zip(widths, expected_widths)),
             f"minimap 条宽未按距激活项递减（24/16/10/8）: {widths}",
         )
+        alphas = [b["fill"] for b in bars if b is not None]
+        check(
+            len(alphas) >= 2 and len(set(alphas)) == len(alphas),
+            f"minimap 高亮未随条宽递进: {alphas}",
+        )
         if minimap is not None and timeline_el is not None:
             check(minimap["rect"][0] < timeline_el["rect"][0],
                   "时间线 minimap 未位于聊天 lane 左侧 gutter")

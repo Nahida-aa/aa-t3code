@@ -215,16 +215,29 @@ pub fn timeline_minimap_mark_top(index: usize, item_count: usize, rail_height: f
 /// t3code `TimelineMinimap.tsx` 的 `w-6`（24pt 基础条宽）。
 pub const TIMELINE_MINIMAP_STRIP_WIDTH: f32 = 24.0;
 
-/// 对齐 `TimelineMinimap.tsx:376-384` 的 fisheye 宽度：
-/// 激活条 24pt，相邻 16pt（0.667），次相邻 10pt（0.417），其余 8pt（0.333）。
-pub fn timeline_minimap_strip_width(active_distance: usize) -> f32 {
-    let scale = match active_distance {
+/// 对齐 `TimelineMinimap.tsx:376-384` 的 fisheye 宽度比例：
+/// 激活条 1.0，相邻 0.667，次相邻 0.417，其余 0.333。
+fn timeline_minimap_strip_scale(active_distance: usize) -> f32 {
+    match active_distance {
         0 => 1.0,
         1 => 0.667,
         2 => 0.417,
         _ => 0.333,
-    };
-    TIMELINE_MINIMAP_STRIP_WIDTH * scale
+    }
+}
+
+/// 对齐 `TimelineMinimap.tsx:376-384` 的 fisheye 宽度：
+/// 激活条 24pt，相邻 16pt（0.667），次相邻 10pt（0.417），其余 8pt（0.333）。
+pub fn timeline_minimap_strip_width(active_distance: usize) -> f32 {
+    TIMELINE_MINIMAP_STRIP_WIDTH * timeline_minimap_strip_scale(active_distance)
+}
+
+/// 高亮程度随条宽线性递进：上游激活条 `muted/60`、其余 `muted/25`，
+/// 以最小宽度比例 0.333 为下界、1.0 为上界线性插值，使相邻条平滑过渡。
+pub fn timeline_minimap_strip_alpha(active_distance: usize) -> f32 {
+    let scale = timeline_minimap_strip_scale(active_distance);
+    let t = ((scale - 0.333) / (1.0 - 0.333)).clamp(0.0, 1.0);
+    0.25 + t * (0.60 - 0.25)
 }
 
 fn is_streaming(item: &TurnItem) -> bool {
@@ -478,5 +491,16 @@ mod tests {
         for (actual, expected) in widths.iter().zip([24.0, 16.008, 10.008, 7.992, 7.992]) {
             assert!((actual - expected).abs() < 0.001, "{actual} vs {expected}");
         }
+    }
+
+    #[test]
+    fn minimap_strip_alpha_ramps_with_width() {
+        let alphas: Vec<f32> = (0..5).map(timeline_minimap_strip_alpha).collect();
+        assert!((alphas[0] - 0.60).abs() < 0.001);
+        assert!((alphas[1] - 0.425).abs() < 0.001);
+        assert!((alphas[2] - 0.294).abs() < 0.001);
+        assert!((alphas[3] - 0.25).abs() < 0.001);
+        assert!(alphas[0] > alphas[1] && alphas[1] > alphas[2] && alphas[2] > alphas[3]);
+        assert_eq!(alphas[3], alphas[4]);
     }
 }

@@ -115,8 +115,9 @@ root
 - Fisheye 宽度（对齐 `TimelineMinimap.tsx:376-384`，纯逻辑在
   `t3_shared::timeline::timeline_minimap_strip_width`）：激活条 24pt（`scale-x-100`），
   距激活 1 条 16.008pt（`0.667`），距 2 条 10.008pt（`0.417`），其余 7.992pt（`0.333`）。
-- 颜色：激活条 `p.muted.alpha(0.60)`（`bg-muted-foreground/60`），其余
-  `p.muted.alpha(0.25)`（`bg-muted-foreground/25`）。
+- 高亮：`t3_shared::timeline::timeline_minimap_strip_alpha` 按条宽比例线性递进
+  （0.333 → 1.0 映射到 0.25 → 0.60），对应距离 0/1/2/3+ 的透明度约 0.60 / 0.425 / 0.294 / 0.25；
+  两端精确对齐上游 `bg-muted-foreground/60` 与 `/25`，中间相邻条平滑过渡。
   `active_idx` 优先取 `s.timeline_minimap_active`，否则默认最后一条。
   上游 `after:bg-foreground/55` 的 in-view 高亮依赖视口滚动位置追踪，尚待接入。
 - 交互：每条 `timeline-minimap-mark-{idx}` 为 `role("button")`，
@@ -165,6 +166,6 @@ root
   复用同一 Projects 菜单（动态 anchor）。
 - `--timeline-demo` 场景额外断言 `timeline-minimap-prev` / `next` 为 button，
   点击 `prev` 后 `timeline-minimap-bar-0` 与 `bar-1` 激活态不同，
-  且条宽随距激活项按 24 / 16 / 10 / 8pt 递减。
+  且条宽随距激活项按 24 / 16 / 10 / 8pt 递减、高亮透明度随之递进。
 - `--timeline-demo` 场景未选中线程，标题栏当前标题为回退文案 `New Thread`；
   面包屑据此断言无项目段（见 `check_tree.py` 全局断言）。

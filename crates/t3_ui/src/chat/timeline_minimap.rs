@@ -16,7 +16,7 @@ use crate::app::AppState;
 use crate::theme;
 use t3_shared::timeline::{
     TimelineMinimapItem, TimelineRow, derive_timeline_minimap_items, timeline_minimap_mark_top,
-    timeline_minimap_rail_height, timeline_minimap_strip_width,
+    timeline_minimap_rail_height, timeline_minimap_strip_alpha, timeline_minimap_strip_width,
 };
 
 /// t3code `TIMELINE_MINIMAP_PERSISTENT_GUTTER`：聊天 lane 两侧留白达到该宽度才常驻。
@@ -65,11 +65,7 @@ pub(crate) fn timeline_minimap(
             .w(strip_w)
             .h(MARK_HEIGHT)
             .radius(1.0)
-            .fill(if active_distance == 0 {
-                p.muted.alpha(0.60)
-            } else {
-                p.muted.alpha(0.25)
-            });
+            .fill(p.muted.alpha(timeline_minimap_strip_alpha(active_distance)));
         let item_id = item.id.clone();
         let target_key = rows
             .get(item.row_index)

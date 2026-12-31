@@ -149,6 +149,10 @@ def main() -> int:
                 content["rect"][0] + content["rect"][2] <= toggle["rect"][0] + toggle["rect"][2] + 0.01,
                 "线程详情弹层右缘不应越过切换按钮右缘",
             )
+            check(
+                abs(content["rect"][2] - 296.0) < 1.0,
+                "线程详情 popover 宽度未对齐上游 280+16=296pt",
+            )
     if thread_details_items:
         check("thread-details-items-menu-content" in by_key, "Choose what to show 未打开显示项菜单")
         for item in [

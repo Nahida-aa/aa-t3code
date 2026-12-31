@@ -1,5 +1,5 @@
-//! 标题栏「切换线程详情」弹层/内联卡（对齐上游 `PanelLayoutControls`、
-//! `ThreadDetailsCard` 与 `ThreadDetailsItemsMenuItems`）。
+//! 聊天区线程详情卡与 popover（对齐上游 `ThreadDetailsCard`、
+//! `ThreadDetailsItemsMenuItems` 与 `PanelLayoutControls`）。
 //!
 //! 宽度足够时默认内联自动打开（上游 `DEFAULT_THREAD_PANEL_VISIBILITY.inlineOpen = true`），
 //! 作为卡片常驻在聊天区右侧、不因点击其他区域关闭；宽度不足时退化为 popover，
@@ -9,8 +9,8 @@ use rune::{Align, El, Side, Tx, el, text};
 use rune_kit::{PopupItem, PopupList};
 use t3_shared::sidebar_width::clamp_sidebar_width;
 use t3_shared::thread_details::{
-    THREAD_DETAILS_BLOCKS, THREAD_DETAILS_ITEMS, ThreadDetailsCardPlacement, ThreadDetailsData,
-    ThreadPanelVisibility, is_visible, resolve_thread_details_card_layout, set_item_visibility,
+    THREAD_DETAILS_ITEMS, ThreadDetailsCardPlacement, ThreadDetailsData, ThreadPanelVisibility,
+    is_visible, resolve_order, resolve_thread_details_card_layout, set_item_visibility,
 };
 
 use crate::app::{AppState, TITLEBAR_H, persist_ui};
@@ -107,8 +107,101 @@ fn section(id: &str, title: &str) -> PopupItem {
     PopupItem::section_header(id, title)
 }
 
-fn build_items(s: &AppState, theme: &Theme) -> Vec<PopupItem> {
+/// 已有真实数据支撑的区块，对应上游 `THREAD_DETAILS_BLOCKS` 中的 block id。
+fn block_rows(
+    block: &str,
+    s: &AppState,
+    project_title: &str,
+    details: &ThreadDetailsData,
+) -> Vec<PopupItem> {
     let prefs = &s.thread_details_prefs;
+    let mut rows = Vec::new();
+    match block {
+        "environment" if is_visible(&prefs.items, "environment") => {
+            rows.push(section("section-environment", "Environment"));
+            if let Some(env) = s.environment_label.as_deref() {
+                rows.push(detail_row("environment", "Environment", env.to_owned()));
+            }
+            if let Some(instance) = details.provider_instance_id.as_deref() {
+                rows.push(detail_row("provider", "Provider", instance.to_owned()));
+            }
+            if let Some(model) = details.model.as_deref() {
+                rows.push(detail_row("model", "Model", model.to_owned()));
+            }
+        }
+        "workspace" if is_visible(&prefs.items, "workspace") => {
+            rows.push(section("section-workspace", "Workspace"));
+            rows.push(detail_row("project", "Project", project_title.to_owned()));
+            if let Some(branch) = details.branch.as_deref() {
+                rows.push(detail_row("branch", "Branch", branch.to_owned()));
+            }
+            if let Some(worktree) = details.worktree_path.as_deref() {
+                rows.push(detail_row("worktree", "Worktree", worktree.to_owned()));
+            }
+        }
+        "branch" if is_visible(&prefs.items, "branch") => {
+            if let Some(pr) = details.linked_pull_request.as_ref() {
+                rows.push(detail_row(
+                    "linked-pr",
+                    "Pull request",
+                    format!("#{}", pr.number),
+                ));
+            }
+            for (index, pr) in details.pull_requests.iter().enumerate() {
+                let mut value = format!("#{}", pr.number);
+                if !pr.repository.is_empty() {
+                    value.push_str(&format!(" · {}", pr.repository));
+                }
+                if let Some(title) = pr.title.as_deref() {
+                    value.push_str(&format!(": {title}"));
+                }
+                if let Some(state) = pr.state.as_deref() {
+                    value.push_str(&format!(" ({state})"));
+                }
+                rows.push(detail_row(&format!("pr-{index}"), "PR", value));
+            }
+            for (index, issue) in details.issues.iter().enumerate() {
+                let mut value = format!("{}: {}", issue.display_key, issue.title);
+                if let Some(scope) = issue.scope.as_deref() {
+                    value.push_str(&format!(" · {scope}"));
+                }
+                if let Some(tracker) = issue.tracker.as_deref() {
+                    value.push_str(&format!(" ({tracker})"));
+                }
+                rows.push(detail_row(&format!("issue-{index}"), "Issue", value));
+            }
+            if !rows.is_empty() {
+                rows.insert(0, section("section-branch", "Branch and pull request"));
+            }
+        }
+        "relationships" if is_visible(&prefs.items, "lineage") => {
+            if let Some(relationship) = details.lineage_relationship.as_deref() {
+                rows.push(detail_row(
+                    "lineage",
+                    "Relationship",
+                    relationship.to_owned(),
+                ));
+            }
+            if let Some(parent) = details.launched_from.as_deref() {
+                rows.push(detail_row(
+                    "launched-from",
+                    "Launched from",
+                    parent.to_owned(),
+                ));
+            }
+            if !rows.is_empty() {
+                rows.insert(0, section("section-lineage", "Lineage"));
+            }
+            if !details.tags.is_empty() {
+                rows.push(detail_row("tags", "Tags", details.tags.join(", ")));
+            }
+        }
+        _ => {}
+    }
+    rows
+}
+
+fn build_items(s: &AppState, theme: &Theme) -> Vec<PopupItem> {
     let selected = s
         .selected_thread
         .as_deref()
@@ -147,90 +240,17 @@ fn build_items(s: &AppState, theme: &Theme) -> Vec<PopupItem> {
         ));
         items.push(detail_row("status", "Status", status));
 
-        // 上游 `environment` / `workspace` 区块：环境标签、provider、模型、项目、分支、worktree。
-        if is_visible(&prefs.items, "environment") {
-            items.push(PopupItem::divider("divider-environment"));
-            items.push(section("section-environment", "Environment"));
-            if let Some(env) = s.environment_label.as_deref() {
-                items.push(detail_row("environment", "Environment", env.to_owned()));
-            }
-            if let Some(instance) = details.provider_instance_id.as_deref() {
-                items.push(detail_row("provider", "Provider", instance.to_owned()));
-            }
-            if let Some(model) = details.model.as_deref() {
-                items.push(detail_row("model", "Model", model.to_owned()));
-            }
-        }
-        if is_visible(&prefs.items, "workspace") {
-            items.push(PopupItem::divider("divider-workspace"));
-            items.push(section("section-workspace", "Workspace"));
-            items.push(detail_row("project", "Project", project_title.to_owned()));
-            if let Some(branch) = details.branch.as_deref() {
-                items.push(detail_row("branch", "Branch", branch.to_owned()));
-            }
-            if let Some(worktree) = details.worktree_path.as_deref() {
-                items.push(detail_row("worktree", "Worktree", worktree.to_owned()));
-            }
-        }
-
-        // 上游 `branch` 区块：关联 PR 与 Issue 行（`ThreadDetailsPrRows` / `ThreadDetailsIssueRows`）。
-        if is_visible(&prefs.items, "branch") {
-            let mut pr_rows: Vec<PopupItem> = Vec::new();
-            if let Some(pr) = details.linked_pull_request.as_ref() {
-                pr_rows.push(detail_row(
-                    "linked-pr",
-                    "Pull request",
-                    format!("#{}", pr.number),
-                ));
-            }
-            for (index, pr) in details.pull_requests.iter().enumerate() {
-                let mut value = format!("#{}", pr.number);
-                if let Some(title) = pr.title.as_deref() {
-                    value.push_str(&format!(": {title}"));
-                }
-                if let Some(state) = pr.state.as_deref() {
-                    value.push_str(&format!(" ({state})"));
-                }
-                pr_rows.push(detail_row(&format!("pr-{index}"), "PR", value));
-            }
-            for (index, issue) in details.issues.iter().enumerate() {
-                pr_rows.push(detail_row(
-                    &format!("issue-{index}"),
-                    "Issue",
-                    format!("{}: {}", issue.display_key, issue.title),
-                ));
-            }
-            if !pr_rows.is_empty() {
-                items.push(PopupItem::divider("divider-branch"));
-                items.push(section("section-branch", "Branch and pull request"));
-                items.extend(pr_rows);
-            }
-        }
-
-        // 上游 `lineage` 区块：子代理/委派来源。
-        if is_visible(&prefs.items, "lineage")
-            && (details.lineage_relationship.is_some() || details.launched_from.is_some())
+        // 按上游 `resolveThreadDetailsOrder` 的持久化顺序渲染已有区块。
+        for (index, block) in resolve_order(&s.thread_details_prefs.order)
+            .into_iter()
+            .enumerate()
         {
-            items.push(PopupItem::divider("divider-lineage"));
-            items.push(section("section-lineage", "Lineage"));
-            if let Some(relationship) = details.lineage_relationship.as_deref() {
-                items.push(detail_row(
-                    "lineage",
-                    "Relationship",
-                    relationship.to_owned(),
-                ));
+            let rows = block_rows(block, s, project_title, &details);
+            if rows.is_empty() {
+                continue;
             }
-            if let Some(parent) = details.launched_from.as_deref() {
-                items.push(detail_row(
-                    "launched-from",
-                    "Launched from",
-                    parent.to_owned(),
-                ));
-            }
-        }
-        if !details.tags.is_empty() {
-            items.push(PopupItem::divider("divider-tags"));
-            items.push(detail_row("tags", "Tags", details.tags.join(", ")));
+            items.push(PopupItem::divider(format!("divider-block-{index}-{block}")));
+            items.extend(rows);
         }
     } else {
         items.push(
@@ -269,7 +289,7 @@ fn choose_action(s: &mut AppState, id: &str, viewport_w: f32, viewport_h: f32) {
 }
 
 /// 渲染当前视口下的线程详情：内联卡片（默认自动打开，不因外部点击关闭）或 popover。
-pub(crate) fn thread_details(
+pub(crate) fn thread_details_card(
     s: &AppState,
     theme: &Theme,
     viewport_w: f32,
@@ -313,9 +333,10 @@ pub(crate) fn thread_details(
             .child(card);
         layer.push(surface);
     } else {
+        // 上游 popover.tsx:130：`min(var(--thread-details-panel-width)+16, anchor-8)` = 296pt。
         PopupList::<AppState>::new(POPOVER_KEY, TOGGLE_KEY)
             .anchored(TOGGLE_KEY, Side::Bottom, Align::End, 4.0)
-            .width(320.0)
+            .width(296.0)
             .max_height(440.0)
             .open(true)
             .label("Thread details")
@@ -370,11 +391,9 @@ fn items_menu(s: &AppState, theme: &Theme, layer: &mut Vec<El>) {
         .exclude_dismiss_key(POPOVER_KEY)
         .on_choose(|s: &mut AppState, id: &str, _: &mut Tx| {
             if id == "reset" {
+                // 对齐上游 RESET_THREAD_DETAILS_ITEMS：只清空显式覆盖，回到默认可见性/顺序。
                 s.thread_details_prefs.items.clear();
-                s.thread_details_prefs.order = THREAD_DETAILS_BLOCKS
-                    .iter()
-                    .map(|(block, _)| (*block).to_owned())
-                    .collect();
+                s.thread_details_prefs.order.clear();
             } else if let Some(item_id) = id.strip_prefix("toggle-") {
                 let visible = !is_visible(&s.thread_details_prefs.items, item_id);
                 set_item_visibility(&mut s.thread_details_prefs.items, item_id, visible);

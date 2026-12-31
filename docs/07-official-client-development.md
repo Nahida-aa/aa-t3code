@@ -1271,3 +1271,11 @@
       标题栏下缘 + 12pt + findBar inset、width = 280pt），因此 `PopupList::new`
       内联模式传空锚点；`--thread-details-inline` 断言改为校验相对 `main` /
       `titlebar` 的专属 placement（不再错误地与切换按钮右缘对齐）。
+
+- [x] 线程详情卡迁入 `chat/thread_details_card.rs` 并接入区块顺序（2026-12-31）：
+      按分层把详情卡从 `chrome/thread_details.rs` 移到 `chat/thread_details_card.rs`
+      （聊天区视图归属 chat 模块，chrome 仅留标题栏切换按钮）；`build_items` 改为
+      按 `resolve_thread_details_order` 的持久化顺序渲染区块，消除 `ThreadDetailsPrefs.order`
+      只写不读；`Reset to default` 对齐上游 `RESET_THREAD_DETAILS_ITEMS` 清空可见性/顺序覆盖；
+      popover 宽度对齐上游 `280+16=296pt`，PR/Issue 行补上 repository/scope/tracker；
+      同步 `.agents/repo-map.md` 与 proof 宽度断言。

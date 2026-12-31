@@ -104,9 +104,9 @@ fn thread_details_toggle(cx: &Cx<AppState>, theme: &theme::Theme) -> El {
         theme.sidebar,
         &theme.palette,
         move |s, _| {
-            crate::chrome::thread_details::toggle_open(
+            crate::chat::thread_details_card::toggle_open(
                 s,
-                crate::chrome::thread_details::is_inline_mode(s, viewport_w, viewport_h),
+                crate::chat::thread_details_card::is_inline_mode(s, viewport_w, viewport_h),
             )
         },
     )

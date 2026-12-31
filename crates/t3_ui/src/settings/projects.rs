@@ -11,7 +11,8 @@ use rune::{Color, El, Tx, col, el, icon, row, text};
 use crate::app::AppState;
 use crate::chrome::project_tile_for;
 use crate::settings::primitives::{
-    SettingsSection, action_button, selection_color, settings_page_container, settings_row,
+    SettingsSection, action_button, action_button_with_glyph, selection_color,
+    settings_page_container, settings_row,
 };
 use crate::theme::{self, Palette};
 use rune::tok::type_;

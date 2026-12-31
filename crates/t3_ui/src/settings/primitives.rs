@@ -260,24 +260,41 @@ pub fn styled_action_button<S: 'static>(
     p: Palette,
     handler: impl Fn(&mut S, &mut Tx) + 'static,
 ) -> El {
-    row()
+    action_button_with_glyph(key, label, px, fill, None, p, handler)
+}
+
+/// `action_button` 的唯一构造器，可选前导图标（对齐上游 `Add project` 的 `FolderPlusIcon`）。
+pub fn action_button_with_glyph<S: 'static>(
+    key: impl Into<String>,
+    label: &'static str,
+    px: f32,
+    fill: Color,
+    glyph: Option<&'static rune::Icon>,
+    p: Palette,
+    handler: impl Fn(&mut S, &mut Tx) + 'static,
+) -> El {
+    let mut r = row()
         .key(key.into())
         .h(28.0)
         .px(px)
+        .gap(if glyph.is_some() { 6.0 } else { 0.0 })
         .radius(6.0)
         .center()
         .fill(fill)
         .hover(p.hover)
         .role("button")
         .label(label)
-        .on_press(handler)
-        .child(
-            text(label)
-                .font(theme::ui_font(type_::LABEL, false))
-                .color(p.fg)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        )
+        .on_press(handler);
+    if let Some(glyph) = glyph {
+        r = r.child(icon(glyph, 14.0).color(p.icon_muted));
+    }
+    r.child(
+        text(label)
+            .font(theme::ui_font(type_::LABEL, false))
+            .color(p.fg)
+            .selectable(true)
+            .selection_color(selection_color(p)),
+    )
 }
 
 pub fn action_button<S: 'static>(

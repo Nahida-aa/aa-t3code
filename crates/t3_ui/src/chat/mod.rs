@@ -8,6 +8,7 @@ use crate::app::AppState;
 
 mod composer;
 mod draft_hero;
+pub(crate) mod thread_details_card;
 mod timeline;
 mod timeline_minimap;
 

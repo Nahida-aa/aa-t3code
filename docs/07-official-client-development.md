@@ -1436,7 +1436,7 @@
       `t3_shared::chat_settings` 补 `composer_requires_modifier` /
       `enter_submission_intent` / `resolve_composer_dispatch_mode` 纯逻辑（对齐上游
       `composerShortcutContext.ts`、`composer-logic.ts`、`composerDispatch.ts`），
-      `t3_ui::chat::composer::prompt_editor_tiptap` 用 `on_key_preview` 与 `on_submit` 共用同一套
+      `t3_ui::chat::composer::prompt_editor` 用 `on_key_preview` 与 `on_submit` 共用同一套
       Enter / `<mod>+Enter` 判定（修饰键取反 follow-up 行为），
       `t3_client::commands::send_user_message_with_dispatch` 按
       `queue` → `queue_after_active`、`steer` → `deliveryIntent: "steer"` 构造

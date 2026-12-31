@@ -1,6 +1,6 @@
 //! 底部消息输入框与主操作按钮（对齐上游 `ComposerSurface` / `ComposerPrimaryActions`）。
 
-mod prompt_editor_tiptap;
+mod prompt_editor;
 
 use aa_ui_rune::icons;
 use rune::{Cursor, El, Tx, col, icon, row};
@@ -8,7 +8,7 @@ use rune::{Cursor, El, Tx, col, icon, row};
 use crate::app::AppState;
 use crate::theme;
 
-use self::prompt_editor_tiptap::prompt_editor;
+use self::prompt_editor::prompt_editor;
 
 const SEND_BUTTON_SIZE: f32 = 32.0;
 const ARROW_ICON_SIZE: f32 = 14.0;
@@ -36,9 +36,7 @@ pub(crate) fn composer(s: &AppState, theme: &theme::Theme) -> El {
         send = send
             .cursor(Cursor::Pointer)
             .selection_enabled(false)
-            .on_press(|s: &mut AppState, tx: &mut Tx| {
-                prompt_editor_tiptap::submit_message(s, tx, false)
-            });
+            .on_press(|s: &mut AppState, tx: &mut Tx| prompt_editor::submit_message(s, tx, false));
     }
 
     let surface = row()

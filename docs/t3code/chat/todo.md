@@ -36,7 +36,7 @@
       Markdown 文件/线程/引用 chip、代码块复制、diff/终端/命令输出面板、
       消息操作菜单、选中工具栏、流式停止与复制快照。
 - [ ] **滚动定位偏移与 minimap 悬停预览**：`TIMELINE_MINIMAP_TARGET_OFFSET = 24`、
-      指针 hover 预览与精细指针模式限制。
+      指针 hover 预览、`data-in-view` 前景高亮与精细指针模式限制。
 - [ ] **分享/访客/只读会话**：`GuestShareControls`、`ChatGptSharingControl`、
       `ReadOnlyThreadTimeline`、`ReadOnlyComposerBar`、`LinkedThreadPage` / `SideThreadPane`。
 - [ ] **MCP / 画布 / 语音 / 自动化**：`McpAppFrame`、`McpSignIn*`、

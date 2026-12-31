@@ -1185,3 +1185,11 @@
       16pt 圆角卡片 + 边框、多行输入（Rune `text_input` 默认多行，`on_submit` 绑定 Return 提交、
       Shift+Return 换行）、pill 形 Send 按钮按 `can_send` 切换 `t.indicator` 可发送态与禁用态；
       新增 proof 用例 `--composer-send-enabled`（37 条全绿），`just check` 通过。
+
+- [x] 移除主区域非上游诊断行并精确对齐 minimap fisheye（2026-12-31）：
+      `chat/mod.rs` 删除「项目 N · 线程 N · 时间线 N 项」统计行（`shell-ready` 改为无视觉
+      标记元素），对齐上游 `ChatView`；`t3_shared::timeline::timeline_minimap_strip_width`
+      与 `chat/timeline_minimap.rs` 按 `TimelineMinimap.tsx:376-384` 实现条宽随距激活项
+      24 / 16.008 / 10.008 / 7.992pt 递减、激活 `muted/60` 其余 `muted/25`、
+      命中区 `left=32 width=min(40, gutter-32)`；proof 增加条宽断言并移除统计行断言，
+      `docs/t3code/chat/`、`.agents/repo-map.md` 同步。

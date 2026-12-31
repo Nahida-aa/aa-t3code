@@ -370,7 +370,6 @@ def main() -> int:
 
     labels: list[str] = []
     walk(a11y, labels)
-    stats = next((s for s in labels if "项目" in s and "线程" in s), None)
     settings_modes = (
         settings
         or settings_nav
@@ -403,14 +402,7 @@ def main() -> int:
         or maintenance_demo
         or maintenance_background_demo
     )
-    if not settings_modes:
-        check(stats is not None, "缺少状态统计行")
-    if stats and not new_thread and not draft_hero_project_picker and not settings_modes:
-        m = re.search(r"线程 (\d+) · 时间线 (\d+) 项", stats)
-        check(m is not None, f"状态统计格式异常: {stats}")
-        if m:
-            check(int(m.group(1)) >= 1, f"线程列表为空: {stats}")
-            check(int(m.group(2)) >= 1, f"时间线为空: {stats}")
+    stats = f"线程 {sum(1 for k in by_key if k.startswith('thread-'))} · 时间线 {sum(1 for k in by_key if k.startswith('turn-item-'))} 项"
 
     if interacted:
         check(
@@ -1421,11 +1413,21 @@ def main() -> int:
         )
         bar0 = by_key.get("timeline-minimap-bar-0")
         bar1 = by_key.get("timeline-minimap-bar-1")
+        bar2 = by_key.get("timeline-minimap-bar-2")
+        bar3 = by_key.get("timeline-minimap-bar-3")
         check(
             bar0 is not None
             and bar1 is not None
             and bar0.get("fill") != bar1.get("fill"),
             "点击 Previous turn 后激活轮次应切换为首轮",
+        )
+        bars = [by_key.get(f"timeline-minimap-bar-{i}") for i in range(4)]
+        widths = [b["rect"][2] for b in bars if b is not None]
+        expected_widths = [24.0, 16.008, 10.008, 7.992]
+        check(
+            len(widths) >= 2
+            and all(abs(w - e) < 0.1 for w, e in zip(widths, expected_widths)),
+            f"minimap 条宽未按距激活项递减（24/16/10/8）: {widths}",
         )
         if minimap is not None and timeline_el is not None:
             check(minimap["rect"][0] < timeline_el["rect"][0],

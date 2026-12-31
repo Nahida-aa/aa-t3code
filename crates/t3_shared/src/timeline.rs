@@ -212,6 +212,21 @@ pub fn timeline_minimap_mark_top(index: usize, item_count: usize, rail_height: f
     clamped / (item_count - 1) as f32 * rail_height
 }
 
+/// t3code `TimelineMinimap.tsx` 的 `w-6`（24pt 基础条宽）。
+pub const TIMELINE_MINIMAP_STRIP_WIDTH: f32 = 24.0;
+
+/// 对齐 `TimelineMinimap.tsx:376-384` 的 fisheye 宽度：
+/// 激活条 24pt，相邻 16pt（0.667），次相邻 10pt（0.417），其余 8pt（0.333）。
+pub fn timeline_minimap_strip_width(active_distance: usize) -> f32 {
+    let scale = match active_distance {
+        0 => 1.0,
+        1 => 0.667,
+        2 => 0.417,
+        _ => 0.333,
+    };
+    TIMELINE_MINIMAP_STRIP_WIDTH * scale
+}
+
 fn is_streaming(item: &TurnItem) -> bool {
     matches!(
         item,
@@ -455,5 +470,13 @@ mod tests {
         assert_eq!(timeline_minimap_mark_top(0, 3, 16.0), 0.0);
         assert_eq!(timeline_minimap_mark_top(1, 3, 16.0), 8.0);
         assert_eq!(timeline_minimap_mark_top(2, 3, 16.0), 16.0);
+    }
+
+    #[test]
+    fn minimap_strip_width_narrows_with_distance_from_active() {
+        let widths: Vec<f32> = (0..5).map(timeline_minimap_strip_width).collect();
+        for (actual, expected) in widths.iter().zip([24.0, 16.008, 10.008, 7.992, 7.992]) {
+            assert!((actual - expected).abs() < 0.001, "{actual} vs {expected}");
+        }
     }
 }

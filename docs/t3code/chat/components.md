@@ -36,10 +36,10 @@ root
 
 - 根 `chat-view`：`px(12)`（`CHAT_PAD = 12.0`）、`py(10)`、`gap(10)`、`grow(1)`、`min_h(0)`；
   背景沿用 `root` 的 `t.bg`。
-- 顶部统计行：`项目 {projects.len()} · 线程 {threads.len()} · 时间线 {timeline.items.len()} 项`，
-  `type_::LABEL` + `t.text_secondary`。这是本客户端自有的诊断文案，上游 `ChatView` 没有对应行。
-  - 当 `s.threads` 非空时挂 `key("shell-ready")`，proof 脚本用它等待 WS shell 快照真正到达，
-    避免静态 UI 已可见但线程列表为空时继续点击。
+- `shell-ready` 标记：`s.threads` 非空时渲染一个无视觉的 `el().key("shell-ready")`，
+  proof 脚本用它等待 WS shell 快照真正到达，避免静态 UI 已可见但线程列表为空时继续点击。
+  （早期版本曾用「项目 N · 线程 N · 时间线 N 项」诊断统计行承载该 key，上游 `ChatView`
+  并无此行，已移除。）
 - `chat-stage`：横向三段 `[左 gutter] [chat-width] [右 gutter]`，宽度由
   `main_width - CHAT_PAD * 2` 与 `s.chat_width` 决定：
   - `comfortable` → `lane_max = 768.0`
@@ -108,11 +108,17 @@ root
 - 显示条件：`items.len() >= MIN_ITEMS`（`2.0`，上游 `TIMELINE_MINIMAP_MIN_ITEMS`）
   且 `side_gutter >= PERSISTENT_GUTTER`（`48.0`，上游 `TIMELINE_MINIMAP_PERSISTENT_GUTTER`，
   见 `MessagesTimeline.logic.ts:347`）。
-- 几何：轨道宽 `RAIL_WIDTH = 24.0`；gutter ≥ `RAIL_LEFT + RAIL_WIDTH`（`56`）时
-  `rail_left = 32.0`，否则 `(gutter_w - 24) / 2`；每条标记高 `MARK_HEIGHT = 2.0`、
-  命中区高 `MARK_HIT_HEIGHT = 12.0`，`radius(1)`。
-- 颜色：激活条 `p.muted.alpha(0.85)`，其余 `p.muted.alpha(0.32)`。
+- 几何：命中区 `hit_left = 32.0`（`TIMELINE_MINIMAP_HIT_STRIP_LEFT`）、
+  `hit_width = min(40.0, gutter_w - 32.0)`（`TIMELINE_MINIMAP_HIT_STRIP_MAX_WIDTH`），
+  导航按钮仅在 `hit_width >= 14.0`（`NAVIGATION_REACH`）时显示；每条标记高
+  `MARK_HEIGHT = 2.0`、命中区高 `MARK_HIT_HEIGHT = 12.0`，`radius(1)`。
+- Fisheye 宽度（对齐 `TimelineMinimap.tsx:376-384`，纯逻辑在
+  `t3_shared::timeline::timeline_minimap_strip_width`）：激活条 24pt（`scale-x-100`），
+  距激活 1 条 16.008pt（`0.667`），距 2 条 10.008pt（`0.417`），其余 7.992pt（`0.333`）。
+- 颜色：激活条 `p.muted.alpha(0.60)`（`bg-muted-foreground/60`），其余
+  `p.muted.alpha(0.25)`（`bg-muted-foreground/25`）。
   `active_idx` 优先取 `s.timeline_minimap_active`，否则默认最后一条。
+  上游 `after:bg-foreground/55` 的 in-view 高亮依赖视口滚动位置追踪，尚待接入。
 - 交互：每条 `timeline-minimap-mark-{idx}` 为 `role("button")`，
   `.label(mark_label(item))` 取用户正文前 80 字 + 助手正文前 120 字；
   轨道上下为 `timeline-minimap-prev` / `timeline-minimap-next`（`CHEVRON_UP` / `CHEVRON_DOWN`，
@@ -158,6 +164,7 @@ root
   `--draft-hero-project-picker` 断言点击 hero 项目名打开 `projects-menu-content`，
   复用同一 Projects 菜单（动态 anchor）。
 - `--timeline-demo` 场景额外断言 `timeline-minimap-prev` / `next` 为 button，
-  点击 `prev` 后 `timeline-minimap-bar-0` 与 `bar-1` 激活态不同。
+  点击 `prev` 后 `timeline-minimap-bar-0` 与 `bar-1` 激活态不同，
+  且条宽随距激活项按 24 / 16 / 10 / 8pt 递减。
 - `--timeline-demo` 场景未选中线程，标题栏当前标题为回退文案 `New Thread`；
   面包屑据此断言无项目段（见 `check_tree.py` 全局断言）。

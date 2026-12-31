@@ -36,6 +36,7 @@ def main() -> int:
     thread_details_inline_toggle = "--thread-details-inline-toggle" in sys.argv[1:]
     thread_details_inline_reopen = "--thread-details-inline-reopen" in sys.argv[1:]
     thread_details_popover_toggle = "--thread-details-popover-toggle" in sys.argv[1:]
+    thread_details_tasks = "--thread-details-tasks" in sys.argv[1:]
     environments = "--environments" in sys.argv[1:]
     environments_load_balancing = "--environments-load-balancing" in sys.argv[1:]
     environments_menu = "--environments-menu" in sys.argv[1:]
@@ -246,6 +247,23 @@ def main() -> int:
                 toggle.get("fill") == "#00000000",
                 "popover 关闭后切换按钮仍显示 pressed 态",
             )
+    if thread_details_tasks:
+        for row in [
+            "thread-details-inline-card-header-section-tasks",
+            "thread-details-tasks-summary",
+            "thread-details-row-tasks-current",
+            "thread-details-row-task-0",
+            "thread-details-row-task-1",
+        ]:
+            check(row in by_key, f"Agent tasks 区块缺少 {row}")
+        check(
+            "1/2" in " ".join(texts),
+            "Agent tasks 完成数未对齐上游 done/total",
+        )
+        check(
+            "1.2s" in " ".join(texts),
+            "Agent tasks 步骤时长未按上游 formatDuration 格式化",
+        )
     if right_panel:
         check("right-panel" in by_key, "点击切换后未显示右面板")
         check("right-panel-divider" in by_key, "右面板缺少 1px 分割线")
@@ -1658,6 +1676,7 @@ def main() -> int:
             (thread_details_inline, " + 宽屏线程详情内联自动打开/外部点击不关闭"),
             (thread_details_inline_toggle, " + 宽屏线程详情按钮关闭"),
             (thread_details_inline_reopen, " + 宽屏线程详情按钮重开"),
+            (thread_details_tasks, " + Agent tasks 详情区块"),
             (thread_details_popover_toggle, " + 窄屏线程详情按钮二次关闭"),
             (environments, " + Environments 交互"),
             (environments_load_balancing, " + Load balancing 交互"),

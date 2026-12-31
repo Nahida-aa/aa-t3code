@@ -9,8 +9,10 @@ use rune::{Align, El, Side, Tx, el, text};
 use rune_kit::{PopupItem, PopupList};
 use t3_shared::sidebar_width::clamp_sidebar_width;
 use t3_shared::thread_details::{
-    THREAD_DETAILS_ITEMS, ThreadDetailsCardPlacement, ThreadDetailsData, ThreadPanelVisibility,
-    is_visible, resolve_order, resolve_thread_details_card_layout, set_item_visibility,
+    THREAD_DETAILS_ITEMS, TaskStepStatus, ThreadDetailsCardPlacement, ThreadDetailsData,
+    ThreadPanelVisibility, UsageTone, context_tone, current_task_step, format_context_tokens,
+    format_duration, is_visible, latest_task_steps, limit_tone, resolve_order,
+    resolve_thread_details_card_layout, set_item_visibility, usage_limit_display_percent,
 };
 
 use crate::app::{AppState, TITLEBAR_H, persist_ui};
@@ -107,12 +109,75 @@ fn section(id: &str, title: &str) -> PopupItem {
     PopupItem::section_header(id, title)
 }
 
+fn tone_color(theme: &Theme, tone: Option<UsageTone>) -> rune::Color {
+    match tone {
+        Some(UsageTone::Error) => theme.palette.error_foreground,
+        Some(UsageTone::Warning) => theme.palette.warning_foreground,
+        None => theme.palette.fg,
+    }
+}
+
+/// 上游 `UsageRow` 的纯文本等价行：标签 + 百分比/数值，语义色与 tone 一致。
+fn usage_row(
+    id: &str,
+    label: &str,
+    value: String,
+    tone: Option<UsageTone>,
+    theme: &Theme,
+) -> PopupItem {
+    PopupItem::new(id, label)
+        .label_with(text(label.to_owned()).key(format!("thread-details-usage-{id}")))
+        .trailing(text(value).color(tone_color(theme, tone)))
+}
+
+/// 上游 `ThreadDetailsTasks` 的紧凑/完整表示：紧凑仅显示当前步骤，完整显示所有步骤。
+fn task_rows(theme: &Theme, steps: &[t3_shared::thread_details::TaskStep]) -> Vec<PopupItem> {
+    let done = steps
+        .iter()
+        .filter(|step| step.status == TaskStepStatus::Completed)
+        .count();
+    let mut rows = vec![section("section-tasks", "Tasks")];
+    let current = current_task_step(steps);
+    let color = if done == steps.len() {
+        theme.palette.success_foreground
+    } else {
+        theme.palette.muted
+    };
+    rows.push(
+        PopupItem::new("tasks-summary", "Completed")
+            .label_with(text("Completed").key("thread-details-tasks-summary"))
+            .trailing(text(format!("{done}/{}", steps.len())).color(color)),
+    );
+    if let Some(step) = current {
+        rows.push(detail_row(
+            "tasks-current",
+            step.status.label(),
+            step.text.clone(),
+        ));
+    } else if done == steps.len() {
+        rows.push(detail_row("tasks-current", "Tasks", "All done".to_owned()));
+    }
+    for (index, step) in steps.iter().enumerate() {
+        let value = match step.duration_ms {
+            Some(ms) => format!("{} · {}", step.text, format_duration(ms)),
+            None => step.text.clone(),
+        };
+        rows.push(detail_row(
+            &format!("task-{index}"),
+            step.status.label(),
+            value,
+        ));
+    }
+    rows
+}
+
 /// 已有真实数据支撑的区块，对应上游 `THREAD_DETAILS_BLOCKS` 中的 block id。
 fn block_rows(
     block: &str,
     s: &AppState,
     project_title: &str,
     details: &ThreadDetailsData,
+    theme: &Theme,
 ) -> Vec<PopupItem> {
     let prefs = &s.thread_details_prefs;
     let mut rows = Vec::new();
@@ -196,6 +261,97 @@ fn block_rows(
                 rows.push(detail_row("tags", "Tags", details.tags.join(", ")));
             }
         }
+        "scripts" if is_visible(&prefs.items, "scripts") => {
+            let project_id = s
+                .selected_thread
+                .as_deref()
+                .and_then(|id| s.threads.iter().find(|row| row.id == id))
+                .map(|row| row.project_id.as_str());
+            let scripts = project_id
+                .and_then(|id| {
+                    s.shell
+                        .projects
+                        .iter()
+                        .find(|p| p.get("id").and_then(|v| v.as_str()) == Some(id))
+                })
+                .and_then(|project| project.get("scripts"))
+                .and_then(|v| v.as_array());
+            if let Some(scripts) = scripts {
+                let parsed: Vec<(String, String)> = scripts
+                    .iter()
+                    .filter_map(|script| {
+                        let name = script.get("name")?.as_str()?.trim();
+                        let command = script.get("command")?.as_str()?.trim();
+                        (!name.is_empty() && !command.is_empty())
+                            .then(|| (name.to_owned(), command.to_owned()))
+                    })
+                    .collect();
+                if !parsed.is_empty() {
+                    rows.push(section("section-scripts", "Project scripts"));
+                    for (index, (name, command)) in parsed.iter().enumerate() {
+                        let mut value = name.clone();
+                        if !command.is_empty() {
+                            value.push_str(&format!(" · {command}"));
+                        }
+                        rows.push(detail_row(&format!("script-{index}"), "Script", value));
+                    }
+                }
+            }
+        }
+        "tasks" if is_visible(&prefs.items, "tasks") => {
+            let steps = latest_task_steps(
+                &s.timeline
+                    .items
+                    .iter()
+                    .map(|row| row.item.clone())
+                    .collect::<Vec<_>>(),
+            );
+            if !steps.is_empty() {
+                rows.extend(task_rows(theme, &steps));
+            }
+        }
+        "usage" if is_visible(&prefs.items, "usage") => {
+            if !details.usage_limits.is_empty() {
+                rows.push(section("section-usage", "Usage limits"));
+                let show_used = s.usage_limits_show_used;
+                for (index, window) in details.usage_limits.iter().enumerate() {
+                    let remaining = window.remaining_percent();
+                    let displayed = usage_limit_display_percent(remaining, show_used);
+                    let tone = limit_tone(remaining, false);
+                    rows.push(usage_row(
+                        &format!("usage-{index}"),
+                        &window.label,
+                        format!("{displayed}%"),
+                        tone,
+                        theme,
+                    ));
+                }
+            }
+        }
+        "context" if is_visible(&prefs.items, "context") => {
+            if let Some(ctx) = details.context_window.as_ref()
+                && let Some(used) = ctx.used_percent()
+            {
+                let tone = context_tone(used);
+                let value = match ctx.max_tokens {
+                    Some(max) => format!(
+                        "{} / {} · {used}%",
+                        format_context_tokens(ctx.used_tokens),
+                        format_context_tokens(max)
+                    ),
+                    None => format!("{} · {used}%", format_context_tokens(ctx.used_tokens)),
+                };
+                rows.push(section("section-context", "Context window"));
+                rows.push(usage_row("context", "Context", value, tone, theme));
+                if let Some(tick) = ctx.compact_tick_percent() {
+                    rows.push(detail_row(
+                        "context-compact",
+                        "Compacts at",
+                        format!("{tick}%"),
+                    ));
+                }
+            }
+        }
         _ => {}
     }
     rows
@@ -245,7 +401,7 @@ fn build_items(s: &AppState, theme: &Theme) -> Vec<PopupItem> {
             .into_iter()
             .enumerate()
         {
-            let rows = block_rows(block, s, project_title, &details);
+            let rows = block_rows(block, s, project_title, &details, theme);
             if rows.is_empty() {
                 continue;
             }

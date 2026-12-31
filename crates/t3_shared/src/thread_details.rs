@@ -221,7 +221,7 @@ fn json_u64(value: &serde_json::Value, key: &str) -> Option<u64> {
 
 /// 从 `OrchestrationV2AppThread` 的 shell JSON 派生线程详情面板所需数据。
 /// 缺失字段（旧 server / 尚未关联）一律为 `None`，面板只渲染有真实数据的行。
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ThreadDetailsData {
     pub provider_instance_id: Option<String>,
     pub model: Option<String>,
@@ -233,6 +233,8 @@ pub struct ThreadDetailsData {
     pub lineage_relationship: Option<String>,
     pub launched_from: Option<String>,
     pub tags: Vec<String>,
+    pub usage_limits: Vec<UsageLimitWindow>,
+    pub context_window: Option<ContextWindowData>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -317,6 +319,16 @@ impl ThreadDetailsData {
                 .or_else(|| json_str(l, "providerThreadId"))
                 .or_else(|| json_str(l, "nodeId"))
         });
+        // 用量窗口来自 provider 的 `usageLimits.windows`（对齐上游 `ServerProvider.usageLimits`）。
+        let usage_limits = value
+            .get("usageLimits")
+            .and_then(|limits| limits.get("windows"))
+            .and_then(|windows| windows.as_array())
+            .map(|arr| arr.iter().filter_map(UsageLimitWindow::from_json).collect())
+            .unwrap_or_default();
+        let context_window = value
+            .get("contextWindow")
+            .and_then(ContextWindowData::from_json);
         Self {
             provider_instance_id: json_str(value, "providerInstanceId"),
             model: parse_model_selection(value.get("modelSelection")),
@@ -328,8 +340,256 @@ impl ThreadDetailsData {
             lineage_relationship,
             launched_from,
             tags,
+            usage_limits,
+            context_window,
         }
     }
+}
+
+/// 对齐上游 `OrchestrationV2PlanStep`（`orchestrationV2.ts:1874`）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TaskStep {
+    pub id: String,
+    pub text: String,
+    pub status: TaskStepStatus,
+    pub duration_ms: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TaskStepStatus {
+    Pending,
+    Running,
+    Completed,
+}
+
+impl TaskStepStatus {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "pending" => Some(Self::Pending),
+            "running" => Some(Self::Running),
+            "completed" => Some(Self::Completed),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Pending => "Pending",
+            Self::Running => "Running",
+            Self::Completed => "Completed",
+        }
+    }
+}
+
+/// 对齐上游 `formatDuration`（`packages/shared/src/orchestrationTimingCopy.ts:30`）。
+pub fn format_duration(duration_ms: u64) -> String {
+    if duration_ms < 1_000 {
+        return format!("{}ms", duration_ms.max(1));
+    }
+    if duration_ms < 10_000 {
+        let tenths = (duration_ms as f64 / 100.0).round() / 10.0;
+        return format!("{}s", tenths);
+    }
+    let total_seconds = (duration_ms as f64 / 1_000.0).round() as u64;
+    if total_seconds < 60 {
+        return format!("{total_seconds}s");
+    }
+    let hours = total_seconds / 3_600;
+    let minutes = (total_seconds % 3_600) / 60;
+    let seconds = total_seconds % 60;
+    if hours == 0 {
+        format!("{minutes}m {seconds}s")
+    } else if minutes > 0 {
+        format!("{hours}h {minutes}m {seconds}s")
+    } else if seconds > 0 {
+        format!("{hours}h {seconds}s")
+    } else {
+        format!("{hours}h")
+    }
+}
+
+/// 最后一个 `todo_list` turn item 的步骤；对齐上游 `findLatestTaskList` 的「取最新列表」。
+pub fn latest_task_steps(items: &[t3_contracts::TurnItem]) -> Vec<TaskStep> {
+    for item in items.iter().rev() {
+        if let t3_contracts::TurnItem::TodoList { steps } = item {
+            let parsed: Vec<TaskStep> = steps
+                .iter()
+                .filter_map(|value| {
+                    let id = json_str(value, "id")?;
+                    let text = json_str(value, "text")?;
+                    let status =
+                        json_str(value, "status").and_then(|s| TaskStepStatus::parse(&s))?;
+                    let duration_ms = json_u64(value, "durationMs");
+                    Some(TaskStep {
+                        id,
+                        text,
+                        status,
+                        duration_ms,
+                    })
+                })
+                .collect();
+            if !parsed.is_empty() {
+                return parsed;
+            }
+        }
+    }
+    Vec::new()
+}
+
+/// 对齐 `ThreadDetailsTasks`：当前步骤取首个 running，否则首个 pending；全部完成返回 `None`。
+pub fn current_task_step(steps: &[TaskStep]) -> Option<&TaskStep> {
+    steps
+        .iter()
+        .find(|step| step.status == TaskStepStatus::Running)
+        .or_else(|| {
+            steps
+                .iter()
+                .find(|step| step.status == TaskStepStatus::Pending)
+        })
+}
+
+/// 对齐 `ThreadDetailsUsage` 的 `limitTone`：剩余 <=10% 为 error，<=20% 为 warning。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UsageTone {
+    Error,
+    Warning,
+}
+
+pub fn limit_tone(left_percent: i64, ahead: bool) -> Option<UsageTone> {
+    if left_percent <= 10 {
+        Some(UsageTone::Error)
+    } else if left_percent <= 20 || ahead {
+        Some(UsageTone::Warning)
+    } else {
+        None
+    }
+}
+
+pub fn context_tone(used_percent: i64) -> Option<UsageTone> {
+    if used_percent >= 90 {
+        Some(UsageTone::Error)
+    } else if used_percent >= 80 {
+        Some(UsageTone::Warning)
+    } else {
+        None
+    }
+}
+
+/// 对齐上游 `usageLimitDisplayPercent(remaining, showUsed)`。
+pub fn usage_limit_display_percent(remaining: i64, show_used: bool) -> i64 {
+    if show_used {
+        100 - remaining
+    } else {
+        remaining
+    }
+}
+
+/// 对齐上游 `remainingPercent(window)`：`round(100 - clamp(usedPercent, 0, 100))`。
+pub fn usage_limit_remaining_percent(used_percent: i64) -> i64 {
+    100 - used_percent.clamp(0, 100)
+}
+
+/// 一条用量窗口读数（对齐上游 `ServerProviderUsageWindow` 的显示子集）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UsageLimitWindow {
+    pub label: String,
+    pub used_percent: i64,
+    pub resets_at: Option<String>,
+}
+
+impl UsageLimitWindow {
+    pub fn from_json(value: &serde_json::Value) -> Option<Self> {
+        let label = json_str(value, "label")?;
+        let used_percent = value.get("usedPercent")?.as_f64()?.round() as i64;
+        Some(Self {
+            label,
+            used_percent,
+            resets_at: json_str(value, "resetsAt"),
+        })
+    }
+
+    pub fn remaining_percent(&self) -> i64 {
+        usage_limit_remaining_percent(self.used_percent)
+    }
+}
+
+/// 对齐 `ThreadDetailsContext` / `ContextWindowSnapshot` 的展示计算。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ContextWindowData {
+    pub used_tokens: u64,
+    pub max_tokens: Option<u64>,
+    pub used_percentage: Option<f64>,
+    pub auto_compact_threshold: Option<u64>,
+}
+
+impl ContextWindowData {
+    pub fn from_json(value: &serde_json::Value) -> Option<Self> {
+        let used_tokens = json_u64(value, "usedTokens")?;
+        let max_tokens = json_u64(value, "maxTokens").filter(|n| *n > 0);
+        let used_percentage = value
+            .get("usedPercentage")
+            .and_then(|v| v.as_f64())
+            .map(|p| p.clamp(0.0, 100.0));
+        let auto_compact_threshold = json_u64(value, "autoCompactThreshold");
+        Some(Self {
+            used_tokens,
+            max_tokens,
+            used_percentage,
+            auto_compact_threshold,
+        })
+    }
+
+    /// 上下文条填充百分比；无 `usedPercentage` 时按 `usedTokens / maxTokens` 计算。
+    pub fn used_percent(&self) -> Option<i64> {
+        if let Some(p) = self.used_percentage {
+            return Some(p.round().clamp(0.0, 100.0) as i64);
+        }
+        let max = self.max_tokens?;
+        if max == 0 {
+            return None;
+        }
+        Some((((self.used_tokens as f64 / max as f64) * 100.0).round() as i64).clamp(0, 100))
+    }
+
+    /// 自动压缩刻度在条上的百分比位置；`autoCompactThreshold` 超过 `maxTokens` 时不画。
+    pub fn compact_tick_percent(&self) -> Option<i64> {
+        let threshold = self.auto_compact_threshold?;
+        let max = self.max_tokens?;
+        if threshold == 0 || threshold >= max {
+            return None;
+        }
+        Some(((threshold as f64 / max as f64) * 100.0).round() as i64)
+    }
+}
+
+/// 对齐 `formatContextWindowTokens`（`apps/web/src/lib/contextWindow.ts`）。
+pub fn format_context_tokens(tokens: u64) -> String {
+    if tokens < 1_000 {
+        return tokens.to_string();
+    }
+    if tokens < 1_000_000 {
+        let k = tokens as f64 / 1_000.0;
+        let rounded = (k * 10.0).round() / 10.0;
+        return if rounded == rounded.trunc() {
+            format!("{}k", rounded as u64)
+        } else {
+            format!("{rounded}k")
+        };
+    }
+    let m = tokens as f64 / 1_000_000.0;
+    let rounded = (m * 10.0).round() / 10.0;
+    if rounded == rounded.trunc() {
+        format!("{}m", rounded as u64)
+    } else {
+        format!("{rounded}m")
+    }
+}
+
+/// 对齐 `UsageRow` 的 3px 细条渲染参数（含最小 6px 可见宽度与 compact tick）。
+pub struct UsageBar {
+    pub fill_percent: Option<i64>,
+    pub tone: Option<UsageTone>,
+    pub tick_percent: Option<i64>,
 }
 
 /// 线程详情项可见性/顺序的持久化模型（并入 `UiPrefs`）。
@@ -475,5 +735,101 @@ mod tests {
         assert_eq!(data.lineage_relationship.as_deref(), Some("subagent"));
         assert_eq!(data.launched_from.as_deref(), Some("thread:parent"));
         assert_eq!(data.tags, vec!["ui"]);
+    }
+
+    #[test]
+    fn latest_task_steps_parse_and_pick_current() {
+        let steps = serde_json::json!([
+            { "id": "1", "text": "Inspect", "status": "completed", "durationMs": 1500 },
+            { "id": "2", "text": "Patch", "status": "running" },
+            { "id": "3", "text": "Verify", "status": "pending" }
+        ]);
+        let items: Vec<t3_contracts::TurnItem> = serde_json::from_value(serde_json::json!([
+            { "type": "todo_list", "steps": [] },
+            { "type": "todo_list", "steps": steps }
+        ]))
+        .unwrap();
+        let parsed = latest_task_steps(&items);
+        assert_eq!(parsed.len(), 3);
+        assert_eq!(parsed[0].duration_ms, Some(1500));
+        assert_eq!(
+            current_task_step(&parsed).map(|s| s.text.as_str()),
+            Some("Patch")
+        );
+        let done = vec![TaskStep {
+            id: "1".into(),
+            text: "Inspect".into(),
+            status: TaskStepStatus::Completed,
+            duration_ms: None,
+        }];
+        assert!(current_task_step(&done).is_none());
+    }
+
+    #[test]
+    fn duration_and_context_formatting_match_upstream() {
+        assert_eq!(format_duration(0), "1ms");
+        assert_eq!(format_duration(450), "450ms");
+        assert_eq!(format_duration(1_200), "1.2s");
+        assert_eq!(format_duration(59_500), "1m 0s");
+        assert_eq!(format_duration(61_000), "1m 1s");
+        assert_eq!(format_duration(3_661_000), "1h 1m 1s");
+        assert_eq!(format_context_tokens(999), "999");
+        assert_eq!(format_context_tokens(1_500), "1.5k");
+        assert_eq!(format_context_tokens(2_000), "2k");
+        assert_eq!(format_context_tokens(1_200_000), "1.2m");
+    }
+
+    #[test]
+    fn usage_and_context_tones_match_upstream() {
+        assert_eq!(limit_tone(10, false), Some(UsageTone::Error));
+        assert_eq!(limit_tone(20, false), Some(UsageTone::Warning));
+        assert_eq!(limit_tone(50, true), Some(UsageTone::Warning));
+        assert_eq!(limit_tone(50, false), None);
+        assert_eq!(
+            usage_limit_display_percent(usage_limit_remaining_percent(70), true),
+            70
+        );
+        assert_eq!(
+            usage_limit_display_percent(usage_limit_remaining_percent(70), false),
+            30
+        );
+        assert_eq!(context_tone(80), Some(UsageTone::Warning));
+        assert_eq!(context_tone(90), Some(UsageTone::Error));
+        assert_eq!(context_tone(79), None);
+        let ctx = ContextWindowData {
+            used_tokens: 8_000,
+            max_tokens: Some(10_000),
+            used_percentage: None,
+            auto_compact_threshold: Some(8_000),
+        };
+        assert_eq!(ctx.used_percent(), Some(80));
+        assert_eq!(ctx.compact_tick_percent(), Some(80));
+    }
+
+    #[test]
+    fn extract_usage_windows_and_context_from_provider_shell() {
+        let raw = serde_json::json!({
+            "usageLimits": {
+                "windows": [
+                    { "label": "5h", "usedPercent": 42, "resetsAt": "2026-12-31T15:00:00Z" },
+                    { "label": "Weekly", "usedPercent": 85 }
+                ]
+            },
+            "contextWindow": {
+                "usedTokens": 12500,
+                "maxTokens": 20000,
+                "autoCompactThreshold": 16000
+            }
+        });
+        let data = ThreadDetailsData::from_thread_shell(&raw);
+        assert_eq!(data.usage_limits.len(), 2);
+        assert_eq!(data.usage_limits[0].remaining_percent(), 58);
+        assert_eq!(
+            data.usage_limits[0].resets_at.as_deref(),
+            Some("2026-12-31T15:00:00Z")
+        );
+        let ctx = data.context_window.unwrap();
+        assert_eq!(ctx.used_percent(), Some(63));
+        assert_eq!(ctx.compact_tick_percent(), Some(80));
     }
 }

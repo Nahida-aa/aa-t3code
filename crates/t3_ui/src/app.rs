@@ -946,7 +946,25 @@ fn scene_timeline_demo(s: &mut AppState) {
     s.handle = None;
     s.projects.clear();
     s.threads.clear();
-    s.selected_thread = None;
+    s.projects.push(ProjectRow {
+        id: "demo-project".into(),
+        title: "demo".into(),
+    });
+    s.threads.push(ThreadRow {
+        id: "demo-thread".into(),
+        project_id: "demo-project".into(),
+        title: "Timeline demo".into(),
+        project_title: "demo".into(),
+        status: t3_shared::thread_status::ThreadListStatus::Ready,
+        badge: None,
+        duration_label: None,
+        activity_at: None,
+        updated_at: "now".into(),
+        section: t3_shared::thread_status::SidebarSection::Settled,
+        is_unread: false,
+        is_woke: false,
+    });
+    s.selected_thread = Some("demo-thread".into());
     s.timeline_minimap_active = None;
     s.timeline_minimap_hover = None;
     let mut items = Vec::new();
@@ -1000,8 +1018,8 @@ fn scene_timeline_demo(s: &mut AppState) {
             "demo-todo",
             TurnItem::TodoList {
                 steps: vec![
-                    serde_json::json!({"text": "检查协议", "completed": true}),
-                    serde_json::json!({"text": "补充测试", "completed": false}),
+                    serde_json::json!({"id": "1", "text": "检查协议", "status": "completed", "durationMs": 1200}),
+                    serde_json::json!({"id": "2", "text": "补充测试", "status": "running"}),
                 ],
             },
         );

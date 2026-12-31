@@ -1303,3 +1303,16 @@
       优先），`pull_request_routing` 补 `summarize_pull_request_routing`（read-write
       组先于 read 组、组内 `, `、组间 ` · `）。`Environments` 页的 Load balancing 与
       Pull request sharing 共用过滤后的环境列表；各补纯逻辑单测，proof 断言摘要文案。
+
+- [x] 线程详情补接 Agent tasks / Project scripts / Usage limits / Context window
+      （2026-12-31）：按上游 `ThreadDetailsTasks.tsx`、`ThreadDetailsUsage.tsx` 与
+      `ThreadDetailsPanel.tsx` 在 `t3_shared::thread_details` 落纯逻辑
+      `latest_task_steps`（从最后一个 `todo_list` turn item 取步骤）、
+      `current_task_step`、`format_duration`、`limit_tone`、`context_tone`、
+      `usage_limit_display_percent`、`ContextWindowData` 与
+      `UsageLimitWindow::from_json`，均补单测；`ThreadDetailsData` 从真实 shell JSON
+      派生 `usageLimits.windows` 与 `contextWindow`。`chat/thread_details_card.rs`
+      按 `resolve_order` 与可见性开关接入这些区块及 `shell.projects[].scripts`，
+      不制造无数据占位。`scene_timeline_demo` 的 `todo_list` 步骤改为上游
+      `{id, text, status, durationMs}` 形态，新增 `--thread-details-tasks` proof 场景
+      与 done/total、时长格式化断言，共 52 条。

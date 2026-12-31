@@ -27,6 +27,8 @@
 本客户端当前渲染两段（对应 `general-section`），均为本地状态展示；上游没有独立的侧边栏宽度/布局设置行（宽度靠拖动右缘、双击复位）：
 
 - `Sidebar width`：拖动/双击右缘，显示 `resolve_sidebar_minimum_width` 约束后的当前宽度。
+  其中 `brandWidth` 固化为常量 `171`，未接入上游 `SidebarBrandWidthProbe` 动态探针，
+  因此最小/最大宽度可能比 t3code 窄（有意不对齐，见 `docs/t3code/sidebar/todo.md`）。
 - `Sidebar visibility`：本机持久化的展开/折叠状态。
 
 ## 2. Display（`display.rs`）

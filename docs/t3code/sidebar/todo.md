@@ -53,8 +53,22 @@
       `SidebarProjectFolderHeader.tsx`、`SidebarFolderDrop.tsx`。
 - [ ] **搜索历史 / 全文消息搜索**：`SidebarSearchResults.tsx`、`SidebarRecentSearches`。
 - [ ] **桌面端特有样式**：`--workspace-topbar-height: max(40px, env(titlebar-area-height, 52px))`
-      (`index.css:199`)、`SidebarStageBackdrop`（媒体/环境识别背景）、
-      `SidebarBrandWidthProbe` 动态最小宽度。
+      (`index.css:199`)、`SidebarStageBackdrop`（媒体/环境识别背景）。
+
+## 有意不对齐：侧边栏最小/最大宽度
+
+上游 `threadSidebarWidth.ts` 的 `resolveThreadSidebarMinimumWidth(brandWidth, interfaceFontSize)` =
+`max(13rem, 13 * fontSizeInterface, ceil(brandWidth))`，`brandWidth` 由
+`SidebarBrandWidthProbe`（`SidebarChrome.tsx:111-136`）在运行时用 DOM 探针实测
+（`workspace-titlebar-content-left` + 品牌字标 + Electron 窗口按钮占位 + `pr-3`）；
+最大宽度 `resolveThreadSidebarMaximumWidth` = `max(min, floor(viewportWidth) - 40rem)`，
+窄窗口下由 `min` 托底。
+
+本客户端 `t3_shared::sidebar_width` 保留同一数学结构，但把 `brandWidth` 固化为
+`SIDEBAR_BRAND_W = 171`（按上游常规桌面 CSS 变量估算），**不引入 DOM 探针**。
+这导致实测中本端最小宽度、以及窄窗口下由 `min` 托底的最大宽度，可能比 t3code 更窄；
+Linux 上也能观察到这一差异，并非某个平台的特例。当前决定是接受该差异、不做动态探针对齐，
+仅保留 `13rem` / `13 * fontSizeInterface` / `40rem` 主内容下限与 `0.75` 折叠拖拽比例。
 
 ## 必要项（本轮对齐）
 

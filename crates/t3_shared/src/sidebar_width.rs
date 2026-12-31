@@ -16,6 +16,9 @@ const SIDEBAR_COLLAPSE_DRAG_RATIO: f32 = 0.75;
 
 /// t3code `resolveThreadSidebarMinimumWidth`：
 /// `max(13rem, 13 * fontSizeInterface, ceil(brandWidth))`。
+/// `brandWidth` 在上游由 DOM 探针实测，这里固化为 `SIDEBAR_BRAND_W`；
+/// 因而最小宽度（及窄窗口下由 min 托底的最大宽度）可能比 t3code 窄，
+/// 属于有意不对齐，见 `docs/t3code/sidebar/todo.md`。
 pub fn resolve_sidebar_minimum_width(interface_font_size: u8) -> f32 {
     SIDEBAR_MIN_W
         .max(SIDEBAR_MIN_WIDTH_REM * f32::from(interface_font_size))

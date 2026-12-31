@@ -1,0 +1,79 @@
+# MessagesTimeline（时间线）对齐清单
+
+上游基准见 [components.md](./components.md)，总览见上层
+[../components.md](../components.md) 与 [../todo.md](../todo.md)。
+按 t3code 的 `TimelineEntry → MessagesTimelineRow → 行组件 → 滚动定位` 顺序推进。
+
+## 已完成
+
+- [x] 术语与分层确认：chat 内消息滚动区 = `timeline`（时间线），
+      thread = 会话实体；本目录覆盖 `MessagesTimeline` 主时间线。
+- [x] 首层纯逻辑派生 `t3_shared::timeline`：`TimelineRowKind` 11 类、
+      `derive_timeline_rows`（排序、去重、streaming、连续用户消息分组标记）、
+      稳定 `turn-item-{id}` dom_key（视图与 proof 共用）。
+- [x] 分类渲染首层 `chat/timeline.rs`：用户右对齐气泡、助手无卡片正文（rune-kit Markdown）、
+      过程卡片、计划高亮卡、系统提示居中、错误 destructive 语义、`Streaming…`；
+      连续用户消息 4 / 16 / 8pt 间距与 6 / 14pt 气泡圆角。
+- [x] 空会话态 `DraftHeroHeadline`（`chat/draft_hero.rs`）与 `ScrollSpec::stick_bottom()`。
+- [x] 左侧轮次导航 `chat/timeline_minimap.rs` + `t3_shared::timeline` 纯几何逻辑；
+      跳转限定在 `timeline` 视口内。
+- [x] proof 覆盖：`--scene timeline-demo` 全部 11 类行标签、顺序、minimap 位置与标记；
+      `--minimap-hover` / `--minimap-preview` 交互断言。
+
+## 待对齐
+
+### 1. 数据模型与行派生
+
+- [ ] `TimelineEntry` 8 种 kind（`session-logic.ts:112`）与 `WorkLogEntry`
+      （`session-logic.ts:75`），从 `visibleTurnItems` + `nodes` 增量投影
+      （`useIncrementalTimelineEntries`），切线程保留就绪时间线
+      （`resolveThreadSwitchTimeline`）。
+- [ ] `MessagesTimelineRow` 从 11 类扩到上游 19 种 `MessagesTimelineRowContent`：
+      `worktree-setup` / `work` / `work-live` / `working` / `thinking` /
+      `work-toggle` / `viewed-images` / `turn-fold` / `attempt-fold` /
+      `context-compaction` / `assistant-meta` / `event` / `html-render` /
+      `sent-message` / `home-widget` / `mcp-app` 等，并带
+      `continuesWorkLog` / `historyEndOrdinal`。
+- [ ] 行状态稳定复用：`computeStableMessagesTimelineRows` / `sameRowsInput`
+      / `useTimelineRows` 缓存，流式更新不重建整行；`toolCallVisibility`
+      过滤与 Labs `foldBackgroundUpdates`。
+- [ ] `deriveRevertTurnCountByUserMessageId`、`timelineRowHistoryEndOrdinal`、
+      `turnDetail` / `nextTurnDetailAnnouncement` 无障碍播报。
+
+### 2. 行组件与交互
+
+- [ ] 用户消息行 `TimelineUserMessageRow`：文件/图片/视频 chip、附件预览、
+      `LONE_IMAGE_MIN_SIDE_PX` / `LONE_VIDEO_LIMITS`、steer 标签与 `continuesSteer`。
+- [ ] 助手消息行 `TimelineAssistantRows`：`MessageAuthorHeading`、
+      `assistant-meta` 复制按钮与流式态、Markdown 引用 chip、
+      代码块复制与 diff/终端/命令输出面板（`TimelineWorkEntryRow`）。
+- [ ] 工作项折叠/展开 `TimelineWorkGroupRows`：`work-toggle` 开关、
+      `hiddenCount` / `summary` / `hasFailure`、thought 预览、活跃工作计时
+      （`formatWorkingTimerNow`）。
+- [ ] 系统/生命周期行：`TimelineSystemDivider`、`V2LifecycleRow`、
+      `TimelinePendingApprovalRow`、`TimelineOverlays`、`context-compaction` 行。
+- [ ] 消息操作菜单、选中工具栏、引用/朗读/从此处阅读、停止流式与复制快照。
+
+### 3. 滚动与定位
+
+- [ ] `TimelineFollow` 状态机（`navigationReleasesFollow` /
+      `initialTimelineFollow` / `transitionTimelineFollow`）替代单纯的
+      `stick_bottom()`，区分 wheel / key / pointer / touch / command。
+- [ ] `observeTimelineRun` + `CHAT_TIMELINE_ANCHOR_OFFSET = 24` 的新轮次锚定；
+      `rememberTimelinePosition` / `readTimelinePosition` 按 threadKey 恢复位置。
+- [ ] `useTimelinePositionRestore` / `useTimelineRewind` / `timelineScrollTarget`；
+      `TimelineMinimap` 的 `TIMELINE_MINIMAP_TARGET_OFFSET = 24` 与键盘导航
+      （明细见上层 `components.md` §4.1）。
+
+### 4. 特殊会话形态
+
+- [ ] 只读/分享/访客会话：`ReadOnlyThreadTimeline`、
+      `GuestShareControls`、`ChatGptSharingControl`、`LinkedThreadPage` / `SideThreadPane`。
+- [ ] MCP 与 HTML 嵌入：`McpAppFrame`、`HtmlRender`、`home-widget`。
+- [ ] 后台工作与子线程审批：`BackgroundWorkDetails`、`ChildThreadApprovals`、
+      `NativeChildWorkDialog`、`QueuedRunsControl`。
+
+### 5. 验证门槛
+
+- [ ] 每条行为改动补 `t3_shared` 纯逻辑单测与对应 `--script` proof 断言
+      （见上层 `components.md` §6），`just check` + `just prove` 全绿。

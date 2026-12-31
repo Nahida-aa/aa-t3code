@@ -4,8 +4,9 @@ use rune::{El, Tx};
 use rune_kit::{Select, SelectAppearance, SelectOption};
 
 use crate::app::{AppState, persist_ui};
-use crate::settings::{SettingsSection, settings_row, switch_el_default};
+use crate::settings::{SettingsSection, settings_row};
 use crate::theme::{self, Palette};
+use rune_kit::{ControlSize, Switch};
 
 /// t3code `SUPPORTED_LOCALES` (`apps/web/gt.config.json`) 的原生名称。
 const LANGUAGE_OPTIONS: &[(&str, &str)] = &[
@@ -86,16 +87,19 @@ pub(crate) fn section(s: &AppState, p: Palette) -> El {
                 "Show usage consumed",
                 "Fill usage limit bars from 0% to 100% used instead of draining the remaining allowance.",
                 None,
-                Some(switch_el_default(
-                    "display-usage-consumed-switch".to_owned(),
-                    "Show usage consumed",
-                    s.usage_limits_show_used,
-                    p,
-                    |s: &mut AppState, _: &mut Tx| {
-                        s.usage_limits_show_used = !s.usage_limits_show_used;
-                        persist_ui(s);
-                    },
-                )),
+                Some(
+                    Switch::new(s.usage_limits_show_used)
+                        .key("display-usage-consumed-switch")
+                        .label("Show usage consumed")
+                        .hide_label()
+                        .control_size(ControlSize::Small)
+                        .track_on_color(p.action)
+                        .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
+                            s.usage_limits_show_used = !s.usage_limits_show_used;
+                            persist_ui(s);
+                        })
+                        .build(&theme::kit(&p)),
+                ),
                 p,
             ),
             settings_row(

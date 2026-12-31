@@ -7,10 +7,11 @@ use rune::{El, Tx, row, text};
 use crate::app::AppState;
 use crate::settings::primitives::{
     IntervalFieldLabels, ROW_DESC, SettingsSection, action_button, interval_seconds_field,
-    settings_row, switch_el_default,
+    settings_row,
 };
 use crate::settings::send_settings_update;
 use crate::theme::{self, Palette};
+use rune_kit::{ControlSize, Switch};
 use t3_shared::background_activity::{
     PROVIDER_HEALTH_INTERVAL_STEP_SECONDS, background_activity_override_settings,
     provider_health_interval_is_overridden, provider_health_interval_seconds,
@@ -65,21 +66,24 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 "Automatically update provider CLIs",
                 "Install newer provider CLIs when no agent is working. Needs provider update checks; pinned or manually installed CLIs are left alone.",
                 None,
-                Some(switch_el_default(
-                    "provider-auto-update-switch".into(),
-                    "Automatically update provider CLIs",
-                    auto_update,
-                    p,
-                    move |s: &mut AppState, _: &mut Tx| {
-                        let next = !s.server_settings.auto_update_providers;
-                        s.server_settings.auto_update_providers = next;
-                        send_settings_update(
-                            s,
-                            serde_json::json!({ "patch": { "autoUpdateProviders": next } }),
-                            "更新 provider 自动更新设置…".into(),
-                        );
-                    },
-                )),
+                Some(
+                    Switch::new(auto_update)
+                        .key("provider-auto-update-switch")
+                        .label("Automatically update provider CLIs")
+                        .hide_label()
+                        .control_size(ControlSize::Small)
+                        .track_on_color(p.action)
+                        .on_toggle_tx(move |s: &mut AppState, _: &mut Tx| {
+                            let next = !s.server_settings.auto_update_providers;
+                            s.server_settings.auto_update_providers = next;
+                            send_settings_update(
+                                s,
+                                serde_json::json!({ "patch": { "autoUpdateProviders": next } }),
+                                "更新 provider 自动更新设置…".into(),
+                            );
+                        })
+                        .build(&theme::kit(&p)),
+                ),
                 p,
             ),
             settings_row(

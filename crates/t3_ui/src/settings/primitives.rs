@@ -238,6 +238,49 @@ pub fn settings_row(
     r
 }
 
+/// t3code `SettingResetButton`（`settingsLayout.tsx:707`）：`Undo2Icon` 12pt，
+/// `size="icon-micro" variant="ghost-muted"`。全设置页唯一构造器。
+pub fn setting_reset_button<S: 'static>(
+    key: impl Into<String>,
+    aria_label: &'static str,
+    p: Palette,
+    on_reset: impl Fn(&mut S, &mut Tx) + 'static,
+) -> El {
+    rune_kit::IconButton::new(&icons::UNDO_2)
+        .variant(rune_kit::IconButtonVariant::GhostMuted)
+        .control_size(rune_kit::ControlSize::Mini)
+        .label(aria_label)
+        .help("Reset to default")
+        .on_press(on_reset)
+        .build(&theme::kit(&p))
+        .key(key.into())
+}
+
+/// `SettingsRow` + 偏离默认时显示的重置按钮 + 右侧控件，统一三槽布局
+/// （`[reset] [control]`，`gap-2`），避免每个设置行手写一份。
+#[allow(clippy::too_many_arguments)]
+pub fn settings_row_with_reset<S: 'static>(
+    key: &str,
+    title: &str,
+    description: &str,
+    control: El,
+    is_default: bool,
+    reset_label: &'static str,
+    p: Palette,
+    on_reset: impl Fn(&mut S, &mut Tx) + 'static,
+) -> El {
+    let mut actions = row().gap(8.0).items_center().child(control);
+    if !is_default {
+        actions = actions.child(setting_reset_button(
+            format!("{key}-reset"),
+            reset_label,
+            p,
+            on_reset,
+        ));
+    }
+    settings_row(key, title, description, None, Some(actions), p)
+}
+
 /// t3code `SettingsRow` 的只读值展示（title + description + 右侧值）。
 pub fn setting_row(title: &str, description: &str, value: &str, p: Palette) -> El {
     settings_row(
@@ -304,64 +347,6 @@ pub fn action_button<S: 'static>(
     handler: impl Fn(&mut S, &mut Tx) + 'static,
 ) -> El {
     styled_action_button(key, label, 12.0, p.card, p, handler)
-}
-
-/// t3code `Switch size="sm"`：30×18 轨道 + 14×14 滑块。
-pub fn switch_el<S: 'static>(
-    key: String,
-    enabled: bool,
-    p: Palette,
-    on_toggle: impl Fn(&mut S, &mut Tx) + 'static,
-) -> El {
-    row()
-        .key(key)
-        .w(30.0)
-        .h(18.0)
-        .radius(9.0)
-        .fill(if enabled { p.accent } else { p.input })
-        .center()
-        .role("button")
-        .label(if enabled { "Switch off" } else { "Switch on" })
-        .on_press(on_toggle)
-        .child(
-            el().w(14.0)
-                .h(14.0)
-                .radius(7.0)
-                .fill(if enabled { p.fg } else { p.muted }),
-        )
-}
-
-/// t3code `Switch` 默认尺寸（桌面 sm 断点）：38×22 轨道 + 18×18 滑块，
-/// `role="switch"` + `aria-checked`。用于 `SettingsRow` 与折叠标题行（环境行用 `size="sm"`）。
-pub fn switch_el_default<S: 'static>(
-    key: String,
-    label: &'static str,
-    enabled: bool,
-    p: Palette,
-    on_toggle: impl Fn(&mut S, &mut Tx) + 'static,
-) -> El {
-    let mut sw = row()
-        .key(key)
-        .w(38.0)
-        .h(22.0)
-        .px(2.0)
-        .radius(11.0)
-        .items_center()
-        .fill(if enabled { p.accent } else { p.input })
-        .role("switch")
-        .checked(enabled)
-        .focusable(true)
-        .label(label)
-        .on_press(on_toggle);
-    if enabled {
-        sw = sw.justify_end();
-    }
-    sw.child(
-        el().w(18.0)
-            .h(18.0)
-            .radius(9.0)
-            .fill(if enabled { p.accent_fg } else { p.muted }),
-    )
 }
 
 /// t3code `FoldedSettingsSection`：`SettingsGroup divided={false}`，折叠行 `min-h-11 px-3 sm:px-4`

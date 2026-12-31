@@ -19,6 +19,7 @@ def main() -> int:
     settings = "--settings" in sys.argv[1:]
     settings_nav = "--settings-nav" in sys.argv[1:]
     settings_close = "--settings-close" in sys.argv[1:]
+    settings_chat = "--settings-chat" in sys.argv[1:]
     min_width = "--min-width" in sys.argv[1:]
     sidebar_search = "--sidebar-search" in sys.argv[1:]
     new_thread = "--new-thread" in sys.argv[1:]
@@ -158,13 +159,32 @@ def main() -> int:
         ]:
             check(row in by_key, f"线程详情弹层缺少元数据行 {row}")
         if toggle and content:
-            check(
-                content["rect"][0] + content["rect"][2] <= toggle["rect"][0] + toggle["rect"][2] + 0.01,
-                "线程详情弹层右缘不应越过切换按钮右缘",
-            )
+            main = by_key.get("main")
+            titlebar = by_key.get("titlebar")
+            if main and titlebar:
+                # 上游 ThreadDetailsCard.tsx:231-238 + ChatView.tsx:4245：
+                # anchor 是聊天列 header（宽 main.w、高 titlebar.h），弹层右对齐 header 并下移 gap=12。
+                check(
+                    abs(
+                        (main["rect"][0] + main["rect"][2])
+                        - (content["rect"][0] + content["rect"][2])
+                        - 12.0
+                    )
+                    < 1.0,
+                    "线程详情弹层右缘未距聊天列右缘 12pt（应按聊天列 header 定位，而非按钮）",
+                )
+                check(
+                    abs(content["rect"][1] - (titlebar["rect"][1] + titlebar["rect"][3] + 12.0))
+                    < 1.0,
+                    "线程详情弹层顶缘未距聊天 header 下缘 12pt",
+                )
             check(
                 abs(content["rect"][2] - 296.0) < 1.0,
                 "线程详情 popover 宽度未对齐上游 280+16=296pt",
+            )
+            check(
+                toggle.get("fill") != "#00000000",
+                "窄屏 popover 打开时切换按钮未显示 pressed 态",
             )
     if thread_details_items:
         check("thread-details-items-menu-content" in by_key, "Choose what to show 未打开显示项菜单")
@@ -681,6 +701,7 @@ def main() -> int:
                 abs(scrim.get("backdropBlur", 0.0) - 4.0) < 0.01,
                 f"设置模态遮罩缺少 blur(4px): {scrim.get('backdropBlur')}",
             )
+        check("settings-nav-chat" in by_key, "设置页导航缺少 Chat 入口")
         check("settings-nav-labs" in by_key, "设置页导航缺少 Labs 入口")
         check("settings-nav-access" in by_key, "设置页导航缺少 Sharing & access 入口")
         check("settings-nav-maintenance" in by_key, "设置页导航缺少 Maintenance 入口")
@@ -1341,6 +1362,79 @@ def main() -> int:
             time_trigger is not None and time_trigger.get("label") == "Timestamp format",
             "Timestamp format 触发器 a11y 标签不正确",
         )
+    if settings_chat:
+        check("settings-view" in by_key, "Chat 场景未打开设置模态")
+        check("settings-nav-chat" in by_key, "设置导航缺少 Chat 入口")
+        check("settings-chat-page" in by_key, "Chat 设置页未渲染")
+        check("settings-scope-sentence" not in by_key, "Chat 是 device-only 页面，不应显示范围句")
+        for section in (
+            "settings-chat-composer-section",
+            "settings-chat-follow-ups-section",
+            "settings-chat-side-threads-section",
+            "settings-chat-file-links-section",
+            "settings-chat-opening-threads-section",
+            "settings-chat-activity-section",
+            "settings-chat-screen-reader-section",
+        ):
+            check(section in by_key, f"Chat 缺少分区 {section}")
+        for section_title in (
+            "Composer",
+            "Follow-ups",
+            "Subagents and side chats",
+            "File links",
+            "Opening threads",
+            "Activity",
+            "Screen reader",
+        ):
+            check(section_title in texts, f"Chat 缺少分区标题 {section_title}")
+        for row in (
+            "settings-chat-composer-rich-text",
+            "settings-chat-send-shortcut",
+            "settings-chat-resize-image-attachments",
+            "settings-chat-skills-in-slash-menu",
+            "settings-chat-follow-up-behavior",
+            "settings-chat-side-thread-open-target",
+            "settings-chat-file-link-open-target",
+            "settings-chat-open-threads-at-last-user-message",
+            "settings-chat-tool-call-visibility",
+            "settings-chat-screen-reader-announcements",
+            "settings-chat-screen-reader-window-title",
+        ):
+            check(row in by_key, f"Chat 缺少设置行 {row}")
+        check("settings-chat-composer-advanced-header" in by_key, "Chat Advanced 折叠行缺失")
+        for label, value in (
+            ("settings-chat-send-shortcut", "Enter"),
+            ("settings-chat-follow-up-behavior", "Steer"),
+            ("settings-chat-side-thread-open-target", "Side panel"),
+            ("settings-chat-file-link-open-target", "Dialog"),
+            ("settings-chat-tool-call-visibility", "Show all"),
+            ("settings-chat-screen-reader-announcements", "Status only"),
+        ):
+            trigger = a11y_nodes.get(f"{label}-trigger")
+            check(
+                trigger is not None and trigger.get("value") == value,
+                f"Chat 下拉 {label} 默认值不正确: {trigger}",
+            )
+        for switch in (
+            "settings-chat-composer-rich-text-switch",
+            "settings-chat-resize-image-attachments-switch",
+            "settings-chat-skills-in-slash-menu-switch",
+        ):
+            node = a11y_nodes.get(switch)
+            check(
+                node is not None and "checked" in (node.get("states") or []),
+                f"Chat 默认开启的开关 {switch} 状态不正确: {node}",
+            )
+        for switch in (
+            "settings-chat-open-threads-at-last-user-message-switch",
+            "settings-chat-screen-reader-window-title-switch",
+        ):
+            node = a11y_nodes.get(switch)
+            check(
+                node is not None and "checked" not in (node.get("states") or []),
+                f"Chat 默认关闭的开关 {switch} 状态不正确: {node}",
+            )
+        check("Press Ctrl + Enter to do the opposite" in " ".join(texts), "Follow-up 说明文案未随 sendShortcut 变化")
     if general_select_open:
         for key in [
             "display-language-content",

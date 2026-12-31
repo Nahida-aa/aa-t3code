@@ -5,11 +5,10 @@ pub(crate) mod background_activity;
 use rune::{El, Tx, col};
 
 use crate::app::AppState;
-use crate::settings::primitives::{
-    SettingsSection, settings_page_container, settings_row, switch_el_default,
-};
+use crate::settings::primitives::{SettingsSection, settings_page_container, settings_row};
 use crate::settings::send_settings_update;
-use crate::theme::Palette;
+use crate::theme::{self, Palette};
+use rune_kit::{ControlSize, Switch};
 
 pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<rune::El>) -> El {
     let info = &s.server_info;
@@ -21,21 +20,24 @@ pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<rune::El>) -> El
                 "Provider update checks",
                 "Check installed provider CLIs for newer available versions and fetch model catalog updates. When off, new models may not appear.",
                 None,
-                Some(switch_el_default(
-                    "maintenance-provider-update-checks-switch".into(),
-                    "Provider update checks",
-                    s.server_settings.enable_provider_update_checks,
-                    p,
-                    |s: &mut AppState, _: &mut Tx| {
-                        let next = !s.server_settings.enable_provider_update_checks;
-                        s.server_settings.enable_provider_update_checks = next;
-                        send_settings_update(
-                            s,
-                            serde_json::json!({ "patch": { "enableProviderUpdateChecks": next } }),
-                            "更新 provider 更新检查设置…".into(),
-                        );
-                    },
-                )),
+                Some(
+                    Switch::new(s.server_settings.enable_provider_update_checks)
+                        .key("maintenance-provider-update-checks-switch")
+                        .label("Provider update checks")
+                        .hide_label()
+                        .control_size(ControlSize::Small)
+                        .track_on_color(p.action)
+                        .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
+                            let next = !s.server_settings.enable_provider_update_checks;
+                            s.server_settings.enable_provider_update_checks = next;
+                            send_settings_update(
+                                s,
+                                serde_json::json!({ "patch": { "enableProviderUpdateChecks": next } }),
+                                "更新 provider 更新检查设置…".into(),
+                            );
+                        })
+                        .build(&theme::kit(&p)),
+                ),
                 p,
             ),
             settings_row(
@@ -43,21 +45,24 @@ pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<rune::El>) -> El
                 "Continue threads after restarts",
                 "Automatically resume interrupted threads after an update, crash, or machine restart on the selected environments.",
                 None,
-                Some(switch_el_default(
-                    "maintenance-continue-threads-switch".into(),
-                    "Continue threads after restarts",
-                    s.server_settings.continue_threads_after_server_update,
-                    p,
-                    |s: &mut AppState, _: &mut Tx| {
-                        let next = !s.server_settings.continue_threads_after_server_update;
-                        s.server_settings.continue_threads_after_server_update = next;
-                        send_settings_update(
-                            s,
-                            serde_json::json!({ "patch": { "continueThreadsAfterServerUpdate": next } }),
-                            "更新重启后继续线程设置…".into(),
-                        );
-                    },
-                )),
+                Some(
+                    Switch::new(s.server_settings.continue_threads_after_server_update)
+                        .key("maintenance-continue-threads-switch")
+                        .label("Continue threads after restarts")
+                        .hide_label()
+                        .control_size(ControlSize::Small)
+                        .track_on_color(p.action)
+                        .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
+                            let next = !s.server_settings.continue_threads_after_server_update;
+                            s.server_settings.continue_threads_after_server_update = next;
+                            send_settings_update(
+                                s,
+                                serde_json::json!({ "patch": { "continueThreadsAfterServerUpdate": next } }),
+                                "更新重启后继续线程设置…".into(),
+                            );
+                        })
+                        .build(&theme::kit(&p)),
+                ),
                 p,
             ),
         ])
@@ -71,21 +76,24 @@ pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<rune::El>) -> El
                 "Keep awake while agents work",
                 "Stop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.",
                 None,
-                Some(switch_el_default(
-                    "maintenance-keep-awake-switch".into(),
-                    "Keep awake while agents work",
-                    s.server_settings.keep_awake_while_agents_work,
-                    p,
-                    |s: &mut AppState, _: &mut Tx| {
-                        let next = !s.server_settings.keep_awake_while_agents_work;
-                        s.server_settings.keep_awake_while_agents_work = next;
-                        send_settings_update(
-                            s,
-                            serde_json::json!({ "patch": { "keepAwakeWhileAgentsWork": next } }),
-                            "更新 agent 工作时保持唤醒设置…".into(),
-                        );
-                    },
-                )),
+                Some(
+                    Switch::new(s.server_settings.keep_awake_while_agents_work)
+                        .key("maintenance-keep-awake-switch")
+                        .label("Keep awake while agents work")
+                        .hide_label()
+                        .control_size(ControlSize::Small)
+                        .track_on_color(p.action)
+                        .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
+                            let next = !s.server_settings.keep_awake_while_agents_work;
+                            s.server_settings.keep_awake_while_agents_work = next;
+                            send_settings_update(
+                                s,
+                                serde_json::json!({ "patch": { "keepAwakeWhileAgentsWork": next } }),
+                                "更新 agent 工作时保持唤醒设置…".into(),
+                            );
+                        })
+                        .build(&theme::kit(&p)),
+                ),
                 p,
             ),
         ])

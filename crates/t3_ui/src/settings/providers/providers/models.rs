@@ -20,11 +20,12 @@ use t3_shared::provider_models::{
 use super::appearance::persist_instance;
 use crate::app::AppState;
 use crate::settings::primitives::{
-    ROW_DESC, ROW_TITLE, action_button, selection_color, settings_group, switch_el,
+    ROW_DESC, ROW_TITLE, action_button, selection_color, settings_group,
 };
 use crate::settings::send_settings_update;
 use crate::theme::{self, Palette};
 use aa_ui_rune::icons;
+use rune_kit::{ControlSize, Switch};
 
 fn custom_entry_slug(value: &serde_json::Value) -> Option<String> {
     match value {
@@ -488,14 +489,18 @@ fn model_row(
         let hidden_id = instance_id.clone();
         let hidden_slug = slug.clone();
         let key = format!("provider-model-hidden-{}-{}", item.instance_id, slug);
-        right = right.child(switch_el(
-            key,
-            !hidden,
-            p,
-            move |s: &mut AppState, _: &mut Tx| {
-                set_models_hidden(s, &hidden_id, std::slice::from_ref(&hidden_slug), !hidden);
-            },
-        ));
+        right = right.child(
+            Switch::new(!hidden)
+                .key(key)
+                .label("Show model")
+                .hide_label()
+                .control_size(ControlSize::Mini)
+                .track_on_color(p.action)
+                .on_toggle_tx(move |s: &mut AppState, _: &mut Tx| {
+                    set_models_hidden(s, &hidden_id, std::slice::from_ref(&hidden_slug), !hidden);
+                })
+                .build(&theme::kit(&p)),
+        );
     }
 
     let slug_repeats_name = model.name.to_lowercase().replace([' ', '.', '_', '-'], "-")

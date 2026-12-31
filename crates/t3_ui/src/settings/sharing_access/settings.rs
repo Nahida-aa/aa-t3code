@@ -10,8 +10,9 @@ use rune::{El, Tx};
 use serde_json::json;
 
 use crate::app::AppState;
-use crate::settings::{SettingsSection, send_settings_update, settings_row, switch_el_default};
-use crate::theme::Palette;
+use crate::settings::{SettingsSection, send_settings_update, settings_row};
+use crate::theme::{self, Palette};
+use rune_kit::{ControlSize, Switch};
 
 pub(crate) fn view(s: &AppState, p: Palette) -> El {
     let approval = s.server_settings.require_connect_device_approval;
@@ -23,20 +24,23 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
             "Require approval for new devices",
             "Devices that sign in to your T3 Connect account wait until someone already connected approves them.",
             None,
-            Some(switch_el_default(
-                "access-setting-approval-switch".into(),
-                "Require approval for new devices",
-                approval,
-                p,
-                |s: &mut AppState, _: &mut Tx| {
-                    let next = !s.server_settings.require_connect_device_approval;
-                    send_settings_update(
-                        s,
-                        json!({ "requireConnectDeviceApproval": next }),
-                        "Updating device approval…".into(),
-                    );
-                },
-            )),
+            Some(
+                Switch::new(approval)
+                    .key("access-setting-approval-switch")
+                    .label("Require approval for new devices")
+                    .hide_label()
+                    .control_size(ControlSize::Small)
+                    .track_on_color(p.action)
+                    .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
+                        let next = !s.server_settings.require_connect_device_approval;
+                        send_settings_update(
+                            s,
+                            json!({ "requireConnectDeviceApproval": next }),
+                            "Updating device approval…".into(),
+                        );
+                    })
+                    .build(&theme::kit(&p)),
+            ),
             p,
         ),
         settings_row(
@@ -52,20 +56,23 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
             "Preview tunnel",
             "Lets other devices open an environment's local servers. Off: browser tabs stream from it instead.",
             None,
-            Some(switch_el_default(
-                "access-setting-preview-switch".into(),
-                "Preview tunnel",
-                preview,
-                p,
-                |s: &mut AppState, _: &mut Tx| {
-                    let next = !s.server_settings.preview_tunnel;
-                    send_settings_update(
-                        s,
-                        json!({ "enablePreviewTunnel": next }),
-                        "Updating preview tunnel…".into(),
-                    );
-                },
-            )),
+            Some(
+                Switch::new(preview)
+                    .key("access-setting-preview-switch")
+                    .label("Preview tunnel")
+                    .hide_label()
+                    .control_size(ControlSize::Small)
+                    .track_on_color(p.action)
+                    .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
+                        let next = !s.server_settings.preview_tunnel;
+                        send_settings_update(
+                            s,
+                            json!({ "enablePreviewTunnel": next }),
+                            "Updating preview tunnel…".into(),
+                        );
+                    })
+                    .build(&theme::kit(&p)),
+            ),
             p,
         ),
         settings_row(

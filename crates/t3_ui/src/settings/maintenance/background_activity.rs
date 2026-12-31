@@ -7,10 +7,11 @@ use rune_kit::{Select, SelectAppearance, SelectOption, headless};
 use crate::app::AppState;
 use crate::settings::primitives::{
     IntervalFieldLabels, ROW_DESC, ROW_TITLE, action_button, interval_seconds_field,
-    selection_color, settings_row, switch_el_default,
+    selection_color, settings_row,
 };
 use crate::settings::{glass_scrim_alpha, send_settings_update};
 use crate::theme::{self, Palette, color};
+use rune_kit::{ControlSize, Switch};
 use t3_contracts::background_activity::BackgroundActivitySettings;
 use t3_shared::background_activity::{
     BackgroundActivityOverridePatch, ResolvedBackgroundActivity,
@@ -399,17 +400,20 @@ pub(crate) fn dialog(s: &AppState, p: Palette, layer: &mut Vec<El>) {
                         .selectable(true)
                         .selection_color(selection_color(p)),
                 )
-                .child(switch_el_default(
-                    format!("{key}-switch"),
-                    label,
-                    checked,
-                    p,
-                    move |s: &mut AppState, _: &mut Tx| {
-                        let mut patch = BackgroundActivityOverridePatch::default();
-                        field(&mut patch, !checked);
-                        apply_patch(s, patch);
-                    },
-                ))
+                .child(
+                    Switch::new(checked)
+                        .key(format!("{key}-switch"))
+                        .label(label)
+                        .hide_label()
+                        .control_size(ControlSize::Small)
+                        .track_on_color(p.action)
+                        .on_toggle_tx(move |s: &mut AppState, _: &mut Tx| {
+                            let mut patch = BackgroundActivityOverridePatch::default();
+                            field(&mut patch, !checked);
+                            apply_patch(s, patch);
+                        })
+                        .build(&theme::kit(&p)),
+                )
         };
     let boolean_grid = row()
         .key("background-activity-booleans")

@@ -3,10 +3,9 @@
 use rune::{El, Tx, row};
 
 use crate::app::{AppState, persist_ui};
-use crate::settings::{
-    SettingsSection, action_button, number_stepper, setting_row, settings_row, switch_el_default,
-};
+use crate::settings::{SettingsSection, action_button, number_stepper, setting_row, settings_row};
 use crate::theme::{self, Palette};
+use rune_kit::{ControlSize, Switch};
 
 pub(crate) fn section(s: &AppState, p: Palette) -> El {
     let contrast = settings_row(
@@ -54,16 +53,19 @@ pub(crate) fn section(s: &AppState, p: Palette) -> El {
         "Shared panel width",
         "Use one right panel width in every thread. When off, each thread keeps its own width.",
         None,
-        Some(switch_el_default(
-            "appearance-shared-panel-switch".to_owned(),
-            "Use the same right panel width in every thread",
-            s.shared_panel_width,
-            p,
-            |s: &mut AppState, _: &mut Tx| {
-                s.shared_panel_width = !s.shared_panel_width;
-                persist_ui(s);
-            },
-        )),
+        Some(
+            Switch::new(s.shared_panel_width)
+                .key("appearance-shared-panel-switch")
+                .label("Use the same right panel width in every thread")
+                .hide_label()
+                .control_size(ControlSize::Small)
+                .track_on_color(p.action)
+                .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
+                    s.shared_panel_width = !s.shared_panel_width;
+                    persist_ui(s);
+                })
+                .build(&theme::kit(&p)),
+        ),
         p,
     );
     let right_panel_width = settings_row(

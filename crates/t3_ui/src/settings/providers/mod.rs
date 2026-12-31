@@ -18,11 +18,12 @@ use rune::{Color, El, TextEdit, Tx, col, el, icon, row, text};
 use crate::app::AppState;
 use crate::settings::primitives::{
     ROW_DESC, SECTION_TITLE, SettingsSection, selection_color, settings_group,
-    settings_page_container, switch_el_default,
+    settings_page_container,
 };
 use crate::settings::send_settings_update;
 use crate::theme::{self, Palette};
 use aa_ui_rune::icons;
+use rune_kit::{ControlSize, Switch};
 use t3_shared::provider::{
     ProviderRow, ProviderStatusTone, derive_provider_rows, toggle_provider_instance,
 };
@@ -416,15 +417,18 @@ fn provider_detail(s: &AppState, item: &ProviderRow, p: Palette, overlays: &mut 
                 .color(p.muted),
         );
     } else {
-        header = header.child(switch_el_default(
-            format!("provider-switch-{}", item.instance_id),
-            "Enable provider",
-            enabled,
-            p,
-            move |s: &mut AppState, _: &mut Tx| {
-                toggle_provider(s, &instance_id, &driver, !enabled);
-            },
-        ));
+        header = header.child(
+            Switch::new(enabled)
+                .key(format!("provider-switch-{}", item.instance_id))
+                .label("Enable provider")
+                .hide_label()
+                .control_size(ControlSize::Small)
+                .track_on_color(p.action)
+                .on_toggle_tx(move |s: &mut AppState, _: &mut Tx| {
+                    toggle_provider(s, &instance_id, &driver, !enabled);
+                })
+                .build(&theme::kit(&p)),
+        );
     }
 
     let mut detail = col()

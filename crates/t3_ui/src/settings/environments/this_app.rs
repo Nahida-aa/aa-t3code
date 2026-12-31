@@ -4,10 +4,9 @@ use rune::{El, TextStyle, Tx, col, el, row, text};
 use rune_kit::headless;
 
 use crate::app::{AppState, persist_ui};
-use crate::settings::{
-    SettingsSection, glass_scrim_alpha, selection_color, settings_row, switch_el_default,
-};
+use crate::settings::{SettingsSection, glass_scrim_alpha, selection_color, settings_row};
 use crate::theme::{self, Palette, color};
+use rune_kit::{ControlSize, Switch};
 
 /// t3code `LocalEnvironmentSetting` 行说明文案（按开关状态切换）。
 pub(crate) fn local_env_description(enabled: bool) -> &'static str {
@@ -40,15 +39,16 @@ pub(crate) fn local_env_confirm_copy(enabled: bool) -> (&'static str, &'static s
 pub(crate) fn section(s: &AppState, p: Palette) -> El {
     let enabled = s.local_environment_enabled;
     let description = local_env_description(enabled);
-    let control = switch_el_default(
-        "local-environment-switch".to_owned(),
-        "Local environment",
-        enabled,
-        p,
-        |s: &mut AppState, _: &mut Tx| {
+    let control = Switch::new(enabled)
+        .key("local-environment-switch")
+        .label("Local environment")
+        .hide_label()
+        .control_size(ControlSize::Small)
+        .track_on_color(p.action)
+        .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
             s.local_env_confirm_open = true;
-        },
-    );
+        })
+        .build(&theme::kit(&p));
     SettingsSection::new("this-app", "This app")
         .rows(vec![settings_row(
             "local-environment",

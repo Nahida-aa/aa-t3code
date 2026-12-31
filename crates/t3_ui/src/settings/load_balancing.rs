@@ -5,11 +5,9 @@
 //! [`LoadBalancingHost`] 保存每个环境的 `Select` 展开状态。
 
 use rune::{El, Icon, Tx, row, text};
-use rune_kit::{ControlSize, Select, SelectAppearance, SelectOption, SelectState};
+use rune_kit::{ControlSize, Select, SelectAppearance, SelectOption, SelectState, Switch};
 
-use super::primitives::{
-    environment_row_shell, folded_settings_section, selection_color, switch_el_default,
-};
+use super::primitives::{environment_row_shell, folded_settings_section, selection_color};
 use crate::theme::{self, Palette};
 
 /// t3code `LoadBalancingSettings` 的 `preferences`（`value` 即持久化权重）。
@@ -169,13 +167,14 @@ impl LoadBalancingSettings<'_> {
         } else {
             "Off".to_owned()
         };
-        let control = switch_el_default(
-            format!("{}-switch", self.key),
-            "Automatically balance load",
-            self.enabled,
-            p,
-            on_toggle_enabled,
-        );
+        let control = Switch::new(self.enabled)
+            .key(format!("{}-switch", self.key))
+            .label("Automatically balance load")
+            .hide_label()
+            .control_size(ControlSize::Small)
+            .track_on_color(p.action)
+            .on_toggle_tx(on_toggle_enabled)
+            .build(&theme::kit(&p));
         let body = self.open.then(|| {
             let mut rows = vec![self.description_row(p)];
             for (idx, env) in self.environments.iter().enumerate() {

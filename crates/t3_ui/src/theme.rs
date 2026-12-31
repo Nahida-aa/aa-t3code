@@ -458,7 +458,8 @@ pub fn kit(p: &Palette) -> Kit {
     k.c.layer_01 = p.card;
     k.c.layer_02 = p.card;
     k.c.layer_03 = p.surface_raised;
-    k.c.layer_04 = p.selected;
+    // rune-kit Switch 的 unchecked 轨道读取 layer_04；t3code 对应 input token。
+    k.c.layer_04 = p.input;
     k.c.bg_inverse = p.fg;
     k.c.bg_contrast = p.fg;
     k.c.bg_button_neutral = p.input;
@@ -485,7 +486,9 @@ pub fn kit(p: &Palette) -> Kit {
     k.c.hover = p.hover;
     k.c.pressed = p.surface_raised;
     k.c.scrim = Color::BLACK.alpha(0.3);
-    k.c.knob = p.input;
+    // t3code `Switch` 滑块：亮色 `bg-background`，暗色 unchecked `dark:data-unchecked:bg-muted-foreground`。
+    // checked 用 `primary-foreground`（`p.action_fg`）。
+    k.c.knob = if k.dark { p.muted } else { p.bg };
     k.c.knob_on = p.action_fg;
     k.c.success = state(p.success, p.accent_surface);
     k.c.danger = state(p.destructive, p.destructive);
@@ -521,6 +524,30 @@ pub fn kit(p: &Palette) -> Kit {
     k.ty.ui_compact = ui_font(rune::TextStyle::new(13.0, 400.0), false);
     k.ty.ui = ui_font(rune::TextStyle::new(13.0, 400.0), false);
     k.ty.ui_medium = ui_font(rune::TextStyle::new(13.0, 500.0), false);
+    // t3code `Switch`：`size="sm"` 为 30×18 + 14×14（环境行/模型行），
+    // 默认（桌面 sm 断点）为 38×22 + 18×18；纯色轨道无渐变/阴影。
+    let base_switch = k
+        .metrics
+        .switch
+        .unwrap_or(rune_kit::SwitchMetrics::NS_SWITCH);
+    k.metrics.switch = Some(rune_kit::BySize {
+        mini: rune_kit::SwitchMetrics {
+            track_width: 30.0,
+            track_height: 18.0,
+            knob_width: 14.0,
+            knob_height: 14.0,
+            inset: 2.0,
+        },
+        small: rune_kit::SwitchMetrics {
+            track_width: 38.0,
+            track_height: 22.0,
+            knob_width: 18.0,
+            knob_height: 18.0,
+            inset: 2.0,
+        },
+        ..base_switch
+    });
+    k.metrics.switch_look = Some(rune_kit::SwitchLook::flat(&k));
     k
 }
 
@@ -546,5 +573,19 @@ mod kit_tests {
         assert_eq!(dark_kit.c.border_muted, dark.palette.border);
         assert_eq!(dark_kit.c.bg_accent, dark.palette.accent);
         assert_eq!(dark_kit.radius.md, 8.0);
+        assert_eq!(dark_kit.c.knob, dark.palette.muted);
+        assert_eq!(light_kit.c.knob, light.palette.bg);
+        assert_eq!(dark_kit.c.knob_on, dark.palette.action_fg);
+        let metrics = dark_kit.metrics.switch.expect("switch metrics");
+        assert_eq!(metrics.mini.track_width, 30.0);
+        assert_eq!(metrics.mini.track_height, 18.0);
+        assert_eq!(metrics.mini.knob_width, 14.0);
+        assert_eq!(metrics.small.track_width, 38.0);
+        assert_eq!(metrics.small.track_height, 22.0);
+        assert_eq!(metrics.small.knob_width, 18.0);
+        assert_eq!(
+            dark_kit.metrics.switch_look,
+            Some(rune_kit::SwitchLook::flat(&dark_kit))
+        );
     }
 }

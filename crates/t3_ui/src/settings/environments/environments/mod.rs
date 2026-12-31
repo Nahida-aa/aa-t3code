@@ -148,6 +148,7 @@ pub(crate) fn environment_row(data: EnvironmentRowData<'_>, p: Palette) -> El {
                     .label("Enable environment")
                     .hide_label()
                     .control_size(ControlSize::Mini)
+                    .track_on_color(p.action)
                     .on_toggle_tx(move |s: &mut AppState, _: &mut Tx| {
                         s.env_catalog.set_enabled(&env_id, !enabled);
                         persist_env_catalog(s);

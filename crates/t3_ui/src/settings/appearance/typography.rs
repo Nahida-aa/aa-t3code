@@ -4,8 +4,9 @@ use rune::tok::type_;
 use rune::{El, Tx, text_input};
 
 use crate::app::{AppState, persist_ui, set_interface_font_size};
-use crate::settings::{SettingsSection, number_stepper, settings_row, switch_el_default};
+use crate::settings::{SettingsSection, number_stepper, settings_row};
 use crate::theme::{self, Palette};
+use rune_kit::{ControlSize, Switch};
 
 #[derive(Clone, Copy)]
 pub(crate) enum FontFamilySlot {
@@ -196,16 +197,19 @@ pub(crate) fn section(s: &AppState, p: Palette) -> El {
                 "Word wrap",
                 "Wrap long lines in code blocks, diffs, and file previews by default.",
                 None,
-                Some(switch_el_default(
-                    "typography-word-wrap-switch".to_owned(),
-                    "Wrap code, diffs, and file previews by default",
-                    s.word_wrap,
-                    p,
-                    |s: &mut AppState, _: &mut Tx| {
-                        s.word_wrap = !s.word_wrap;
-                        persist_ui(s);
-                    },
-                )),
+                Some(
+                    Switch::new(s.word_wrap)
+                        .key("typography-word-wrap-switch")
+                        .label("Wrap code, diffs, and file previews by default")
+                        .hide_label()
+                        .control_size(ControlSize::Small)
+                        .track_on_color(p.action)
+                        .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
+                            s.word_wrap = !s.word_wrap;
+                            persist_ui(s);
+                        })
+                        .build(&theme::kit(&p)),
+                ),
                 p,
             ),
             settings_row(
@@ -213,16 +217,19 @@ pub(crate) fn section(s: &AppState, p: Palette) -> El {
                 "Separate fonts",
                 "Set the prompt, code, and terminal fonts separately instead of one monospace font.",
                 None,
-                Some(switch_el_default(
-                    "typography-separate-fonts-switch".to_owned(),
-                    "Separate fonts",
-                    s.separate_fonts,
-                    p,
-                    |s: &mut AppState, _: &mut Tx| {
-                        s.separate_fonts = !s.separate_fonts;
-                        persist_ui(s);
-                    },
-                )),
+                Some(
+                    Switch::new(s.separate_fonts)
+                        .key("typography-separate-fonts-switch")
+                        .label("Separate fonts")
+                        .hide_label()
+                        .control_size(ControlSize::Small)
+                        .track_on_color(p.action)
+                        .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
+                            s.separate_fonts = !s.separate_fonts;
+                            persist_ui(s);
+                        })
+                        .build(&theme::kit(&p)),
+                ),
                 p,
             ),
         ])

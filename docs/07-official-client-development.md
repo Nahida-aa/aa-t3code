@@ -1328,3 +1328,32 @@
       `AppState` 通过 `sync_environment_pool` / `drain_environment_pool` 消费事件，
       List/Map 行与详情副标题统一走 `connection_list_status`，不再写死
       `Not connected`。各纯逻辑补单测。
+
+- [x] Settings Switch 统一改用 `rune_kit::Switch`（2026-12-31）：删除
+      `settings/primitives.rs` 的手绘 `switch_el` / `switch_el_default`，16 处调用点
+      直接使用 `rune_kit::Switch`（`.key().label().hide_label().control_size()
+      .track_on_color(p.action).on_toggle_tx().build(&theme::kit(&p))`），
+      `hide_label()` 保留 a11y 标签但不渲染可见文本以避免撑宽行。
+      `theme::kit` 配置 `k.metrics.switch`：`Mini` = 30×18 + 14×14、
+      `Small` = 38×22 + 18×18（inset 2，位移 16/12），`SwitchLook::flat`；
+      `layer_04 = p.input` 作 unchecked 轨道，`knob` 暗色 `p.muted` /
+      亮色 `p.bg`（对齐上游 `dark:data-unchecked:bg-muted-foreground`），
+      `knob_on = p.action_fg`，`track_on_color(p.action)` 对齐自定义主题下
+      `--primary = --app-theme-message-action`。`scripts/check_tree.py` 新增
+      `switch_track()` 把轨道 fill 断言指向 rune-kit 的 `control` 子元素，
+      尺寸/颜色断言强度不变；`theme::kit_tests` 补 metrics 与 knob 断言。
+
+- [x] Settings → Chat 页面与客户端设置对齐（2026-12-31）：按上游
+      `SettingsPanels.tsx:1345` 的 `ChatSettingsPanel` 与 `ClientSettingsSchema`
+      落地 8 个 `SettingsSection`、11 个设置项（含 `Advanced` 折叠内的
+      `Show skills in slash menu`）。全部 Chat 设置属于客户端设置（含设备偏好
+      `resizeImageAttachments`），因此落 `t3_shared::prefs::ChatSettingsPrefs` /
+      `UiPrefs.chat` 本地持久化，不走 `server.updateSettings`；枚举值经 `validated()`
+      归一化，serde camelCase。纯文案逻辑在 `t3_shared::chat_settings`
+      （`<mod>` 按平台 `⌘`/`Ctrl`，`follow-up` 说明随 `sendShortcut` 变化）。
+      UI 唯一入口 `SettingsNavSection::Chat`（`message-square-text` 图标），
+      `settings::settings_row_with_reset` / `setting_reset_button` 统一所有重置按钮，
+      6 个 `rune_kit::Select` 共用 `chat_select` 构造且 overlay 挂根 layer。
+      上游 `SETTINGS_DEVICE_ONLY_PATHS` 包含 `/settings/chat`，故不显示范围句。
+      新增 `scripts/proof/settings_chat.json`、`justfile` `settings_chat` 与
+      `check_tree.py --settings-chat` 结构断言，补纯逻辑单测。

@@ -28,6 +28,7 @@ def main() -> int:
     composer_model_picker = "--composer-model-picker" in sys.argv[1:]
     composer_voice = "--composer-voice" in sys.argv[1:]
     composer_model_picker_select = "--composer-model-picker-select" in sys.argv[1:]
+    composer_model_picker_filter = "--composer-model-picker-filter" in sys.argv[1:]
     settings_voice = "--settings-voice" in sys.argv[1:]
     projects_menu = "--projects-menu" in sys.argv[1:]
     labs = "--labs" in sys.argv[1:]
@@ -1004,6 +1005,47 @@ def main() -> int:
         check(
             any(k.startswith("composer-model-picker-menu-option-") for k in by_key),
             "模型选择器弹层缺少模型选项",
+        )
+        check(
+            "composer-model-picker-menu-rail" in by_key
+            and "composer-model-picker-menu-right" in by_key
+            and by_key["composer-model-picker-menu-rail"]["rect"][0]
+            < by_key["composer-model-picker-menu-right"]["rect"][0],
+            "上游模型选择器弹层应为左侧 provider 栏 + 右侧模型列双栏结构",
+        )
+        check(
+            by_key.get("composer-model-picker-menu-content", {}).get("rect", [])[2:] == [360.0, 346.0],
+            "模型选择器弹层尺寸应对齐上游 max-w-90 / h-86.5",
+        )
+        check(
+            "composer-model-picker-search" in by_key
+            and "Search models" in by_key["composer-model-picker-search"].get("label", ""),
+            "模型选择器缺少上游 Search models... 搜索框",
+        )
+        check(
+            "composer-model-picker-favorites" in by_key
+            and any(k.startswith("composer-model-picker-provider-") for k in by_key)
+            and "composer-model-picker-selected-indicator" in by_key,
+            "模型选择器左侧应含 Favorites、provider 图标与选中指示条",
+        )
+        check(
+            any(k.startswith("composer-model-picker-favorite-") for k in by_key),
+            "模型行缺少上游收藏星按钮",
+        )
+    if composer_model_picker_filter:
+        option_labels = [
+            e.get("label")
+            for e in elements
+            if e.get("key", "").startswith("composer-model-picker-menu-option-")
+        ]
+        check(
+            len(option_labels) == 2
+            and all("5.1" in (label or "") for label in option_labels),
+            "搜索 5.1 后应只显示匹配的模型",
+        )
+        check(
+            by_key.get("composer-model-picker-search", {}).get("text") == "5.1",
+            "搜索框应保留输入内容",
         )
     if composer_model_picker_select:
         check(

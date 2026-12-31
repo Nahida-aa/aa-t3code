@@ -116,6 +116,10 @@ pub struct AppState {
     pub(crate) composer_model_picker_open: bool,
     /// 乐观显示的已选模型名，等待 server config 快照同步后由配置接管。
     pub(crate) composer_model_override: Option<String>,
+    /// 模型选择器左栏选中的 provider（`None` 表示跟随当前模型所属 provider）。
+    pub(crate) composer_model_picker_instance: Option<String>,
+    pub(crate) composer_model_search: TextEdit,
+    pub(crate) composer_model_favorites: std::collections::BTreeSet<(String, String)>,
     /// Composer 语音输入状态机（`ComposerSpeechButton` / `/api/voice/transcribe`）。
     pub(crate) voice: VoiceState,
     /// Settings → Voice 的转写偏好（随每次 `/api/voice/transcribe` 上传）。
@@ -469,6 +473,9 @@ fn state_from_prefs(
         composer: TextEdit::default(),
         composer_model_picker_open: false,
         composer_model_override: None,
+        composer_model_picker_instance: None,
+        composer_model_search: TextEdit::default(),
+        composer_model_favorites: std::collections::BTreeSet::new(),
         voice: VoiceState::default(),
         voice_prefs: prefs.voice.clone(),
         sidebar_search: TextEdit::default(),

@@ -4,8 +4,8 @@
 //! `server.updateSettings` 的 `textGenerationModelSelection` patch。
 
 use aa_ui_rune::icons;
-use rune::{Align, Cursor, El, Side, TextStyle, Tx, icon, row, text};
-use rune_kit::{PopupItem, PopupList};
+use rune::{Cursor, El, TextStyle, Tx, col, el, icon, row, text, text_input};
+use rune_kit::popover;
 use t3_contracts::model::ModelSelection;
 use t3_contracts::server_settings::ServerSettingsPatch;
 use t3_shared::chat_settings::{
@@ -21,8 +21,6 @@ use crate::theme::{self, Palette};
 const CONTROL_H: f32 = 28.0;
 const CHEVRON_ICON: f32 = 12.0;
 const MODEL_FONT_SIZE: f32 = 13.0;
-const MODEL_MENU_KEY: &str = "composer-model-picker-menu";
-const MENU_LABEL: &str = "Choose model";
 
 /// 从乐观选中的模型名或 server 设置中解析当前 provider 的 `instanceId`。
 fn resolve_active_instance_id<'a>(
@@ -135,62 +133,331 @@ pub(super) fn model_button(s: &AppState, p: Palette) -> El {
         })
 }
 
-/// 模型选择器弹层，锚定在触发器上方，与 `ComposerControlsBar` 的 `open` 状态同步。
+/// 上游 `ModelPickerContent` / `ModelPickerSidebar` 的双栏弹层：
+/// 左侧 44pt provider 竖栏（Favorites + 各 provider 图标 + 选中指示条），
+/// 右侧 `Search models...` 搜索框 + 带 provider 图标/选中勾/收藏星的模型行。
 pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut Vec<El>) {
     if !s.composer_model_picker_open {
         return;
     }
-    let kit = theme::kit(&theme.palette);
-    let mut items = Vec::new();
-    for (idx, option) in composer_model_options(&s.provider_snapshot)
-        .into_iter()
-        .enumerate()
-    {
-        items.push(
-            PopupItem::new(idx.to_string(), option.label.clone())
-                .label_with(text(option.label).key(format!("composer-model-option-{idx}")))
-                .selected(false),
+    let p = theme.palette;
+    let kit = theme::kit(&p);
+    let options = composer_model_options(&s.provider_snapshot);
+    let (_, current_instance) = resolved_model(s);
+    let selected_instance = s
+        .composer_model_picker_instance
+        .clone()
+        .unwrap_or_else(|| current_instance.clone().unwrap_or_default());
+    let query = s.composer_model_search.text.as_str().trim().to_lowercase();
+
+    // 左侧 provider 栏：Favorites、分隔线、各已启用 provider。
+    let mut rail = col()
+        .key("composer-model-picker-menu-rail")
+        .w(44.0)
+        .min_h(0.0)
+        .items_center()
+        .gap(4.0)
+        .px(6.0)
+        .py(6.0)
+        .fill(p.card.mix(p.bg, 0.30));
+    let fav_selected = selected_instance == "favorites";
+    rail = rail.child(
+        row()
+            .key("composer-model-picker-favorites")
+            .size(32.0, 32.0)
+            .center()
+            .radius(8.0)
+            .role("button")
+            .label("Favorites")
+            .selection_enabled(false)
+            .cursor(Cursor::Pointer)
+            .hover_fill(p.hover)
+            .child(icon(&icons::STAR, 18.0).color(if fav_selected { p.fg } else { p.muted }))
+            .on_press(|s: &mut AppState, _: &mut Tx| {
+                s.composer_model_picker_instance = Some("favorites".into());
+            }),
+    );
+    rail = rail.child(el().w(28.0).h(1.0).fill(p.border));
+
+    let providers: Vec<&t3_contracts::provider::ServerProvider> = s
+        .provider_snapshot
+        .providers
+        .iter()
+        .filter(|provider| {
+            !provider.instance_id.is_empty()
+                && provider.enabled
+                && provider.supports_text_generation != Some(false)
+        })
+        .collect();
+    let mut rail_rows = col()
+        .key("composer-model-picker-rail-providers")
+        .gap(4.0)
+        .items_center();
+    for provider in &providers {
+        let active = selected_instance == provider.instance_id;
+        let badge = composer_provider_icon(
+            &provider.driver,
+            provider
+                .display_name
+                .as_deref()
+                .unwrap_or(&provider.instance_id),
+            provider.accent_color.as_deref(),
+            &p,
         );
-    }
-    if items.is_empty() {
-        items.push(
-            PopupItem::new("none", "No models available")
-                .label_with(text("No models available").key("composer-model-option-empty")),
-        );
-    }
-    PopupList::<AppState>::new(MODEL_MENU_KEY, "composer-model-picker")
-        .anchored("composer-model-picker", Side::Top, Align::End, 6.0)
-        .width(260.0)
-        .max_height(320.0)
-        .padding(4.0)
-        .open(true)
-        .label(MENU_LABEL)
-        .items(items)
-        .on_choose(|s: &mut AppState, id: &str, _: &mut Tx| {
-            s.composer_model_picker_open = false;
-            let Ok(index) = id.parse::<usize>() else {
-                return;
-            };
-            let options = composer_model_options(&s.provider_snapshot);
-            let Some(option) = options.get(index) else {
-                return;
-            };
-            let patch = ServerSettingsPatch {
-                text_generation_model_selection: Some(ModelSelection {
-                    instance_id: option.instance_id.clone(),
-                    model: option.model.clone(),
-                    options: Vec::new(),
+        rail_rows = rail_rows.child(
+            row()
+                .key(format!(
+                    "composer-model-picker-provider-{}",
+                    provider.instance_id
+                ))
+                .size(32.0, 32.0)
+                .center()
+                .radius(8.0)
+                .role("button")
+                .label(
+                    provider
+                        .display_name
+                        .clone()
+                        .unwrap_or_else(|| provider.instance_id.clone()),
+                )
+                .selection_enabled(false)
+                .cursor(Cursor::Pointer)
+                .fill(if active { p.selected } else { p.bg.alpha(0.0) })
+                .hover_fill(p.hover)
+                .child(badge)
+                .child(if active {
+                    el().key("composer-model-picker-selected-indicator")
+                        .w(3.0)
+                        .h(20.0)
+                        .radius(999.0)
+                        .fill(p.action)
+                } else {
+                    el()
+                })
+                .on_press({
+                    let instance_id = provider.instance_id.clone();
+                    move |s: &mut AppState, _: &mut Tx| {
+                        s.composer_model_picker_instance = Some(instance_id.clone());
+                    }
                 }),
-                ..Default::default()
-            };
-            s.composer_model_override = Some(option.label.clone());
-            let payload = t3_client::commands::update_settings_payload(&patch, None);
-            send_settings_update(s, payload, format!("已选择模型 {}", option.label));
-        })
-        .on_close(|s: &mut AppState| {
+        );
+    }
+    rail = rail.child(
+        col()
+            .key("composer-model-picker-rail-scroll")
+            .w_full()
+            .min_h(0.0)
+            .scroll(rune::ScrollSpec {
+                stick_bottom: false,
+            })
+            .child(rail_rows),
+    );
+    // 右侧：搜索框 + 模型列表。
+    let search = row()
+        .key("composer-model-picker-search-row")
+        .w_full()
+        .h(36.0)
+        .items_center()
+        .gap(6.0)
+        .px(8.0)
+        .child(icon(&icons::SEARCH, 14.0).color(p.muted))
+        .child(
+            text_input(&s.composer_model_search, TextStyle::new(13.0, 400.0))
+                .key("composer-model-picker-search")
+                .single_line()
+                .grow(1.0)
+                .min_w(0.0)
+                .color(p.fg)
+                .placeholder("Search models...", p.muted)
+                .label("Search models")
+                .on_edit(|s: &mut AppState| &mut s.composer_model_search),
+        );
+
+    let selected_model = resolved_model(s).0;
+    let mut list = col()
+        .key("composer-model-picker-menu-list")
+        .w_full()
+        .gap(2.0)
+        .px(8.0)
+        .pb(8.0);
+    let mut visible = 0usize;
+    for option in &options {
+        if selected_instance != "favorites"
+            && !selected_instance.is_empty()
+            && option.instance_id != selected_instance
+        {
+            continue;
+        }
+        if selected_instance == "favorites"
+            && !s
+                .composer_model_favorites
+                .contains(&(option.instance_id.clone(), option.model.clone()))
+        {
+            continue;
+        }
+        if !query.is_empty()
+            && !option.label.to_lowercase().contains(&query)
+            && !option.model.to_lowercase().contains(&query)
+        {
+            continue;
+        }
+        let idx = visible;
+        visible += 1;
+        let is_selected = option.label == selected_model || option.model == selected_model;
+        let is_favorite = s
+            .composer_model_favorites
+            .contains(&(option.instance_id.clone(), option.model.clone()));
+        let provider = s
+            .provider_snapshot
+            .providers
+            .iter()
+            .find(|provider| provider.instance_id == option.instance_id);
+        let provider_icon = provider.map(|provider| {
+            composer_provider_icon(
+                &provider.driver,
+                provider
+                    .display_name
+                    .as_deref()
+                    .unwrap_or(&provider.instance_id),
+                provider.accent_color.as_deref(),
+                &p,
+            )
+        });
+        let mut row_el = row()
+            .key(format!("composer-model-picker-menu-option-{idx}"))
+            .h(36.0)
+            .w_full()
+            .shrink()
+            .items_center()
+            .gap(8.0)
+            .px(8.0)
+            .radius(8.0)
+            .role("option")
+            .label(option.label.clone())
+            .selection_enabled(false)
+            .cursor(Cursor::Pointer)
+            .hover_fill(p.hover);
+        if let Some(provider_icon) = provider_icon {
+            row_el = row_el.child(provider_icon);
+        }
+        row_el = row_el.child(
+            text(option.label.clone())
+                .key(format!("composer-model-option-{idx}"))
+                .font(TextStyle::new(13.0, 400.0))
+                .color(p.fg)
+                .grow(1.0),
+        );
+        if is_selected {
+            row_el = row_el.child(icon(&icons::CHECK, 14.0).color(p.accent));
+        }
+        let star_fill = if is_favorite {
+            p.warning_foreground
+        } else {
+            p.muted
+        };
+        row_el = row_el
+            .child(
+                row()
+                    .key(format!("composer-model-picker-favorite-{idx}"))
+                    .size(20.0, 20.0)
+                    .center()
+                    .radius(4.0)
+                    .role("button")
+                    .label(if is_favorite {
+                        "Remove from favorites"
+                    } else {
+                        "Add to favorites"
+                    })
+                    .selection_enabled(false)
+                    .cursor(Cursor::Pointer)
+                    .hover_fill(p.hover)
+                    .child(icon(&icons::STAR, 12.0).color(star_fill))
+                    .on_press({
+                        let key = (option.instance_id.clone(), option.model.clone());
+                        move |s: &mut AppState, _: &mut Tx| {
+                            if !s.composer_model_favorites.remove(&key) {
+                                s.composer_model_favorites.insert(key.clone());
+                            }
+                        }
+                    }),
+            )
+            .on_press(move |s: &mut AppState, _: &mut Tx| choose_model(s, idx));
+        list = list.child(row_el);
+    }
+    if visible == 0 {
+        list = list.child(
+            row()
+                .key("composer-model-picker-menu-empty")
+                .h(36.0)
+                .px(8.0)
+                .items_center()
+                .child(
+                    text("No models available")
+                        .font(TextStyle::new(13.0, 400.0))
+                        .color(p.muted),
+                ),
+        );
+    }
+
+    let right = col()
+        .key("composer-model-picker-menu-right")
+        .w(316.0)
+        .min_h(0.0)
+        .fill(p.card)
+        .child(search)
+        .child(
+            col()
+                .key("composer-model-picker-menu-scroll")
+                .w_full()
+                .min_h(0.0)
+                .grow(1.0)
+                .scroll(rune::ScrollSpec {
+                    stick_bottom: false,
+                })
+                .child(list),
+        );
+    let body = row()
+        .key("composer-model-picker-menu-content")
+        .w(360.0)
+        .h(346.0)
+        .radius(12.0)
+        .border(1.0, p.border)
+        .fill(p.card)
+        .child(rail)
+        .child(right);
+    let surface = popover::raised(&kit, body, 12.0);
+    let anchored = popover::anchored(
+        &kit,
+        surface,
+        "composer-model-picker",
+        rune_kit::Placement::TopStart,
+        6.0,
+    );
+    let surface =
+        rune_kit::Dismiss::non_modal("composer-model-picker-menu-scrim", |s: &mut AppState| {
             s.composer_model_picker_open = false;
         })
-        .build(&kit, layer);
+        .mount_anchored(anchored, "composer-model-picker", layer);
+    layer.push(surface);
+}
+
+fn choose_model(s: &mut AppState, index: usize) {
+    let options = composer_model_options(&s.provider_snapshot);
+    let Some(option) = options.get(index) else {
+        return;
+    };
+    let patch = ServerSettingsPatch {
+        text_generation_model_selection: Some(ModelSelection {
+            instance_id: option.instance_id.clone(),
+            model: option.model.clone(),
+            options: Vec::new(),
+        }),
+        ..Default::default()
+    };
+    s.composer_model_override = Some(option.label.clone());
+    s.composer_model_picker_open = false;
+    let payload = t3_client::commands::update_settings_payload(&patch, None);
+    send_settings_update(s, payload, format!("已选择模型 {}", option.label));
 }
 
 #[cfg(test)]

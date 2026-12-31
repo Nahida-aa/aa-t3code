@@ -1656,3 +1656,40 @@
       同步 dev server `~/.t3/dev/settings.json` 启用 `opencode`（`~/.bun/bin/opencode`，
       `serverUrl: ""`）并恢复 `textGenerationModelSelection` 为 `pi / aimock/mock`；
       运行中 server 已通过 `server.updateSettings` 受理，provider 列表需重启 dev server 后刷新。
+
+- [x] 桌面端连接目录加密存储对齐 t3code v0.1.18（2027-01-01）：
+      上游 `DesktopConnectionCatalogStore.ts` 把 `connection-catalog.json` 写成
+      `{"version":1,"encryptedCatalog":"<base64>"}`，明文 `ConnectionCatalogDocument`
+      由 Electron `safeStorage` 加密；不可读/不可解密时备份为
+      `connection-catalog.json.unreadable-<ms>` 并静默重建。
+      新增 `apps/desktop/src/encrypted_catalog.rs`：Linux 通过 libsecret FFI 存取
+      per-state-dir 的 AES-256-GCM 密钥（等价于 Electron safeStorage 的 Linux 后端），
+      密文以 nonce+ciphertext 存于 `encryptedCatalog`；`apps/desktop/build.rs`
+      用 pkg-config 探测 `libsecret-1` 并声明 `has_libsecret` cfg。
+      `environments::load_catalog` / `save_catalog` 改走加密路径，
+      不再把旧版明文 snake_case 残留的 decode 错误打到 stderr。
+      新增加解密 round-trip、篡改检测与坏文件备份重建单测。
+
+- [x] Appearance Typography 逐项复查对齐（2027-01-01）：
+     按上游全部 Typography 源文件逐项修复 11 处差异。结构性：解耦 `Advanced` 折叠与
+     `Separate fonts`（折叠态不持久化、Separate fonts 独立持久化）、三行开关去标题与
+     Separate fonts 去 reset（`settings_row_inner` 支持空标题保留 `min-h-20`）、补全
+     `Appearance` 搜索词。输入/Picker：`FontDraft::is_pending` 修正为 settled 后才标红、
+     Escape 收窄拦截条件、Combobox 非等宽项改为可选中并弹行内 `role="alert"` 拒绝提示
+     （`aa_font_enum` 同步支持逗号字体栈与 CSS 通用族）、默认项显示 `default` 徽标、
+     输入框 placeholder/aria-label 对齐、Prompt 默认族跟随 Interface 字体。
+     预览：简单模式 Prompt 预览改 14pt、四行模式不附预览、代码与终端预览拆成两张独立卡片。
+     更新 `docs/t3code/settings/appearance/{components,todo}.md` §3.2。
+
+- [x] 模型选择器弹层对齐上游双栏结构（2027-01-01）：
+      用户指出点开的菜单与 t3code 明显不同。按 `ModelPickerContent.tsx:986-1190`、
+      `ModelPickerSidebar.tsx:142-255`、`ModelListRow.tsx` 重做弹层：
+      `popover::raised` + `popover::anchored(Placement::TopStart)`（360×346pt，`side: top / align: start`）
+      + `Dismiss::non_modal` 标准 scrim；左侧 44pt provider 竖栏（Favorites + 分隔线 +
+      各 provider 16pt 圆形图标按钮 + 选中项右侧 3×20pt 竖条指示），右侧
+      `Search models...` 真实搜索框与模型行（provider 图标、模型名、选中勾、收藏星）。
+      点击侧栏切换 provider 过滤，搜索框过滤模型，收藏星切换收藏状态；
+      `AppState` 增加 `composer_model_picker_instance` / `composer_model_search` /
+      `composer_model_favorites`。新增 `composer_model_picker_filter` proof 并增强
+      `--composer-model-picker` 双栏/尺寸/搜索/指示器/收藏星断言。
+      另：运行中 dev server 已把 `opencode` 与 `pi` 推送到 provider 快照，左栏已可见。

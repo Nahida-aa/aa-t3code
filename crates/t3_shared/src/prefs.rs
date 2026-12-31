@@ -60,6 +60,83 @@ pub struct UiPrefs {
     pub timestamp_format: String,
     /// 线程详情面板的显示项与顺序（对齐上游 `ClientSettings.threadDetailsItems/Order`）。
     pub thread_details: ThreadDetailsPrefs,
+    /// Settings → Chat 的客户端设置（对齐上游 `ClientSettingsSchema` 的 Chat 字段）。
+    pub chat: ChatSettingsPrefs,
+}
+
+/// 上游 `ClientSettingsSchema` 中 Settings → Chat 的字段（客户端本地持久化，
+/// 不进入 `server.updateSettings`）。默认值对齐 `DEFAULT_CLIENT_SETTINGS`。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ChatSettingsPrefs {
+    pub composer_rich_text_enabled: bool,
+    pub send_shortcut: String,
+    pub follow_up_behavior: String,
+    pub side_thread_open_target: String,
+    pub file_link_open_target: String,
+    pub show_skills_in_slash_menu: bool,
+    pub tool_call_visibility: String,
+    pub open_threads_at_last_user_message: bool,
+    pub screen_reader_announcements: String,
+    pub screen_reader_window_title: bool,
+    /// 设备偏好，对应上游 `localStorage["t3code.resizeImageAttachments"]`。
+    pub resize_image_attachments: bool,
+}
+
+impl Default for ChatSettingsPrefs {
+    fn default() -> Self {
+        Self {
+            composer_rich_text_enabled: true,
+            send_shortcut: "enter".to_owned(),
+            follow_up_behavior: "steer".to_owned(),
+            side_thread_open_target: "panel".to_owned(),
+            file_link_open_target: "dialog".to_owned(),
+            show_skills_in_slash_menu: true,
+            tool_call_visibility: "showAll".to_owned(),
+            open_threads_at_last_user_message: false,
+            screen_reader_announcements: "status".to_owned(),
+            screen_reader_window_title: false,
+            resize_image_attachments: true,
+        }
+    }
+}
+
+impl ChatSettingsPrefs {
+    /// 把来自不信任存储的枚举值归一化到上游 `Schema.Literals` 值域。
+    pub fn validated(self) -> Self {
+        let pick = |value: String, allowed: &[&str], default: &str| {
+            if allowed.contains(&value.as_str()) {
+                value
+            } else {
+                default.to_owned()
+            }
+        };
+        Self {
+            send_shortcut: pick(
+                self.send_shortcut,
+                &["enter", "mod-enter-multiline", "mod-enter"],
+                "enter",
+            ),
+            follow_up_behavior: pick(self.follow_up_behavior, &["queue", "steer"], "steer"),
+            side_thread_open_target: pick(
+                self.side_thread_open_target,
+                &["panel", "main"],
+                "panel",
+            ),
+            file_link_open_target: pick(self.file_link_open_target, &["dialog", "panel"], "dialog"),
+            tool_call_visibility: pick(
+                self.tool_call_visibility,
+                &["showAll", "hideSuccessful", "hideAll", "zen"],
+                "showAll",
+            ),
+            screen_reader_announcements: pick(
+                self.screen_reader_announcements,
+                &["status", "messages", "everything"],
+                "status",
+            ),
+            ..self
+        }
+    }
 }
 
 fn default_true() -> bool {
@@ -94,6 +171,7 @@ impl Default for UiPrefs {
             language: "system".to_owned(),
             timestamp_format: "locale".to_owned(),
             thread_details: ThreadDetailsPrefs::default(),
+            chat: ChatSettingsPrefs::default(),
         }
     }
 }
@@ -174,6 +252,7 @@ impl UiPrefs {
                 _ => "locale".to_owned(),
             },
             thread_details: self.thread_details.validated(),
+            chat: self.chat.validated(),
             ..self
         }
     }
@@ -221,5 +300,42 @@ mod tests {
         }
         .validated();
         assert_eq!(prefs.appearance_mode, "system");
+    }
+
+    #[test]
+    fn chat_prefs_defaults_match_upstream_client_settings() {
+        let prefs = UiPrefs::default().chat;
+        assert!(prefs.composer_rich_text_enabled);
+        assert_eq!(prefs.send_shortcut, "enter");
+        assert_eq!(prefs.follow_up_behavior, "steer");
+        assert_eq!(prefs.side_thread_open_target, "panel");
+        assert_eq!(prefs.file_link_open_target, "dialog");
+        assert!(prefs.show_skills_in_slash_menu);
+        assert_eq!(prefs.tool_call_visibility, "showAll");
+        assert!(!prefs.open_threads_at_last_user_message);
+        assert_eq!(prefs.screen_reader_announcements, "status");
+        assert!(!prefs.screen_reader_window_title);
+        assert!(prefs.resize_image_attachments);
+    }
+
+    #[test]
+    fn chat_prefs_normalize_invalid_enums_and_missing_fields() {
+        let loaded: UiPrefs = serde_json::from_str(
+            r#"{"chat":{"sendShortcut":"bad","followUpBehavior":"queue","toolCallVisibility":"zen","sideThreadOpenTarget":"main","fileLinkOpenTarget":"panel","screenReaderAnnouncements":"everything"}}"#,
+        )
+        .unwrap();
+        let chat = loaded.validated().chat;
+        assert_eq!(chat.send_shortcut, "enter");
+        assert_eq!(chat.follow_up_behavior, "queue");
+        assert_eq!(chat.tool_call_visibility, "zen");
+        assert_eq!(chat.side_thread_open_target, "main");
+        assert_eq!(chat.file_link_open_target, "panel");
+        assert_eq!(chat.screen_reader_announcements, "everything");
+        assert!(chat.composer_rich_text_enabled);
+        assert!(chat.resize_image_attachments);
+        let wire = serde_json::to_value(&chat).unwrap();
+        assert_eq!(wire["sendShortcut"], "enter");
+        assert_eq!(wire["toolCallVisibility"], "zen");
+        assert_eq!(wire["resizeImageAttachments"], true);
     }
 }

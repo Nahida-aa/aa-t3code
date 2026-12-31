@@ -27,6 +27,8 @@
 | 状态目录 | `apps/desktop/src/app/state_paths.rs` 的 `state_dir` / `state_path`（对齐 `DesktopStatePaths.ts`） | prefs、connection-catalog、client-settings |
 | 交互控件基础语义 | `rune_kit::Select` / `Combobox` / `Menu` / `Dialog` / `Switch` 等 | 先查 `.agents/rune-kit-components.md`；t3code 配色用 `t3_ui::theme::kit(&palette)` |
 | General Display 下拉 | `rune_kit::Select` + `SelectState`（key `display-language` / `display-time-format`） | 触发器 `-trigger`、listbox `-content`、选项 `-option-{id}`；overlay 挂在窗口根 layer |
+| Settings 重置按钮 | `t3_ui::settings::setting_reset_button`（`Undo2` 12pt `GhostMuted/Mini`）与 `settings_row_with_reset` | Settings → Chat 全部 11 行；值偏离默认时显示，点击写回 `ChatSettingsPrefs::default()` |
+| Chat 设置 | `t3_ui::settings::chat` + `t3_shared::chat_settings` + `t3_shared::prefs::ChatSettingsPrefs` | 8 个 `SettingsSection`、11 项；6 个 Select 共用 `chat_select`；`/settings/chat` 属 device-only，不显示范围句 |
 | 环境行壳 | `t3_ui::settings::environment_row_shell` | Environments 列表行与 `LoadBalancingSettings` 行 |
 | Load balancing 设置区块 | `t3_ui::settings::load_balancing::{LoadBalancingSettings, LoadPreference, summarize_load_preferences}`（key 派生 `-header` / `-switch` / `-body` / `-row-{idx}` / `-select-{idx}`） | Environments 页；选项走 `rune_kit::Select`，权重按桶归一（`loadPreferenceForWeight`）；环境数 < 2 时隐藏（对齐上游） |
 

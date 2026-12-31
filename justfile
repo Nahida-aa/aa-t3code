@@ -110,6 +110,7 @@ proof_cases := " \
     appearance_light:appearance_light:--appearance-light \
     general_display:general_display:--general-display \
     general_select:general_select:--general-select-open \
+    settings_chat:settings_chat:--settings-chat \
 "
 
 prove base="":

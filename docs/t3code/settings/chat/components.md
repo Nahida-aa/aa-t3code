@@ -21,9 +21,12 @@
 | `subsection("activity")` (`:1667`) | Activity | `tool-call-visibility` |
 | `subsection("screen-reader")` (`:1671`) | Screen reader | `screen-reader-announcements`、`screen-reader-window-title` |
 
-`ChatSettingsPanel` 使用 `useScopedSettings` / `useUpdateScopedSettings`，
-因此这些设置既支持全局默认，也支持按项目/环境作用域覆盖；范围句由
-`SettingsPageContainer` 统一渲染（见 `settings/mod.rs::settings_scope_sentence`）。
+`ChatSettingsPanel` 使用 `useScopedSettings` / `useUpdateScopedSettings`；
+但 `/settings/chat` 在 `SettingsScopeSentence.tsx:66` 的 `SETTINGS_DEVICE_ONLY_PATHS` 内，
+因此不渲染 「Applying settings for …」范围句（本客户端
+`settings/mod.rs::shows_settings_scope` 对 Chat 返回 `false`）。
+除 `resize-image-attachments` 为设备偏好外，其余 10 项属于 `ClientSettingsSchema`，
+由宿主本地持久化（`UiPrefs.chat`），不写入 `server.updateSettings`。
 
 ## 1. Composer (`composer.rs`)
 

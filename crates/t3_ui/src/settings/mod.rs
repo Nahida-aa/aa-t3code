@@ -6,6 +6,7 @@
 //! `load_balancing`。
 
 mod appearance;
+mod chat;
 pub(crate) mod environments;
 mod general;
 mod maintenance;
@@ -72,6 +73,7 @@ pub(crate) enum SettingsMenu {
 pub enum SettingsNavSection {
     General,
     Appearance,
+    Chat,
     Providers,
     Projects,
     Environments,
@@ -86,6 +88,7 @@ impl SettingsNavSection {
         match self {
             Self::General => "general",
             Self::Appearance => "appearance",
+            Self::Chat => "chat",
             Self::Environments => "connections",
             Self::Providers => "providers",
             Self::Projects => "projects",
@@ -100,6 +103,7 @@ impl SettingsNavSection {
         match self {
             Self::General => "General",
             Self::Appearance => "Appearance",
+            Self::Chat => "Chat",
             Self::Environments => "Environments",
             Self::Providers => "Providers",
             Self::Projects => "Projects",
@@ -114,6 +118,7 @@ impl SettingsNavSection {
         match self {
             Self::General => &icons::SETTINGS_2,
             Self::Appearance => &icons::PALETTE,
+            Self::Chat => &icons::MESSAGE_SQUARE_TEXT,
             Self::Environments => &icons::SERVER,
             Self::Providers => &icons::BOT,
             Self::Projects => &icons::FOLDER_OPEN,
@@ -128,6 +133,7 @@ impl SettingsNavSection {
         match self {
             Self::General => "general sidebar language width show columns layout",
             Self::Appearance => "appearance theme dark accent color interface",
+            Self::Chat => chat::SEARCH_TERMS,
             Self::Environments => {
                 "connections environments server url label environment id local environment local-environment restart agents remote"
             }
@@ -152,7 +158,11 @@ impl SettingsNavSection {
 pub(crate) const NAV_GROUPS: &[(Option<&str>, &[SettingsNavSection])] = &[
     (
         None,
-        &[SettingsNavSection::General, SettingsNavSection::Appearance],
+        &[
+            SettingsNavSection::General,
+            SettingsNavSection::Appearance,
+            SettingsNavSection::Chat,
+        ],
     ),
     (Some("Agents"), &[SettingsNavSection::Providers]),
     (Some("Code"), &[SettingsNavSection::Projects]),
@@ -577,6 +587,9 @@ pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mu
         SettingsNavSection::Appearance => {
             body = body.child(appearance::view(s, p, theme.appearance));
         }
+        SettingsNavSection::Chat => {
+            body = body.child(chat::view(s, p));
+        }
         SettingsNavSection::Environments => {
             body = body.child(environments::view(s, p, overlays));
         }
@@ -711,6 +724,7 @@ pub fn build_dialog(s: &AppState, theme: &theme::Theme, layer: &mut Vec<El>) {
         .build(layer);
     env_more_menu(s, p, layer);
     display_select_menu(s, p, layer);
+    chat::chat_select_menu(s, p, layer);
     layer.extend(page_overlays);
     local_env_confirm_dialog(s, p, layer);
     env_dialogs(s, p, layer);
@@ -803,6 +817,18 @@ mod tests {
     fn settings_nav_matches_t3code_v0_1_18_groups() {
         assert_eq!(NAV_GROUPS.len(), 5);
         assert_eq!(NAV_GROUPS[0].0, None);
+        assert_eq!(
+            NAV_GROUPS[0].1,
+            &[
+                SettingsNavSection::General,
+                SettingsNavSection::Appearance,
+                SettingsNavSection::Chat
+            ]
+        );
+        assert_eq!(SettingsNavSection::Chat.id(), "chat");
+        assert_eq!(SettingsNavSection::Chat.label(), "Chat");
+        assert_eq!(SettingsNavSection::Chat.icon().name, "message-square-text");
+        assert!(section_matches(SettingsNavSection::Chat, "tool calls"));
         assert_eq!(NAV_GROUPS[1].0, Some("Agents"));
         assert_eq!(NAV_GROUPS[1].1, &[SettingsNavSection::Providers]);
         assert_eq!(NAV_GROUPS[2].0, Some("Code"));

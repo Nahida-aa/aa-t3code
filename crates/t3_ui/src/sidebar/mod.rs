@@ -319,7 +319,7 @@ fn thread_list_row(
     );
     let title_color = if recede { st.fg.alpha(0.75) } else { st.fg };
     let id = row_data.id.clone();
-    col()
+    let mut card = col()
         .key(format!("thread-{}", row_data.id))
         .w_full()
         .px(8.0)
@@ -364,6 +364,24 @@ fn thread_list_row(
                 .font(theme::ui_font(type_::BODY, false))
                 .color(title_color),
         )
+        // 上游默认行布局 bottom = [environment:wide, spacer, terminals, subagents,
+        // pullRequest, issues, agents]；环境标签存在时始终显示第三行（SidebarThreadRow.tsx:1680）。
+        ;
+    if let Some(label) = s.environment_label.as_deref().filter(|l| !l.is_empty()) {
+        card = card.child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .items_center()
+                .child(icon(&icons::SERVER, 14.0).color(st.muted))
+                .child(
+                    text(label.to_owned())
+                        .font(theme::ui_font(type_::LABEL, false))
+                        .color(st.muted),
+                ),
+        );
+    }
+    card
 }
 
 /// 左侧栏：对齐 t3code 桌面侧边栏——
@@ -439,7 +457,8 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
             body = body.child(thread_list_row(s, row_data, st, theme));
         }
     }
-    // 上游 `Sidebar.tsx:4452` 的 `mt-auto`：主列表短时货架贴底。
+    // 上游 `Sidebar.tsx:2607-2615`：Working / Snoozed 仅有线程时显示标题，Settled 始终显示；
+    // `Sidebar.tsx:4452` 的 `mt-auto` 在货架前插入弹性空白，主列表短时货架贴底。
     body = body.child(el().grow(1.0));
     for (label, section) in [
         ("Working", SidebarSection::Working),
@@ -450,6 +469,9 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
             .iter()
             .filter(|t| t.section == section)
             .collect();
+        if members.is_empty() && section != SidebarSection::Settled {
+            continue;
+        }
         body = body.child(shelf_header(
             label,
             section,

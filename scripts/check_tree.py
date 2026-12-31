@@ -183,20 +183,18 @@ def main() -> int:
         check("sidebar-search-input" in by_key, "侧边栏缺少搜索输入框")
         check("sidebar-projects" in by_key, "侧边栏缺少 Projects 按钮")
         check("sidebar-new-thread" in by_key, "侧边栏缺少 New Thread 按钮")
-        # 对齐上游 Sidebar.tsx 的 Working / Snoozed / Settled 货架标题。
-        for shelf, label in (
-            ("Working", "Working"),
-            ("Snoozed", "Snoozed"),
-            ("Settled", "Settled"),
-        ):
-            key = f"shelf-header-{shelf}"
-            check(key in by_key, f"侧边栏缺少 {label} 货架标题")
-            hdr = by_key.get(key)
-            if hdr:
-                check(
-                    abs(hdr["rect"][3] - 32.0) < 0.01,
-                    f"{label} 货架标题高度非 32pt: {hdr['rect']}",
-                )
+        # 对齐上游 Sidebar.tsx:2607-2615：Working/Snoozed 仅 count>0 显示，Settled 始终显示。
+        # 默认 live proof 的两条线程均为 Active/Failed，因此只有 Settled 标题。
+        if not filtered and not filtered_cleared and not sidebar_search:
+            check("shelf-header-Working" not in by_key, "Working 为 0 时不应显示货架标题")
+            check("shelf-header-Snoozed" not in by_key, "Snoozed 为 0 时不应显示货架标题")
+        check("shelf-header-Settled" in by_key, "侧边栏缺少 Settled 货架标题")
+        hdr = by_key.get("shelf-header-Settled")
+        if hdr:
+            check(
+                abs(hdr["rect"][3] - 32.0) < 0.01,
+                f"Settled 货架标题高度非 32pt: {hdr['rect']}",
+            )
         sidebar = by_key.get("sidebar")
         divider = by_key.get("sidebar-divider")
         topbar = by_key.get("sidebar-topbar")

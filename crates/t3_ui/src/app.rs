@@ -144,6 +144,8 @@ pub struct AppState {
     pub(crate) provider_display_name: TextEdit,
     pub(crate) provider_display_name_for: Option<String>,
     pub(crate) provider_accent_picker_open: bool,
+    /// 当前连接环境的显示名（上游 `environmentLabelById`），用于线程行第三行。
+    pub(crate) environment_label: Option<String>,
     /// t3code `ConnectionCatalogDocument` 与 `ClientSettings` 的本地持久化状态。
     pub(crate) env_catalog: ConnectionCatalogDocument,
     pub(crate) env_client_settings: ClientSettings,
@@ -419,6 +421,7 @@ fn state_from_prefs(
         provider_display_name: TextEdit::default(),
         provider_display_name_for: None,
         provider_accent_picker_open: false,
+        environment_label: None,
         env_catalog,
         env_client_settings,
         env_view: EnvironmentsView::from_pref(&prefs.environments_view),
@@ -652,6 +655,7 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
                     label: config.environment.label.clone(),
                     http_base_url: s.server_url.clone(),
                 });
+                s.environment_label = Some(config.environment.label.clone());
                 if s.env_catalog.targets.len() == 1 {
                     s.env_catalog
                         .set_pinned(&config.environment.environment_id, true);

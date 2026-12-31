@@ -872,3 +872,13 @@
         `filled_status_icons_are_mask_free_evenodd_paths`。
       - proof 截图放大核对 `Failed` 已显示红色实心圆 + 黑色 `!`；`just check`、
         `just prove` 通过。
+
+- [x] 侧边栏货架显示条件与线程行第三行校正（2026-12-31）：
+      - 修正货架标题渲染条件对齐 `Sidebar.tsx:2607-2615`：Working / Snoozed 仅 count > 0
+        显示，Settled 始终显示（此前 0 时也渲染三个标题）。
+      - 恢复线程行真实第三行 `environment:wide`（`SidebarThreadRow.tsx:1680`）：
+        `AppState.environment_label` 由 `ConfigStreamEvent::Snapshot` 的
+        `config.environment.label` 提供，14pt `SERVER` 图标 + 12/500 muted 标签；
+        不再只在 `status + provider` 假行与无第三行之间摇摆。
+      - `check_tree.py` 补「Working/Snoozed 为 0 不显示，Settled 始终显示」断言；
+        `just check`、`just prove` 与 `head.png` 核对通过。

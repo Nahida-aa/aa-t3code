@@ -1463,3 +1463,6 @@
       `container.height - 52`；`chat/thread_details/panel.rd` 负责按密度注入区块、
       `Choose what to show` 菜单与持久化。`chat/mod.rs` 与 `thread_details/mod.rs`
       统一接线，`app.rs` / `chrome/titlebar.rs` 指向新模块。
+
+- [x] 更正上一条：内容层文件名为 `chat/thread_details/panel.rs`（原占位 `panel.rd`
+      已由并行会话改为 Rust 标准扩展名），`thread_details/mod.rs` 直接 `mod panel;`。

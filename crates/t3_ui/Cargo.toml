@@ -15,6 +15,7 @@ publish.workspace = true
 rune.workspace = true
 rune-kit = { workspace = true, features = ["markdown", "extra-widgets", "menu"] }
 aa_ui_rune.workspace = true
+aa_font_enum.workspace = true
 t3_client.workspace = true
 t3_shared.workspace = true
 t3_contracts.workspace = true

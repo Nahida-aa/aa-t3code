@@ -21,15 +21,22 @@
 - [x] **拖拽 rail**：`panel_resize::vertical_resize_handle` 供侧边栏与右面板共用，
       中心对齐 1px 分割线；侧边栏双击复位/拖过阈值折叠，右面板 `clamp(180, 480)`、双击复位 240pt。
 
-## 标题栏内容差异
+## 明确不实现（已决策跳过）
+
+以下两项是**明确不做**的产品决策，不是待办；仅记录上游差异，避免后续重复评估
+（同样见 [../sidebar/todo.md](../sidebar/todo.md)）：
+
+- **T3 Code 字标**：上游 [SidebarChrome.tsx:182](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/sidebar/SidebarChrome.tsx:182)
+  的 `SidebarBrand`（`T3Wordmark` + 灰色 `Code`）；用户已判定为非必要，不实现。
+- **前进/后退导航**：上游 [SidebarChrome.tsx:92](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/sidebar/SidebarChrome.tsx:92)
+  的 `HistoryNavigationButton`（`ArrowLeftIcon` / `ArrowRightIcon`，带快捷键 tooltip 与 disabled 态）；
+  依赖 `navigationHistory`，属于非必要 Navigation 功能，不实现。
+
+## 标题栏内容差异（待对齐）
 
 - [ ] **真实面包屑**：上游 `ChatHeader` 显示项目/线程标题、环境徽标、分支、来源链接与
       新建会话/查找等按钮；当前仅 `aa-t3code / <project> / <thread>` 简版面包屑，
       设置页为 `aa-t3code / Settings`。
-- [ ] **T3 Code 字标**：上游 `SidebarChrome.tsx:182-220` 的 `SidebarBrand`（`T3Wordmark` +
-      `Code`）；我们没有。此前用户判定为非必要，见 `docs/t3code/sidebar/todo.md`。
-- [ ] **前进/后退导航**：上游 `SidebarChrome.tsx:92-99` 的 `HistoryNavigationButton`；
-      依赖 `navigationHistory`，属于非必要 Navigation 功能。
 - [ ] **右面板真实内容**：当前 `right-panel-body` 只有占位文本 `Right panel`；
       上游 `RightPanelTabs.tsx` 是完整 tabs（thread details / preview 等）。
 - [ ] **最大化/窗口布局控制**：上游 `WorkspaceTitlebarControls` 在右面板展开时提供

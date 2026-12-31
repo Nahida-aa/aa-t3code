@@ -5,13 +5,18 @@
 `sidebar/SidebarThreadRow.tsx`、`ui/sidebar.tsx`、`packages/shared/src/sidebarRowLayout.ts`、
 `packages/client-runtime/src/threadRowLayout.ts`、`relativeTime.ts`）。
 
-## 非必要项（记录差异，暂不实现）
+## 明确不实现（已决策跳过）
 
-- [ ] **T3 Code 字标**：上游 `SidebarChrome.tsx:182-220` 顶部有 `T3Wordmark` + 灰色 `Code`；
-      我们的顶部栏只有窗口三键 + 折叠按钮。用户判定为非必要。
-- [ ] **后退/前进箭头**：上游 `SidebarChrome.tsx:92-97`、`138-180` 在字标右侧有
-      `ArrowLeftIcon` / `ArrowRightIcon` 导航按钮（带快捷键 tooltip、disabled 态）；
-      我们没有。依赖 `navigationHistory`，属于非必要Navigation 功能。
+以下两项是**明确不做**的产品决策，不是待办；仅记录上游差异，避免后续重复评估：
+
+- **T3 Code 字标**：上游 `sidebar/SidebarChrome.tsx:182-220` 的 `SidebarBrand`
+  （`T3Wordmark` + 灰色 `Code`）位于顶部栏；我们的顶部栏只有窗口按钮 + 折叠按钮。
+  用户已判定为非必要，不实现。
+- **前进/后退导航**：上游 `sidebar/SidebarChrome.tsx:92-99`、`138-180` 的
+  `HistoryNavigationButton`（`ArrowLeftIcon` / `ArrowRightIcon`，带快捷键 tooltip 与 disabled 态）
+  依赖 `navigationHistory`；属于非必要 Navigation 功能，不实现。
+
+## 待对齐 / 已完成项
 - [x] **折叠按钮位置**：上游 `AppSidebarLayout.tsx:397-427` 把 `SidebarTrigger` 放在
       `data-sidebar-control` overlay（窗口三键右侧、侧边栏外），折叠后仍存在；
       已新增 root 顶层 `sidebar-control` overlay（`chrome::sidebar_control_overlay`），

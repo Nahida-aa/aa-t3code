@@ -376,11 +376,12 @@ fn thread_list_row(
                 // 对齐 SidebarThreadRow.tsx:398 的 EnvironmentMachineIcon size-3：
                 // 与 Settings 共用同一构造器，不写死 SERVER。
                 .child(
-                    crate::shared::environment_machine_icon::environment_machine_icon(
+                    crate::shared::environment_machine_icon::EnvironmentMachineIcon::new(
                         s.server_info.machine_kind,
-                        12.0,
-                        st.muted,
-                    ),
+                    )
+                    .size(12.0)
+                    .color(st.muted)
+                    .build(&theme::kit(&theme.palette)),
                 )
                 .child(
                     text(label.to_owned())

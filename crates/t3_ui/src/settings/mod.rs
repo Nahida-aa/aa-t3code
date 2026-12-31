@@ -695,7 +695,7 @@ pub(crate) fn resolve_environment_machine_kind(
 ) -> EnvironmentKind {
     parse_machine_kind(settings.and_then(|s| s.get("environmentIcon")))
         .or_else(|| parse_machine_kind(platform.get("machine")))
-        .unwrap_or(EnvironmentKind::Desktop)
+        .unwrap_or(EnvironmentKind::Server)
 }
 
 pub(crate) fn info_label(s: &AppState) -> String {
@@ -774,7 +774,7 @@ mod tests {
         );
         assert_eq!(
             resolve_environment_machine_kind(&serde_json::json!({}), None),
-            EnvironmentKind::Desktop
+            EnvironmentKind::Server
         );
         assert_eq!(EnvironmentKind::Client.icon().name, "app-window");
         assert_eq!(
@@ -800,7 +800,7 @@ mod tests {
             vec![
                 "server",
                 "cloud",
-                "linux",
+                "linux_tux",
                 "monitor",
                 "laptop",
                 "machine_mac_mini",

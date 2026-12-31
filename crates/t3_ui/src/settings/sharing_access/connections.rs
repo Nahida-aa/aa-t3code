@@ -13,7 +13,7 @@ use crate::settings::{
     SettingsMenu, SettingsSection, environments::rename_environment_dialog, send_settings_update,
     settings_row,
 };
-use crate::shared::environment_machine_icon::{EnvironmentKind, environment_machine_icon};
+use crate::shared::environment_machine_icon::{EnvironmentKind, EnvironmentMachineIcon};
 use crate::theme::{self, Palette};
 use aa_ui_rune::icons;
 use rune_kit::{Menu, MenuEntry, MenuItem, Placement};
@@ -93,6 +93,7 @@ fn menu_trigger(s: &AppState, p: Palette, layer: &mut Vec<El>) -> El {
     let Some(SettingsMenu::MachineMore { icon_open }) = &s.settings_menu else {
         return more_actions_button(p);
     };
+    let k = theme::kit(&p);
     let env_id = s.server_info.environment_id.clone();
     let known = s.env_catalog.is_pinned(&env_id);
     let in_catalog = s
@@ -137,7 +138,7 @@ fn menu_trigger(s: &AppState, p: Palette, layer: &mut Vec<El>) -> El {
             let id = kind.as_setting_str().unwrap_or("desktop").to_owned();
             let mut item = MenuItem::new(kind.label())
                 .key(format!("access-machine-icon-menu-option-{id}"))
-                .lead(environment_machine_icon(*kind, 14.0, p.icon_muted))
+                .lead(EnvironmentMachineIcon::new(*kind).build(&k))
                 // 上游 MenuRadioItem 用 data-checked:bg-foreground/[0.08] 表示选中，
                 // 不渲染 radio 圆点；MenuItem::selected 实现同款持久背景填充。
                 .selected(*kind == resolved);
@@ -166,11 +167,7 @@ fn menu_trigger(s: &AppState, p: Palette, layer: &mut Vec<El>) -> El {
     items.push(
         MenuItem::new("Icon")
             .key("access-machine-menu-option-icon")
-            .lead(environment_machine_icon(
-                s.server_info.machine_kind,
-                14.0,
-                p.icon_muted,
-            ))
+            .lead(EnvironmentMachineIcon::new(s.server_info.machine_kind).build(&k))
             .submenu(icon_entries, *icon_open)
             .on_submenu(|s: &mut AppState, open| {
                 if let Some(SettingsMenu::MachineMore { icon_open }) = &mut s.settings_menu {

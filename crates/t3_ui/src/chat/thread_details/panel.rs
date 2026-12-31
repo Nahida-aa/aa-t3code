@@ -1,21 +1,18 @@
-//! 线程详情内容面板（对齐上游 `ThreadDetailsPanel.tsx` 与 `ThreadDetailsItemsMenuItems`）。
+//! 线程详情内容面板（对齐上游 `ThreadDetailsPanel.tsx`）。
 //!
 //! 容器与双形态由 `card.rs`（`ThreadDetailsCard.tsx`）负责；本模块按 `density` 生成
-//! 区块行，并把显示项/顺序/可见性开关的持久化统一收口。
+//! 区块行，显示项勾选菜单由 `items_menu.rs` 统一收口。
 
-use rune::{Align, El, Side, Tx, text};
-use rune_kit::{PopupItem, PopupList};
+use rune::text;
+use rune_kit::PopupItem;
 use t3_shared::thread_details::{
-    THREAD_DETAILS_ITEMS, TaskStepStatus, ThreadDetailsData, ThreadDetailsDensity, UsageTone,
-    context_tone, current_task_step, format_context_tokens, format_duration, is_visible,
-    latest_task_steps, limit_tone, resolve_order, set_item_visibility, usage_limit_display_percent,
+    TaskStepStatus, ThreadDetailsData, ThreadDetailsDensity, UsageTone, context_tone,
+    current_task_step, format_context_tokens, format_duration, is_visible, latest_task_steps,
+    limit_tone, resolve_order, usage_limit_display_percent,
 };
 
-use crate::app::{AppState, persist_ui};
-use crate::chat::thread_details::card::{
-    CHOOSE_KEY, DETAILS_LIST_PADDING, ITEMS_MENU_KEY, POPOVER_KEY, VISIBILITY_KEY, details_divider,
-    details_kit, details_label, section,
-};
+use crate::app::AppState;
+use crate::chat::thread_details::card::{CHOOSE_KEY, details_divider, details_label, section};
 use crate::theme::Theme;
 
 const MAX_TEXT: usize = 72;
@@ -433,68 +430,4 @@ pub(crate) fn build_items(
     items.push(details_divider(theme, "divider-choose"));
     items.push(choose);
     items
-}
-
-/// 上游 `ThreadDetailsItemsMenuItems` 的 16 个勾选行 + `Reset to default`。
-/// 卡片与 Settings → Appearance → Interface 共用这一份列表构造器。
-pub(crate) fn items_menu_rows(s: &AppState, theme: &Theme) -> Vec<PopupItem> {
-    let mut items = vec![section("items-header", "Show in thread details", theme)];
-    for (id, label, _) in THREAD_DETAILS_ITEMS {
-        let checked = is_visible(&s.thread_details_prefs.items, id);
-        items.push(
-            PopupItem::new(format!("toggle-{id}"), *label)
-                .label_with(details_label(
-                    theme,
-                    label,
-                    format!("thread-details-item-{id}"),
-                ))
-                .trailing(
-                    text(if checked { "✓" } else { " " }.to_owned()).color(if checked {
-                        theme.palette.accent
-                    } else {
-                        theme.palette.muted
-                    }),
-                ),
-        );
-    }
-    items.push(details_divider(theme, "items-divider"));
-    items.push(
-        PopupItem::new("reset", "Reset to default").label_with(details_label(
-            theme,
-            "Reset to default",
-            "thread-details-reset",
-        )),
-    );
-    items
-}
-
-/// 上游 `RESET_THREAD_DETAILS_ITEMS` 与勾选切换的唯一实现。
-pub(crate) fn choose_items_action(s: &mut AppState, id: &str) {
-    if id == "reset" {
-        s.thread_details_prefs.items.clear();
-        s.thread_details_prefs.order.clear();
-    } else if let Some(item_id) = id.strip_prefix("toggle-") {
-        let visible = !is_visible(&s.thread_details_prefs.items, item_id);
-        set_item_visibility(&mut s.thread_details_prefs.items, item_id, visible);
-    }
-    persist_ui(s);
-}
-
-/// 上游 `ThreadDetailsItemsMenuItems`：显示项勾选列表，点击即时切换并持久化到 `UiPrefs`。
-pub(crate) fn items_menu(s: &AppState, theme: &Theme, layer: &mut Vec<El>) {
-    PopupList::<AppState>::new(ITEMS_MENU_KEY, CHOOSE_KEY)
-        .anchored(CHOOSE_KEY, Side::Bottom, Align::End, 4.0)
-        .width(320.0)
-        .max_height(440.0)
-        .padding(DETAILS_LIST_PADDING)
-        .open(true)
-        .label("Show in thread details")
-        .items(items_menu_rows(s, theme))
-        .exclude_dismiss_key(POPOVER_KEY)
-        .exclude_dismiss_key(VISIBILITY_KEY)
-        .on_choose(|s: &mut AppState, id: &str, _: &mut Tx| choose_items_action(s, id))
-        .on_close(|s: &mut AppState| {
-            s.thread_details_items_open = false;
-        })
-        .build(&details_kit(theme), layer);
 }

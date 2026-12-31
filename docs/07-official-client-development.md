@@ -1490,3 +1490,9 @@
       `AppState::settings_thread_details_menu_open` 管理开关并在关闭设置时复位。
       新增 `scripts/proof/appearance_thread_details.json` 与 `justfile` 第 53 条 proof，
       `check_tree.py` 补触发器尺寸/文案、项数联动与重置按钮断言。
+
+- [x] 将 `ThreadDetailsItemsMenuItems` 抽为独立模块 `chat/thread_details/items_menu.rs`
+      （2027-01-01）：`items_menu_rows` / `choose_items_action` / `items_menu` 从
+      `panel.rs` 迁入新模块，`mod.rs` 改为 re-export `items_menu`，`card.rs` 直接从
+      `items_menu` 引入弹层构造器；`panel.rs` 只保留按 `density` 生成区块行，
+      卡片与 Appearance 设置页共用同一份显示项菜单实现。

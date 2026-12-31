@@ -13,7 +13,8 @@ use t3_shared::thread_details::{
 };
 
 use crate::app::{AppState, TITLEBAR_H, persist_ui};
-use crate::chat::thread_details::panel::{build_items, items_menu};
+use crate::chat::thread_details::items_menu::items_menu;
+use crate::chat::thread_details::panel::build_items;
 use crate::theme::{Theme, kit};
 
 const TOGGLE_KEY: &str = "titlebar-thread-details-toggle";

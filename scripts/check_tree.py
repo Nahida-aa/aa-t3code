@@ -600,6 +600,26 @@ def main() -> int:
             f"Send 按钮应为 32pt 圆形（h-8 w-8 rounded-full）: {send}",
         )
         check("Send" not in texts, "composer 仍显示文字 Send 按钮，应改为箭头图标按钮")
+        check(
+            composer is not None and composer["rect"][3] >= 44.0,
+            "composer 输入框不是多行最小高度（2 行 44pt）",
+        )
+        send_arrow = next(
+            (
+                e
+                for e in elements
+                if e.get("role") == "icon"
+                and send.get("path", "") + "/" in e.get("path", "")
+            ),
+            None,
+        )
+        check(send_arrow is not None, "Send 按钮内缺少向上箭头图标")
+        if send_arrow is not None:
+            ar = send_arrow["rect"]
+            sr = send["rect"]
+            dx = (ar[0] + ar[2] / 2.0) - (sr[0] + sr[2] / 2.0)
+            dy = (ar[1] + ar[3] / 2.0) - (sr[1] + sr[3] / 2.0)
+            check(abs(dx) < 0.5 and abs(dy) < 0.5, f"Send 箭头图标未居中: dx={dx}, dy={dy}")
 
     a11y = data["accessibility"]
     a11y_nodes = {}

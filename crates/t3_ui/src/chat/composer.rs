@@ -11,6 +11,10 @@ use crate::theme;
 
 const SEND_BUTTON_SIZE: f32 = 32.0;
 const ARROW_ICON_SIZE: f32 = 14.0;
+/// 上游 `min-h-[round(up,calc(2lh+--spacing(2)),1px)]`（2 行 + 8pt）。
+const COMPOSER_MIN_HEIGHT: f32 = 44.0;
+/// 上游 `max-h-52`。
+const COMPOSER_MAX_HEIGHT: f32 = 208.0;
 
 pub(crate) fn composer(s: &AppState, theme: &theme::Theme) -> El {
     let p = theme.palette;
@@ -25,13 +29,16 @@ pub(crate) fn composer(s: &AppState, theme: &theme::Theme) -> El {
     )
     .key("composer")
     .grow(1.0)
-    .min_h(SEND_BUTTON_SIZE)
+    // 上游 `composer-tiptap`：`min-h-[2lh+8px]`、`max-h-52`（208pt）、多行。
+    .min_h(COMPOSER_MIN_HEIGHT)
+    .max_h(COMPOSER_MAX_HEIGHT)
     .padding(8.0)
     .radius(12.0)
     .color(p.fg)
     .placeholder(DEFAULT_COMPOSER_PLACEHOLDER, p.muted)
     .label("Message")
     .on_edit(|s: &mut AppState| &mut s.composer)
+    .animate_edit_layout()
     .on_key_preview(handle_composer_key)
     // Rune 文本框自身的 Return 提交也走同一套快捷键判定，避免 `mod-enter` 被绕过。
     .on_submit(|s: &mut AppState, tx: &mut Tx| {
@@ -54,7 +61,7 @@ pub(crate) fn composer(s: &AppState, theme: &theme::Theme) -> El {
         .key("send")
         .size(SEND_BUTTON_SIZE, SEND_BUTTON_SIZE)
         .shrink()
-        .items_center()
+        .center()
         .radius(999.0)
         .role("button")
         .label("Send")

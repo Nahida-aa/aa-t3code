@@ -1729,6 +1729,16 @@ mod tests {
             .expect("缺少 composer-surface");
         assert_eq!(surface.radius, 16.0, "composer 卡片应为 rounded-2xl");
 
+        let input = elements
+            .iter()
+            .find(|e| e.key.as_deref() == Some("composer"))
+            .expect("缺少 composer 输入框");
+        assert!(
+            input.rect[3] >= 44.0,
+            "composer 输入框应为多行（至少 2 行 44pt），实际 {}",
+            input.rect[3]
+        );
+
         let send = elements
             .iter()
             .find(|e| e.key.as_deref() == Some("send"))
@@ -1736,6 +1746,16 @@ mod tests {
         assert_eq!(send.rect[2], 32.0, "发送按钮宽度应为 32pt");
         assert_eq!(send.rect[3], 32.0, "发送按钮高度应为 32pt");
         assert_eq!(send.radius, 999.0, "发送按钮应为圆形");
+        let arrow = elements
+            .iter()
+            .find(|e| e.role == "icon" && e.path.starts_with(&format!("{}/", send.path)))
+            .expect("Send 按钮内缺少箭头图标");
+        let dx = (arrow.rect[0] + arrow.rect[2] / 2.0) - (send.rect[0] + send.rect[2] / 2.0);
+        let dy = (arrow.rect[1] + arrow.rect[3] / 2.0) - (send.rect[1] + send.rect[3] / 2.0);
+        assert!(
+            dx.abs() < 0.5 && dy.abs() < 0.5,
+            "发送图标未居中: dx={dx}, dy={dy}"
+        );
         let p = rt.split().1.state.theme(true).palette;
         assert_eq!(send.fill, p.action, "可发送时按钮底色应为 message-action");
         let (x, y) = (

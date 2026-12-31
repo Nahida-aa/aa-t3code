@@ -1130,3 +1130,12 @@
       移除对 `s.settings_open` 的依赖（设置导航有独立的 `settings-header` / `SettingsBreadcrumb`，
       不替换主标题栏面包屑）。proof 全局断言同步更新为面包屑结构与无应用名前缀，
       `docs/t3code/titlebar/{components,todo}.md` 同步。
+
+- [x] 拆分 Settings → Appearance / General 模块（2026-12-31）：按用户新建的目录将
+      `appearance.rs` / `general.rs` 拆为 `appearance/{color_scheme,themes,interface,typography,mod}.rs`
+      与 `general/{sidebar,display,notifications,confirmations,privacy_telemetry,mod}.rs`；
+      上游 `GeneralSettingsPanel`（`SettingsPanels.tsx:887`）的 Notifications / Confirmations /
+      Privacy & telemetry 三段因 `AppState` 尚未接入对应字段，仅保留带上游出处与接线说明的预留模块
+      （无死代码、无假 UI）。新增 `docs/t3code/settings/{appearance,general}/{components,todo}.md`，
+      同步 `.agents/repo-map.md`、`docs/08-ui-parity-review-checklist.md`、`docs/README.md`。
+      全量 `just prove` 通过（head.png + 35 条 --script 断言）。

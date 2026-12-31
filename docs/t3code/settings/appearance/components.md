@@ -118,3 +118,53 @@
      与 `AdvancedSettings::targetIds`：命中 Prompt / Terminal 字体时打开并持久化 `typography_advanced_open`
      与 `separate_fonts`；命中 Separate fonts / Font smoothing 时仅展开 Advanced 折叠。
    - 当前搜索框只按 section 过滤导航（尚无逐条设置结果的页面内滚动跳转），因此联动在输入搜索词时触发。
+
+### 3.2 逐项复查剩余差异（对照上游全部 Typography 源文件）
+
+上游基准：`TypographySettings.tsx`、`FontFamilyPicker.tsx`、`SettingsFontPreviews.tsx`、
+`settingsLayout.tsx`、`settingsSearch.ts`、`appearanceFonts.ts`。以下按影响排序：
+
+**A. 结构性偏差（优先修）**
+
+1. `Advanced` 折叠与 `Separate fonts` 被错误耦合（`typography.rs` `advanced_settings_row`）：
+   上游两者独立——展开 `Advanced` 只露出未勾选的 `Separate fonts` + `FontSmoothingRow`，
+   必须拨 `Separate fonts` 才切四行；关闭 `Separate fonts` 只回两行，不关闭 Advanced 折叠。
+   当前点击 `Advanced` 标题直接置 `separate_fonts = true`，关闭 `Separate fonts` 又折叠 Advanced；
+   且该 `on_press` 未调用 `persist_ui`，通过标题开启的 `separate_fonts` 不会持久化。
+2. 三个开关行多出标题与多余 reset：`WordWrapRow` / `SeparateFontsRow` / `FontSmoothingRow`
+   上游均不传 `title`（`<h3>` 留空 `min-h-5`），仅显示描述；`SeparateFontsRow` 无 `resetAction`，
+   `WordWrapRow` / `FontSmoothingRow` 才有 reset。当前三行都显示标题，且 Separate fonts 多一个 reset。
+3. `settings/mod.rs` 的 `Appearance` 搜索词缺全部 Typography 关键词
+   （`typography font family size monospace prompt code terminal word wrap grayscale smoothing`），
+   搜 `prompt font` / `monospace` / `font smoothing` 显示 `No settings found`，
+   导致已实现的 `reveal_advanced_for_search` 无法经由搜索结果触达 Appearance。
+
+**B. 输入与 Picker 行为差异**
+
+4. `aria-invalid` 触发时机：上游 `aria-invalid = draftPending`（`draftSettled && draftTrimmed !== trimmed`），
+   仅在 400ms 提交被拒后标红；当前打字过程中即把未完成的字体名判为 invalid 并标红。
+5. Escape 吞掉范围：上游仅在 `draftTrimmed !== trimmed || (!draftSettled && draft !== value)` 时拦截；
+   当前只要 `pending_for.is_some()` 就拦截，草稿等于已保存值时也会阻止 Escape 关闭设置页。
+6. Combobox 非等宽项：上游列出全部字体，选中非等宽时弹 toast
+   （`"X" isn't monospace` / `Code and terminal need a fixed-width font, so the current font was kept.`）
+   并保留原值；当前直接 `disabled(true)` 置灰，无 toast 且无法聚焦。
+7. Combobox 默认项缺 `default` 徽标：上游 `renderItem` 在默认项右侧显示 `default` 小字 + 选中勾；
+   当前 `render_option` 只渲染字体名。
+8. 字体输入框细节：上游 `placeholder={defaultFamily}`、`aria-label="${title} family"`；
+   当前写死 `System default` / `System monospace` 且 label 为 `spec.title`。
+   上游 `cssFontFamilies` 支持逗号分隔字体栈，当前 `FontCatalog::is_available` 仅整串匹配。
+9. Prompt 行的 `defaultFamily` 应为 `settings.fontFamilySans.trim() || sans`；
+   当前恒用系统 sans 默认标签，忽略 Interface 自定义字体。
+
+**C. 预览细节**
+
+10. 简单模式 Prompt 预览字号：上游 `--font-size-prompt` 在 non-advanced 下为 `var(--text-sm)` = 14pt；
+    当前用了 `s.interface_font_size`（默认 16pt）。另上游四行 `FontSettingsGroup` 不带预览，
+    仅两行 `SimpleFontRows` 带；当前四行模式仍逐行附预览。
+11. 预览容器：上游 `CodeFontPreview` / `TerminalFontPreview` 是两张独立卡片，当前合并进一个 `preview_box`。
+
+**D. 平台差异 / 可接受简化**
+
+- 枚举来源：上游浏览器 Local Font Access API（需用户手势授权），本端 `aa_font_enum` 直接 `fontdb` 扫描，无权限流程。
+- 无 IME `isComposing` / `keyCode === 229` 守卫，无 `spellCheck=false` / `autoComplete=off`（Rune `text_input` 未暴露）。
+- 真正的终端模拟视图未落地，`font_size_terminal` / `font_family_terminal` 目前只作用于设置预览与 `ACTIVE_FONTS.terminal`。

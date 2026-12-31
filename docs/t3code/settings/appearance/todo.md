@@ -38,3 +38,20 @@
 - [ ] **滑块控件**：上游 Contrast / Glass / panelAnimationDuration 使用带进度填充的
       range slider；当前为 `number_stepper`。
 - [x] **各行 `SettingResetButton`**：`resetAction` 与默认值复位（通用机制见 [reset-button.md](../reset-button.md)）；已接入 Interface 5 行与 Typography 字体行。
+
+### Typography 逐项复查剩余差异（详见 [components.md](components.md) §3.2）
+
+- [ ] **A1 解耦 Advanced 折叠与 Separate fonts**，并让 `Advanced` 标题切换也调用 `persist_ui`。
+- [ ] **A2 三行开关去标题**：Word wrap / Separate fonts / Font smoothing 仅显示描述；
+     移除 Separate fonts 多余的 reset 按钮。
+- [ ] **A3 补全 Appearance 搜索词**：`typography font family size monospace prompt code terminal
+     word wrap grayscale smoothing separate`，使搜索结果能进入 Appearance 并触发 `reveal_advanced_for_search`。
+- [ ] **B4 `aria-invalid` 改为仅提交被拒后标红**（对齐 `draftPending`）。
+- [ ] **B5 Escape 仅在草稿与已保存值不同时拦截**。
+- [ ] **B6 Combobox 非等宽项允许选择并弹 toast 拒绝**（替代 disabled），保留原值。
+- [ ] **B7 Combobox 默认项显示 `default` 徽标**。
+- [ ] **B8 字体输入框 placeholder 用 `default_family`、`aria-label` 用 `${title} family`、
+     支持逗号分隔字体栈校验**。
+- [ ] **B9 Prompt 行 `defaultFamily` 跟随当前 Interface 字体**。
+- [ ] **C10 简单模式 Prompt 预览字号改 14pt；四行模式不附预览**。
+- [ ] **C11 代码与终端预览拆成两张独立卡片**。

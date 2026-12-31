@@ -1,0 +1,59 @@
+# 终端对齐清单
+
+上游基准见 [components.md](./components.md)，全部为源码事实。
+按 `契约 → client-runtime 状态机 → 渲染后端 → UI → 验证` 推进，不做额外设计决策。
+
+## 已完成
+
+- [x] 上游终端实现梳理与术语/分层记录（契约、client-runtime、Ghostty WASM、UI）。
+
+## 待对齐
+
+### 1. 契约（`crates/t3_contracts`）
+
+- [ ] `terminal.rs`：7 个 RPC 的输入/输出类型与 `subscribeTerminalMetadata` 事件类型
+      （对齐 `packages/contracts/src/terminal.ts` 与 `rpc.ts:2212-2247`）：
+      `TerminalOpenInput` / `TerminalObserveInput` / `TerminalAttachInput` /
+      `TerminalWriteInput` / `TerminalResizeInput` / `TerminalClearInput` / `TerminalCloseInput`，
+      `TerminalSessionSnapshot` / `TerminalSummary` / `TerminalAttachStreamEvent` /
+      `TerminalMetadataStreamEvent` / `TerminalError`。
+- [ ] 常量与纯逻辑：`DEFAULT_TERMINAL_ID`、`DEFAULT_MAX_TERMINAL_BUFFER_BYTES`、
+      `TERMINAL_WRITE_MAX_LENGTH = 65536`、括号粘贴标记、
+      `chunk_terminal_write`（不切代理对）、`terminal_write_phase`、
+      `terminal_sequence_state_after` / `terminal_sequence_end` /
+      `skip_terminal_snapshot_continuation` / `retained_terminal_history`、
+      `retain_terminal_snapshot_history`。
+- [ ] 单测：对齐 `packages/contracts/src/terminal.test.ts` 的转义序列截断与写分块用例。
+
+### 2. 运行时（`crates/t3_client`）
+
+- [ ] 终端 RPC 发送与订阅流：`terminal.open` / `attach` / `observe` / `write` /
+      `resize` / `clear` / `close` / `subscribeTerminalMetadata`。
+- [ ] `TerminalBufferState` / `TerminalOutputState` 纯折叠逻辑与增量游标
+      （`afterSequence` + `sessionGeneration` + `after_sequence` 回退全量快照）。
+- [ ] 生命周期调度：按 `(environmentId, threadId)` 串行 open/clear/close、
+      resize latest 合并、64 项 LRU 缓存、pending-open 竞态处理、
+      attachLaunchSignature 与 `resume` 判定。
+- [ ] 权限门控：`terminal:read` / `terminal:operate`（`AuthTerminalOperateScope`）。
+- [ ] 输入写队列与粘贴分块、括号粘贴与 `expectedPid` 条件写。
+
+### 3. 渲染后端（需按 Rune 能力确定）
+
+- [ ] 确定 Rune 端终端渲染方案（Canvas/WASM 或原生文本网格），
+      对齐 `GhosttyTerminalCore` 的 VT 解析、cell 网格、主题色、光标与滚动。
+- [ ] 键盘编码（`keyCodes.ts`）、鼠标/滚轮/选择/复制、链接提取与命中
+      （`links.ts`）、查找高亮、字体加载与 Nerd Font 符号回退。
+- [ ] 每个终端独立实例并在关闭时释放（WASM 内存不可收缩）。
+
+### 4. UI（`crates/t3_ui`）
+
+- [ ] 终端抽屉（水平/垂直分屏、新终端、切换、关闭确认、焦点管理）
+      与右面板持久化终端；`TerminalViewport` 在多个入口复用唯一构造器。
+- [ ] 时间线命令输出壳 `ShellCommandBlock`、终端上下文 chip 与 composer 导入。
+- [ ] Provider 认证终端与设置页字体预览。
+
+### 5. 验证门槛
+
+- [ ] 契约/折叠纯逻辑单测 + 真实 dev server 的 `just e2e` 终端用例。
+- [ ] UI 改动补 `--script` proof 断言，`just check` + `just prove` 全绿。
+- [ ] 同步 `docs/07-official-client-development.md` 与 `docs/08-ui-parity-review-checklist.md`。

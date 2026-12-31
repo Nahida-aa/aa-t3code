@@ -122,7 +122,9 @@
 ### 3.2 逐项复查剩余差异（对照上游全部 Typography 源文件）
 
 上游基准：`TypographySettings.tsx`、`FontFamilyPicker.tsx`、`SettingsFontPreviews.tsx`、
-`settingsLayout.tsx`、`settingsSearch.ts`、`appearanceFonts.ts`。以下按影响排序：
+`settingsLayout.tsx`、`settingsSearch.ts`、`appearanceFonts.ts`。以下按影响排序；
+A/B/C 共 11 项现已全部按对应实现修复（B6 的 toast 以行内 `role="alert"` 呈现，
+折叠态按上游不持久化），D 为平台差异与可接受简化。
 
 **A. 结构性偏差（优先修）**
 

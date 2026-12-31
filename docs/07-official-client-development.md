@@ -1127,5 +1127,6 @@
       重写：移除 `aa-t3code` 应用名前缀与 `projects[0]` 猜测，改为当前线程自身 `projectId`
       派生的 14pt 项目图标（`project_tile_for` 唯一入口）+ muted 项目名 + `/` + foreground
       当前线程标题（14pt/500、truncate），间距 12pt（`sm:gap-3`），分隔符 `icon_muted`；
-      设置页保留 `settings-breadcrumb`。proof 全局断言同步更新为面包屑结构与无应用名前缀，
+      移除对 `s.settings_open` 的依赖（设置导航有独立的 `settings-header` / `SettingsBreadcrumb`，
+      不替换主标题栏面包屑）。proof 全局断言同步更新为面包屑结构与无应用名前缀，
       `docs/t3code/titlebar/{components,todo}.md` 同步。

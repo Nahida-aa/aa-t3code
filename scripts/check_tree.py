@@ -77,12 +77,17 @@ def main() -> int:
     # 窗口三按钮由 Rune 的 own_frame 按桌面 button-layout 绘制，不在视图树内；
     # 不再断言自绘的 minimize/maximize/fullscreen（那会造成重复按钮）。
     check("aa-t3code" not in texts, "标题栏面包屑不应出现应用名前缀（对齐上游 ChatHeader）")
-    if "settings-breadcrumb" not in by_key:
-        check("titlebar-breadcrumb" in by_key, "缺少真实面包屑 titlebar-breadcrumb")
-        check("titlebar-breadcrumb-current" in by_key, "缺少面包屑当前线程标题")
-        if "New thread" in texts:
-            check("titlebar-breadcrumb-project" in by_key, "缺少面包屑项目段")
-            check("titlebar-breadcrumb-separator" in by_key, "缺少面包屑分隔符")
+    check("titlebar-breadcrumb" in by_key, "缺少真实面包屑 titlebar-breadcrumb")
+    check("titlebar-breadcrumb-current" in by_key, "缺少面包屑当前线程标题")
+    check(
+        ("titlebar-breadcrumb-project" in by_key)
+        == ("titlebar-breadcrumb-separator" in by_key),
+        "面包屑项目段与分隔符应成对出现",
+    )
+    if not new_thread:
+        check("titlebar-breadcrumb-project" in by_key, "缺少面包屑项目段")
+    else:
+        check("titlebar-breadcrumb-project" not in by_key, "未选中线程时不应显示面包屑项目段")
     chrome_texts = [
         e.get("text", "")
         for e in elements

@@ -51,14 +51,16 @@ root
 - 真实面包屑对齐上游 [ChatHeader.tsx:305](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/chat/ChatHeader.tsx:305)
   与 [WorkspaceBreadcrumb.tsx:11](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/WorkspaceBreadcrumb.tsx:11)
   （`text-sm font-medium` = 14pt / 500，`gap-2 sm:gap-3` = 12pt）：
-  1. `s.settings_open` 时显示 `settings-breadcrumb`：`Settings`（`t.text`，truncate）；
-  2. 否则显示 `titlebar-breadcrumb`（`min_w(0).grow(1)`），有选中线程时先渲染
+  1. `titlebar-breadcrumb`（`min_w(0).grow(1)`）：有选中线程时先渲染
      `titlebar-breadcrumb-project`：唯一入口 `project_tile_for` 的 14pt 项目图标
-     （`gap-1.5` = 6pt）+ `titlebar-breadcrumb-project` 的项目名（`t.text_secondary`，truncate，
+     （`gap-1.5` = 6pt）+ 项目名（`t.text_secondary`，truncate，
      来自选中线程自身的 `projectId`，不猜 `projects[0]`），后接
      `titlebar-breadcrumb-separator`（`/`，`t.icon_muted`）；
-  3. 最后 `titlebar-breadcrumb-current`：当前线程 `ThreadRow.title`（`t.text`，truncate，
+  2. 最后 `titlebar-breadcrumb-current`：当前线程 `ThreadRow.title`（`t.text`，truncate，
      `grow(1)`），无选中时为 `New Thread`。
+  - 标题栏与设置导航无关：设置页有独立的 `settings-header` / `SettingsBreadcrumb`
+    （[settings/mod.rs:425](/home/aa/repos/ade_ls/aa-t3code/crates/t3_ui/src/settings/mod.rs:425)），
+    打开设置不替换主标题栏面包屑（与上游一致）。
   - 上游 `ChatHeader` 还有 `From <env>` 链接来源徽标、父线程 `originTitle`、双击重命名与
     线程 action 菜单、`GuestShareIndicator`；这些依赖本客户端尚未接入的数据/能力，见 `todo.md`。
   - 不显示应用名前缀、连接或同步状态文案（proof 明确断言）。
@@ -143,7 +145,7 @@ root
 
 ## 8. proof 断言覆盖（`scripts/check_tree.py`）
 
-- 全局：`titlebar` 高度 34；无 `aa-t3code` 应用名前缀；设置页外断言
+- 全局：`titlebar` 高度 34；无 `aa-t3code` 应用名前缀；断言
   `titlebar-breadcrumb` / `titlebar-breadcrumb-current`（有选中线程时再断言
   `titlebar-breadcrumb-project` 与 `titlebar-breadcrumb-separator`）及 `New thread` 文案；
   不含「已连接/未连接/已同步」；`right-panel-toggle` 存在；窗口按钮默认无背景色。

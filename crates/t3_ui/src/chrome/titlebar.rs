@@ -119,21 +119,6 @@ pub(crate) fn titlebar(s: &AppState, _cx: &Cx<AppState>, theme: &theme::Theme) -
             window_buttons::side_width(s.window_control_layout, true) + 4.0
         })
         .gap(6.0)
-        .child(if s.settings_open {
-            row()
-                .key("settings-breadcrumb")
-                .min_w(0.0)
-                .grow(1.0)
-                .items_center()
-                .child(
-                    text("Settings")
-                        .font(breadcrumb_font())
-                        .color(t.text)
-                        .truncate()
-                        .min_w(0.0),
-                )
-        } else {
-            thread_breadcrumb(s, theme)
-        })
+        .child(thread_breadcrumb(s, theme))
         .children(trailing)
 }

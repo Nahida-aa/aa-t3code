@@ -545,7 +545,7 @@ fn detail_description(listing: &ProviderModelListing) -> &'static str {
     }
 }
 
-pub(super) fn view(s: &AppState, item: &crate::settings::providers::ProviderRow, p: Palette) -> El {
+pub(crate) fn view(s: &AppState, item: &crate::settings::providers::ProviderRow, p: Palette) -> El {
     let k = theme::kit(&p);
     let live = s
         .provider_snapshot

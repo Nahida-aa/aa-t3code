@@ -130,7 +130,7 @@ fn request_provider_auth(
     s.status = status.to_owned();
 }
 
-pub(super) fn view(
+pub(crate) fn view(
     s: &AppState,
     item: &ProviderRow,
     provider: Option<&ServerProvider>,

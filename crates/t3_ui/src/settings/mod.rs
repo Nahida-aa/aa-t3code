@@ -6,7 +6,6 @@
 //! `load_balancing`。
 
 mod appearance;
-mod background_activity;
 mod environments;
 mod general;
 mod maintenance;
@@ -623,7 +622,7 @@ pub fn build_dialog(s: &AppState, theme: &theme::Theme, layer: &mut Vec<El>) {
     display_select_menu(s, p, layer);
     layer.extend(page_overlays);
     local_env_confirm_dialog(s, p, layer);
-    background_activity::dialog(s, p, layer);
+    maintenance::background_activity::dialog(s, p, layer);
 }
 
 /// 初始设置状态（供 `base_state` 构造）。

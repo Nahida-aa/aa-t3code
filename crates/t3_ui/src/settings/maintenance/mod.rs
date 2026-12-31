@@ -1,9 +1,10 @@
 //! Settings → Maintenance：Updates / Background / Diagnostics（对齐 t3code `MaintenanceSettingsPanel`）。
 
+pub(crate) mod background_activity;
+
 use rune::{El, Tx, col};
 
 use crate::app::AppState;
-use crate::settings::background_activity;
 use crate::settings::primitives::{
     settings_page_container, settings_row, settings_section, switch_el_default,
 };

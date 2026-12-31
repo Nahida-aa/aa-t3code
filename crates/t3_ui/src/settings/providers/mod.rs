@@ -4,12 +4,12 @@
 //! 与启用/关闭开关（通过 `server.updateSettings` 的 `providerInstanceMutation` 写回）。
 //! 新增 provider、登录/安装、模型偏好编辑等后续接入。
 
-mod add_provider;
 mod advanced;
-mod appearance;
-mod authentication;
 mod environment;
-mod models;
+#[allow(clippy::module_inception)] // 按约定保留 providers/providers 子模块布局
+mod providers;
+
+use self::providers::{add_provider, appearance, authentication, models};
 
 pub(crate) use environment::EnvironmentDraftRow;
 

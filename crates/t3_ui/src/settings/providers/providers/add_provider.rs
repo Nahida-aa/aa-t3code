@@ -9,8 +9,8 @@ use rune::{El, Tx, col, el, icon, row, text, text_input};
 use rune_kit::{ColorPicker, Hsv, Popover, headless};
 use t3_contracts::provider::ProviderInstanceConfig;
 
+use super::super::provider_driver_icon;
 use super::appearance::normalize_accent_color;
-use super::provider_driver_icon;
 use crate::app::AppState;
 use crate::settings::primitives::selection_color;
 use crate::settings::send_settings_update;
@@ -132,7 +132,7 @@ fn reset_form(s: &mut AppState, driver: &str) {
     s.provider_add_error.clear();
 }
 
-pub(super) fn open(s: &mut AppState) {
+pub(crate) fn open(s: &mut AppState) {
     s.provider_add_open = true;
     reset_form(s, "codex");
 }
@@ -154,7 +154,7 @@ fn submit(s: &mut AppState) {
     s.provider_snapshot
         .instances
         .insert(id.clone(), instance.clone());
-    super::select_provider_instance(s, &id);
+    super::super::select_provider_instance(s, &id);
     s.provider_add_open = false;
     s.provider_add_color_open = false;
     s.provider_add_error.clear();
@@ -257,7 +257,7 @@ fn field_row(key: &str, label: &str, hint: Option<&str>, control: El, p: Palette
         .child(content)
 }
 
-pub(super) fn dialog(s: &AppState, p: Palette, layer: &mut Vec<El>) {
+pub(crate) fn dialog(s: &AppState, p: Palette, layer: &mut Vec<El>) {
     if !s.provider_add_open {
         return;
     }

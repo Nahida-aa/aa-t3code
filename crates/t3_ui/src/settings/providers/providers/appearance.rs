@@ -16,7 +16,7 @@ use aa_ui_rune::icons;
 
 const FALLBACK_ACCENT: &str = "#2563eb";
 
-pub(super) fn normalize_accent_color(raw: &str) -> Option<String> {
+pub(crate) fn normalize_accent_color(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.len() == 7
         && trimmed.starts_with('#')
@@ -53,7 +53,7 @@ fn instance_with_accent_color(
     next
 }
 
-pub(super) fn persist_instance(
+pub(crate) fn persist_instance(
     s: &mut AppState,
     instance_id: &str,
     next: ProviderInstanceConfig,
@@ -101,7 +101,7 @@ fn save_accent_color(s: &mut AppState, instance_id: &str, driver: &str, raw: Opt
     );
 }
 
-pub(super) fn view(s: &AppState, item: &ProviderRow, p: Palette, overlays: &mut Vec<El>) -> El {
+pub(crate) fn view(s: &AppState, item: &ProviderRow, p: Palette, overlays: &mut Vec<El>) -> El {
     let k = theme::kit(&p);
     let instance = s.provider_snapshot.instances.get(&item.instance_id);
     let accent = instance

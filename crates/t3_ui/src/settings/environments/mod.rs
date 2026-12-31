@@ -10,7 +10,7 @@ mod this_app;
 pub use self::environments::EnvironmentKind;
 #[cfg(test)]
 pub(crate) use self::environments::map;
-pub(crate) use self::environments::{env_action_button, env_more_menu};
+pub(crate) use self::environments::{dialogs as env_dialogs, env_action_button, env_more_menu};
 pub(crate) use self::this_app::confirm_dialog as local_env_confirm_dialog;
 #[cfg(test)]
 pub(crate) use self::this_app::{local_env_confirm_copy, local_env_description};

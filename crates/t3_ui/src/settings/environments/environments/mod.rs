@@ -1,12 +1,14 @@
 //! Settings → Environments 的 `Environments` 区块：环境列表/地图、添加/重命名、
 //! Load balancing 与 Pull request sharing。地图视图在 `map.rs`。
 
+pub(crate) mod add_environment_dialog;
 pub(crate) mod map;
+pub(crate) mod rename_environment_dialog;
 
 use super::super::EnvironmentsView;
 use crate::settings::{SETTINGS_PAGE_W, info_label};
 use rune::tok::type_;
-use rune::{Color, El, TextEdit, TextStyle, Tx, col, el, icon, row, text, text_input};
+use rune::{Color, El, Tx, col, el, icon, row, text};
 use rune_kit::{PopupItem, PopupList};
 
 use crate::settings::load_balancing::{
@@ -14,14 +16,12 @@ use crate::settings::load_balancing::{
 };
 use crate::settings::{
     GROUP_HEADING, ROW_DESC, ROW_TITLE, environment_row_shell, folded_settings_section,
-    selection_color, settings_row, settings_section, settings_section_with_title_action,
-    styled_action_button, switch_el,
+    selection_color, settings_section_with_title_action, styled_action_button, switch_el,
 };
 use crate::theme::{self, Palette};
 use aa_ui_rune::icons;
 
-use crate::app::{AppState, connect, persist_client_settings, persist_env_catalog};
-use t3_client::platform::storage_document::StoredTarget;
+use crate::app::{AppState, persist_client_settings, persist_env_catalog};
 
 /// t3code `EnvironmentRow`：`grid-cols-[auto_minmax(0,1fr)_auto]`、
 /// 机器图标 + 名称/副标题 + 右侧操作（Pin、Switch、更多）。
@@ -172,17 +172,7 @@ pub(crate) fn env_more_menu(s: &AppState, p: Palette, layer: &mut Vec<El>) {
         .items(items)
         .on_choose(move |s: &mut AppState, id: &str, _: &mut Tx| {
             if id == "rename" {
-                let target = s
-                    .env_catalog
-                    .targets
-                    .iter()
-                    .find(|t| t.environment_id == env_id)
-                    .cloned();
-                if let Some(target) = target {
-                    s.env_rename_id = Some(target.environment_id);
-                    s.env_rename.text = target.label;
-                    s.env_rename.set_caret(s.env_rename.text.len());
-                }
+                rename_environment_dialog::open_from_menu(s, &env_id);
             } else if id == "remove" {
                 s.env_catalog.remove_target(&env_id);
                 persist_env_catalog(s);
@@ -202,44 +192,10 @@ pub(crate) fn env_action_button(
     styled_action_button(key, label, 10.0, p.border, p, handler)
 }
 
-pub(crate) fn env_text_field(
-    key: &'static str,
-    label: &'static str,
-    placeholder: &'static str,
-    field: &TextEdit,
-    select: fn(&mut AppState) -> &mut TextEdit,
-    p: Palette,
-) -> El {
-    col()
-        .key(format!("{key}-field"))
-        .w_full()
-        .gap(6.0)
-        .child(
-            text(label.to_owned())
-                .font(theme::ui_font(type_::LABEL, false))
-                .color(p.muted)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        )
-        .child(
-            row()
-                .w_full()
-                .h(32.0)
-                .px(10.0)
-                .radius(6.0)
-                .border(1.0, p.input)
-                .items_center()
-                .child(
-                    text_input(field, TextStyle::new(13.0, 400.0))
-                        .key(key)
-                        .single_line()
-                        .grow(1.0)
-                        .color(p.fg)
-                        .placeholder(placeholder, p.muted)
-                        .label(label)
-                        .on_edit(select),
-                ),
-        )
+/// Environments 页面挂载的两个模态（`AddEnvironmentDialog` / `RenameEnvironmentDialog`）。
+pub(crate) fn dialogs(s: &AppState, p: Palette, layer: &mut Vec<El>) {
+    add_environment_dialog::dialog(s, p, layer);
+    rename_environment_dialog::dialog(s, p, layer);
 }
 
 /// t3code `ToggleGroup variant="segmented" size="segmented"`（Map / List 切换）：
@@ -301,7 +257,7 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
         .hover(p.hover)
         .role("button")
         .label("Add environment")
-        .on_press(|s: &mut AppState, _: &mut Tx| s.env_add_open = !s.env_add_open)
+        .on_press(|s: &mut AppState, _: &mut Tx| add_environment_dialog::open(s))
         .child(icon(&icons::PLUS_1, 14.0).color(p.fg))
         .child(
             text("Add environment")
@@ -407,125 +363,6 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
         p,
     );
     let mut sections = vec![env_section];
-
-    if s.env_add_open {
-        let mut add_rows = vec![
-            env_add_dialog_inputs(s, p),
-            settings_row(
-                "env-add-actions",
-                "Connection",
-                "Pair another environment to this client.",
-                None,
-                Some(env_action_button(
-                    "env-add-submit",
-                    "Add environment",
-                    p,
-                    |s: &mut AppState, _: &mut Tx| match t3_client::onboarding::pair_remote_host(
-                        &s.env_host.text,
-                        &s.env_pairing_code.text,
-                    ) {
-                        Ok(result) => {
-                            let is_first = s.env_catalog.targets.is_empty();
-                            s.env_catalog.upsert_target(StoredTarget {
-                                environment_id: result.environment_id.clone(),
-                                label: result.label,
-                                http_base_url: result.http_base_url,
-                            });
-                            if is_first {
-                                s.env_catalog.set_pinned(&result.environment_id, true);
-                            }
-                            persist_env_catalog(s);
-                            s.env_add_open = false;
-                            s.env_error.clear();
-                            s.env_host.text.clear();
-                            s.env_pairing_code.text.clear();
-                        }
-                        Err(error) => s.env_error = error,
-                    },
-                )),
-                p,
-            ),
-            settings_row(
-                "env-add-connect-row",
-                "Current server",
-                "Reconnect to the configured t3code server.",
-                None,
-                Some(env_action_button(
-                    "settings-connect",
-                    "Connect",
-                    p,
-                    |s: &mut AppState, _: &mut Tx| connect(s),
-                )),
-                p,
-            ),
-        ];
-        if !s.env_error.is_empty() {
-            add_rows.push(
-                row().key("env-add-error").w_full().px(16.0).py(8.0).child(
-                    text(s.env_error.clone())
-                        .font(theme::ui_font(type_::LABEL, false))
-                        .color(p.destructive)
-                        .selectable(true)
-                        .selection_color(selection_color(p)),
-                ),
-            );
-        }
-        sections.push(settings_section(
-            "env-add-section",
-            "Add Environment",
-            None,
-            add_rows,
-            p,
-        ));
-    }
-
-    if let Some(rename_id) = s.env_rename_id.clone() {
-        sections.push(settings_section(
-            "env-rename-section",
-            "Rename environment",
-            None,
-            vec![settings_row(
-                "env-rename-row",
-                "Name",
-                "The name shown for this environment.",
-                None,
-                Some(
-                    row()
-                        .gap(8.0)
-                        .child(
-                            text_input(&s.env_rename, TextStyle::new(13.0, 400.0))
-                                .key("env-rename-input")
-                                .single_line()
-                                .w(220.0)
-                                .color(p.fg)
-                                .label("Name")
-                                .on_edit(|s: &mut AppState| &mut s.env_rename),
-                        )
-                        .child(env_action_button(
-                            "env-rename-save",
-                            "Save",
-                            p,
-                            move |s: &mut AppState, _: &mut Tx| {
-                                let name = s.env_rename.text.trim().to_owned();
-                                if !name.is_empty()
-                                    && let Some(target) = s
-                                        .env_catalog
-                                        .targets
-                                        .iter_mut()
-                                        .find(|t| t.environment_id == rename_id)
-                                {
-                                    target.label = name;
-                                    persist_env_catalog(s);
-                                }
-                                s.env_rename_id = None;
-                            },
-                        )),
-                ),
-                p,
-            )],
-            p,
-        ));
-    }
 
     // t3code `LoadBalancingSettings`：组件在 `t3_ui`，宿主只负责环境数据与持久化回调。
     let lb_environments: Vec<LoadBalancingEnvironment> = targets
@@ -692,42 +529,6 @@ pub(crate) fn env_group_heading(key: &'static str, title: &'static str, p: Palet
         .child(
             text(title.to_owned())
                 .font(theme::ui_font(GROUP_HEADING, false))
-                .color(p.muted)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        )
-}
-
-pub(crate) fn env_add_dialog_inputs(s: &AppState, p: Palette) -> El {
-    col()
-        .key("env-add-fields")
-        .w_full()
-        .gap(6.0)
-        .child(
-            row()
-                .key("env-add-field-row")
-                .w_full()
-                .gap(12.0)
-                .child(col().grow(1.0).min_w(0.0).child(env_text_field(
-                    "env-host-input",
-                    "Host",
-                    "backend.example.com",
-                    &s.env_host,
-                    |s| &mut s.env_host,
-                    p,
-                )))
-                .child(col().w(160.0).child(env_text_field(
-                    "env-pairing-input",
-                    "Pairing code",
-                    "PAIRCODE",
-                    &s.env_pairing_code,
-                    |s| &mut s.env_pairing_code,
-                    p,
-                ))),
-        )
-        .child(
-            text("Paste a full pairing URL here to fill both fields automatically.")
-                .font(theme::ui_font(TextStyle::new(10.0, 400.0), false))
                 .color(p.muted)
                 .selectable(true)
                 .selection_color(selection_color(p)),

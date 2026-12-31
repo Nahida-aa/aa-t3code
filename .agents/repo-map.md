@@ -54,7 +54,9 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `settings/appearance.rs` | Appearance 页（主题/对比度/Typography） | 字体族行走 `font_family_row` |
 | `settings/environments/mod.rs` | Environments 页面组合（`env-page`）：`This app` 区块 + `Environments` 区块；定义 `EnvironmentsView`（`map`/`list` 偏好解析） | |
 | `settings/environments/this_app.rs` | `This app` 区块：本机环境开关、说明文案与确认弹窗（`local_env_description` / `local_env_confirm_copy` / `confirm_dialog`） | |
-| `settings/environments/environments/mod.rs` | `Environments` 区块：环境列表/行、`EnvironmentKind`、添加/重命名表单、Load balancing、Pull request sharing（`sections`） | |
+| `settings/environments/environments/mod.rs` | `Environments` 区块：环境列表/行、`EnvironmentKind`、Load balancing、Pull request sharing（`sections`）与模态挂载（`dialogs`） | |
+| `settings/environments/environments/add_environment_dialog.rs` | `AddEnvironmentDialog`：`Add environment` 模态（Remote link 卡片、Host/Pairing code、错误与提交，复用 `t3_client::onboarding`） | |
+| `settings/environments/environments/rename_environment_dialog.rs` | `RenameEnvironmentDialog`：重命名模态、连接/capability 阻塞提示与 64 字符校验（同步 `server.updateSettings` `environmentName`） | |
 | `settings/environments/environments/map.rs` | `Environments` 的 `FleetCanvas` 地图视图与连线（`map::view`，作为 `environments` 子模块） | |
 | `settings/sharing_access.rs` | Sharing & access 页 | |
 | `theme.rs` | Rune 主题渲染：`t3_shared::theme` 的 hex 色板转 `Color`、`Theme::tok()`、`Palette -> rune_kit::Kit` 适配 `kit()`、`preview_colors()`、字体槽 `FontSlot` / `ui_font` / `set_active_fonts`、`color()`；re-export 共享主题偏好类型/常量 |
@@ -94,7 +96,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `shell.rs` / `timeline.rs` | 领域投影：shell 项目/线程、线程时间线（含 text-delta UTF-16 偏移） |
 | `commands.rs` | 命令 payload 构造（幂等 `commandId` / `messageId`） |
 | `platform/storage_document.rs` | `ConnectionCatalogDocument`、`StoredTarget`、`StoredRoutingPermission` 与文档内变更逻辑（对应 t3code `client-runtime/src/platform/storageDocument.ts`） |
-| `onboarding.rs` | 远程环境配对：host 归一化、descriptor 拉取、「token-exchange」兑换 bearer token（对应 `client-runtime/src/connection/onboarding.ts`） |
+| `onboarding.rs` | 远程环境配对：host 归一化、完整配对 URL 解析（`parse_pairing_url_fields` / `parse_remote_pairing_fields`）、descriptor 拉取、「token-exchange」兑换 bearer token（对应 `client-runtime/src/connection/onboarding.ts` 与 `ConnectionsSettings.logic.ts`） |
 
 ## 上游/参考位置（只读）
 

@@ -189,7 +189,6 @@ pub struct AppState {
     pub(crate) maintenance_background_profile_select: rune_kit::SelectState,
     pub(crate) background_activity_policy_select: rune_kit::SelectState,
     pub(crate) background_activity_dialog_open: bool,
-    pub(crate) launch: Option<ConnectLaunch>,
     pub(crate) rx: Option<Receiver<ClientEvent>>,
     pub(crate) handle: Option<SupervisorHandle>,
 }
@@ -262,10 +261,10 @@ pub fn initial(host: Box<dyn UiHost>) -> AppState {
             None,
         ),
     };
-    base_state(host, server_url, status, rx, handle, launch)
+    base_state(host, server_url, status, rx, handle)
 }
 
-/// 启动成功时返回实际使用的 `ws_url` 与后台通道；供首次启动和设置页 Connect 重试复用。
+/// 启动成功时返回实际使用的 `ws_url` 与后台通道。
 fn spawn_from_launch(
     launch: &ConnectLaunch,
 ) -> Result<(String, Receiver<ClientEvent>, SupervisorHandle), String> {
@@ -286,31 +285,6 @@ fn spawn_from_launch(
             let (rx, handle) =
                 start_supervisor(ws.clone(), http_origin, creds.ws_ticket, creds.cookie);
             Ok((ws, rx, handle))
-        }
-    }
-}
-
-/// 设置页 Environments 的 Connect 按钮：仅在当前没有活动连接时重新发起。
-pub(crate) fn connect(s: &mut AppState) {
-    if s.rx.is_some() {
-        return;
-    }
-    let Some(launch) = s.launch.clone() else {
-        s.status = format!(
-            "未提供凭据 · {}（用 --token=<credential> 或 --ws-ticket=<ticket>）",
-            s.server_url
-        );
-        return;
-    };
-    match spawn_from_launch(&launch) {
-        Ok((ws, rx, handle)) => {
-            s.server_url = ws;
-            s.rx = Some(rx);
-            s.handle = Some(handle);
-            s.status = "已发起连接，等待 snapshot…".to_owned();
-        }
-        Err(message) => {
-            s.status = message;
         }
     }
 }
@@ -347,14 +321,13 @@ fn base_state(
     status: String,
     rx: Option<Receiver<ClientEvent>>,
     handle: Option<SupervisorHandle>,
-    launch: Option<ConnectLaunch>,
 ) -> AppState {
     let prefs = if rune::is_headless() {
         UiPrefs::default()
     } else {
         host.load_prefs()
     };
-    state_from_prefs(prefs, host, server_url, status, rx, handle, launch)
+    state_from_prefs(prefs, host, server_url, status, rx, handle)
 }
 
 /// 用给定 `UiPrefs` 构造 `AppState`；测试用默认 prefs，不触碰本机持久化文件。
@@ -365,7 +338,6 @@ fn state_from_prefs(
     status: String,
     rx: Option<Receiver<ClientEvent>>,
     handle: Option<SupervisorHandle>,
-    launch: Option<ConnectLaunch>,
 ) -> AppState {
     let (settings_open, settings_section, settings_search, server_info) = settings::default_state();
     let env_catalog = if rune::is_headless() {
@@ -479,7 +451,6 @@ fn state_from_prefs(
         maintenance_background_profile_select: rune_kit::SelectState::default(),
         background_activity_policy_select: rune_kit::SelectState::default(),
         background_activity_dialog_open: false,
-        launch,
         rx,
         handle,
     }
@@ -1139,6 +1110,7 @@ fn scene_maintenance_demo(s: &mut AppState) {
         hostname: "workstation".into(),
         cwd: "/repo".into(),
         machine_kind: crate::settings::EnvironmentKind::Desktop,
+        environment_name_capability: true,
     };
     s.server_settings = t3_contracts::server_settings::ServerSettingsSnapshot::default();
 }
@@ -1198,7 +1170,6 @@ mod tests {
             Box::new(TestHost),
             String::new(),
             String::new(),
-            None,
             None,
             None,
         );

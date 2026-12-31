@@ -27,7 +27,7 @@ pub use primitives::*;
 
 pub(crate) use self::environments::{EnvironmentKind, EnvironmentsView};
 
-use self::environments::{env_more_menu, local_env_confirm_dialog};
+use self::environments::{env_dialogs, env_more_menu, local_env_confirm_dialog};
 use self::general::display_select_menu;
 
 use rune::tok::type_;
@@ -168,6 +168,8 @@ pub struct ServerInfo {
     /// `resolveEnvironmentMachineKind(config)`：`settings.environmentIcon` >
     /// `environment.platform.machine` > `desktop`。
     pub machine_kind: EnvironmentKind,
+    /// `environment.capabilities.environmentName`：server 是否接受 `environmentName` 设置。
+    pub environment_name_capability: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -188,6 +190,9 @@ pub fn close(s: &mut AppState) {
     s.settings_open = false;
     s.settings_search.text.clear();
     s.local_env_confirm_open = false;
+    s.env_add_open = false;
+    s.env_error.clear();
+    s.env_rename_id = None;
     s.background_activity_dialog_open = false;
 }
 
@@ -622,6 +627,7 @@ pub fn build_dialog(s: &AppState, theme: &theme::Theme, layer: &mut Vec<El>) {
     display_select_menu(s, p, layer);
     layer.extend(page_overlays);
     local_env_confirm_dialog(s, p, layer);
+    env_dialogs(s, p, layer);
     maintenance::background_activity::dialog(s, p, layer);
 }
 
@@ -650,6 +656,7 @@ pub fn apply_config(s: &mut AppState, config: &ServerConfig) {
         hostname: config.hostname.clone().unwrap_or_default(),
         cwd: config.cwd.clone(),
         machine_kind: resolve_environment_machine_kind(&env.platform, config.settings.as_ref()),
+        environment_name_capability: supports_environment_name(&env.capabilities),
     };
     s.provider_snapshot = t3_contracts::provider::ProviderSnapshot::from_config(config);
     s.server_settings = t3_contracts::server_settings::ServerSettingsSnapshot::from_config(config);
@@ -688,6 +695,14 @@ pub(crate) fn info_label(s: &AppState) -> String {
     } else {
         s.server_info.label.clone()
     }
+}
+
+/// `environment.capabilities.environmentName`（`packages/contracts/src/environment.ts:201`）。
+pub(crate) fn supports_environment_name(capabilities: &serde_json::Value) -> bool {
+    capabilities
+        .get("environmentName")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -748,6 +763,19 @@ mod tests {
         );
         assert_eq!(EnvironmentKind::Client.icon().name, "app-window");
         assert_eq!(EnvironmentKind::Desktop.icon().name, "monitor");
+    }
+
+    #[test]
+    fn environment_name_capability_requires_explicit_true() {
+        assert!(supports_environment_name(
+            &serde_json::json!({ "environmentName": true })
+        ));
+        assert!(!supports_environment_name(
+            &serde_json::json!({ "environmentName": false })
+        ));
+        assert!(!supports_environment_name(
+            &serde_json::json!({ "pullRequests": true })
+        ));
     }
 
     #[test]

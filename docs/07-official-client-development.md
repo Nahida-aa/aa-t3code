@@ -904,3 +904,24 @@
         账号文案、环境变量解析与 secret 保留、settings 解析与 auth Raw 事件；
         `check_tree.py --providers-demo` 增加 Account/Launch settings/Models/Add 按钮断言，
         新增 `providers_codex` proof（收藏模型、环境变量行、Sign out、Add provider 弹窗）。
+
+- [x] Environments 组件逐项对齐（AddEnvironmentDialog / RenameEnvironmentDialog，2026-12-31）：
+      - `Add environment` 由页内展开表单改为 t3code `AddEnvironmentDialog` 模态
+        （`settings/environments/environments/add_environment_dialog.rs`）：标题
+        `Add Environment` + 说明、Remote link 模式卡片（当前客户端无 SSH 桌面桥，不渲染
+        SSH 卡片）、Host/Pairing code 字段、配对 URL 提示、错误行与全宽 `Add environment`
+        按钮；关闭/点击遮罩/Escape 清空表单。移除旧的 `Current server / Connect` 行及
+        不再使用的 `AppState::connect` / `launch` 字段。
+      - `Rename…` 由页内区块改为 t3code `RenameEnvironmentDialog` 模态
+        （`rename_environment_dialog.rs`）：Name 输入框（placeholder `Machine name`）、
+        Cancel/Save、关闭按钮；对齐上游阻塞提示（未连接/远端环境 `Connect to this
+        environment to rename it.`、旧 server `Update T3 Code on this environment to rename
+        it.`）、名称未变化或超过 64 字符时禁用 Save、空名称回退机器名；保存同步
+        `server.updateSettings` 的 `environmentName` patch。`ServerInfo` 新增解析
+        `environment.capabilities.environmentName`。
+      - `t3_client::onboarding` 新增 `parse_pairing_url_fields` /
+        `parse_remote_pairing_fields`（对齐 `ConnectionsSettings.logic.ts`：query/hash
+        `token`、hosted 链接 `host`+`token`、origin 归一化与必填错误文案），并补单测；
+        新增共享图标 `chevrons-left-right-ellipsis`（aa-stack）用于 Remote link 卡片。
+      - `check_tree.py` 的 `--environments` / `--environments-menu` 改为断言两个模态的
+        layer/panel/标题/字段/按钮并确认旧页内区块消失；两个 proof 场景树断言通过。

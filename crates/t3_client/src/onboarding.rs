@@ -54,6 +54,168 @@ fn percent_encode(input: &str) -> String {
     out
 }
 
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn percent_decode_form(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'+' => {
+                out.push(b' ');
+                index += 1;
+            }
+            b'%' if index + 2 < bytes.len() => {
+                if let (Some(high), Some(low)) =
+                    (hex_value(bytes[index + 1]), hex_value(bytes[index + 2]))
+                {
+                    out.push(high * 16 + low);
+                    index += 3;
+                } else {
+                    out.push(bytes[index]);
+                    index += 1;
+                }
+            }
+            byte => {
+                out.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn query_pairs(input: &str) -> Vec<(String, String)> {
+    input
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .map(|pair| match pair.split_once('=') {
+            Some((key, value)) => (percent_decode_form(key), percent_decode_form(value)),
+            None => (percent_decode_form(pair), String::new()),
+        })
+        .collect()
+}
+
+fn query_param<'a>(pairs: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    pairs
+        .iter()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.trim())
+        .filter(|value| !value.is_empty())
+}
+
+fn has_uri_scheme(input: &str) -> bool {
+    let Some((scheme, _)) = input.split_once("://") else {
+        return false;
+    };
+    let mut chars = scheme.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    first.is_ascii_alphabetic()
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '+' | '-' | '.'))
+}
+
+/// URL origin：去掉 userinfo、路径、query/hash，主机小写并省略默认端口。
+fn normalized_origin(scheme: &str, authority: &str) -> String {
+    let host_port = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let (host, port) = if let Some(rest) = host_port.strip_prefix('[') {
+        match rest.split_once(']') {
+            Some((host, tail)) => (
+                format!("[{host}]"),
+                tail.strip_prefix(':').map(str::to_owned),
+            ),
+            None => (host_port.to_owned(), None),
+        }
+    } else {
+        match host_port.rsplit_once(':') {
+            Some((host, port)) if port.chars().all(|ch| ch.is_ascii_digit()) => {
+                (host.to_owned(), Some(port.to_owned()))
+            }
+            _ => (host_port.to_owned(), None),
+        }
+    };
+    let scheme = scheme.to_ascii_lowercase();
+    let host = host.to_ascii_lowercase();
+    let port = port.filter(|port| {
+        !port.is_empty()
+            && !((scheme == "http" && port == "80") || (scheme == "https" && port == "443"))
+    });
+    match port {
+        Some(port) => format!("{scheme}://{host}:{port}"),
+        None => format!("{scheme}://{host}"),
+    }
+}
+
+/// `ConnectionsSettings.logic.ts:parsePairingUrlFields`：从完整配对 URL（query 或 hash 的
+/// `token`，或 hosted 配对链接的 `host` + `token`）解析 host 与 pairing code。
+/// 返回 `None` 表示输入不是带 token 的配对 URL。
+pub fn parse_pairing_url_fields(input: &str) -> Option<(String, String)> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let normalized = if trimmed.starts_with("//") {
+        format!("https:{trimmed}")
+    } else if has_uri_scheme(trimmed) {
+        trimmed.to_owned()
+    } else {
+        format!("https://{trimmed}")
+    };
+    let (scheme, after_scheme) = normalized.split_once("://")?;
+    let authority_end = after_scheme
+        .find(['/', '?', '#'])
+        .unwrap_or(after_scheme.len());
+    let authority = &after_scheme[..authority_end];
+    if authority.is_empty() {
+        return None;
+    }
+    let rest = &after_scheme[authority_end..];
+    let (without_hash, hash) = match rest.split_once('#') {
+        Some((before, hash)) => (before, Some(hash)),
+        None => (rest, None),
+    };
+    let search = without_hash.split_once('?').map_or("", |(_, query)| query);
+    let search_pairs = query_pairs(search);
+    let hash_pairs = hash.map(query_pairs).unwrap_or_default();
+    let token =
+        query_param(&hash_pairs, "token").or_else(|| query_param(&search_pairs, "token"))?;
+    if let Some(host) = query_param(&search_pairs, "host") {
+        return Some((host.to_owned(), token.to_owned()));
+    }
+    Some((normalized_origin(scheme, authority), token.to_owned()))
+}
+
+/// `ConnectionsSettings.logic.ts:parseRemotePairingFields`：host 里粘贴完整配对 URL 时
+/// 直接采用 URL 解析出的 host 与 token；否则校验必填并返回裁剪后的字段。
+pub fn parse_remote_pairing_fields(
+    host: &str,
+    pairing_code: &str,
+) -> Result<(String, String), String> {
+    if let Some(parsed) = parse_pairing_url_fields(host) {
+        return Ok(parsed);
+    }
+    let host = host.trim();
+    let pairing_code = pairing_code.trim();
+    if host.is_empty() {
+        return Err("Enter a backend host.".to_owned());
+    }
+    if pairing_code.is_empty() {
+        return Err("Enter a pairing code.".to_owned());
+    }
+    Ok((host.to_owned(), pairing_code.to_owned()))
+}
+
 fn token_exchange_body(pairing_code: &str) -> String {
     [
         (
@@ -226,6 +388,55 @@ mod tests {
         assert_eq!(
             token_url("https://host.example"),
             "https://host.example/oauth/token"
+        );
+    }
+
+    #[test]
+    fn pairing_url_fields_match_upstream_search_hash_and_hosted_rules() {
+        assert_eq!(
+            parse_pairing_url_fields("https://host.example/settings?token=abc"),
+            Some(("https://host.example".to_owned(), "abc".to_owned()))
+        );
+        // hash token 优先于 search token。
+        assert_eq!(
+            parse_pairing_url_fields("host.example:443/pair?token=search#token=hash"),
+            Some(("https://host.example".to_owned(), "hash".to_owned()))
+        );
+        assert_eq!(
+            parse_pairing_url_fields("http://User@Host.Example:80/path?token=A%20B"),
+            Some(("http://host.example".to_owned(), "A B".to_owned()))
+        );
+        assert_eq!(
+            parse_pairing_url_fields(
+                "https://app.t3.example/pair?host=https://remote.example&token=code"
+            ),
+            Some(("https://remote.example".to_owned(), "code".to_owned()))
+        );
+        assert_eq!(parse_pairing_url_fields("host.example"), None);
+        assert_eq!(
+            parse_pairing_url_fields("https://host.example/?token="),
+            None
+        );
+        assert_eq!(parse_pairing_url_fields("  "), None);
+    }
+
+    #[test]
+    fn remote_pairing_fields_prefer_pasted_url_and_validate_required_fields() {
+        assert_eq!(
+            parse_remote_pairing_fields("https://host.example/?token=abc", ""),
+            Ok(("https://host.example".to_owned(), "abc".to_owned()))
+        );
+        assert_eq!(
+            parse_remote_pairing_fields("  host.example  ", "  code  "),
+            Ok(("host.example".to_owned(), "code".to_owned()))
+        );
+        assert_eq!(
+            parse_remote_pairing_fields("", "code").unwrap_err(),
+            "Enter a backend host."
+        );
+        assert_eq!(
+            parse_remote_pairing_fields("host.example", "  ").unwrap_err(),
+            "Enter a pairing code."
         );
     }
 }

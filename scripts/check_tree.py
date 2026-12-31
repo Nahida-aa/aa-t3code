@@ -928,20 +928,32 @@ def main() -> int:
         check("env-pr-routing-body" in by_key, "Pull request sharing 展开后缺少内容")
         check("env-pr-row-0" in by_key, "Pull request sharing 缺少环境行")
         check("Read PRs" in texts, "Pull request sharing 权限未从 Off 切换到 Read PRs")
-        check("Add Environment" in texts, "点击 Add environment 后未显示 Add Environment 对话框内容")
+        check("env-add-dialog-layer" in by_key and "env-add-panel" in by_key,
+              "点击 Add environment 后未打开 Add Environment 模态")
+        check("Add Environment" in texts, "点击 Add environment 后未显示 Add Environment 标题")
+        check("Pair another environment to this client." in " ".join(texts),
+              "Add Environment 缺少说明文案")
+        check("env-add-mode-remote" in by_key, "Add Environment 缺少 Remote link 模式卡片")
+        check("Remote link" in " ".join(texts), "Add Environment 缺少 Remote link 文案")
         check("env-host-input" in by_key, "Add Environment 缺少 Host 输入框")
         check("env-pairing-input" in by_key, "Add Environment 缺少 Pairing code 输入框")
+        check("env-add-hint" in by_key, "Add Environment 缺少配对 URL 提示")
         check("env-add-submit" in by_key, "Add Environment 缺少提交按钮")
-        check("settings-connect" in by_key, "Add Environment 对话框缺少 Connect 操作")
+        check("env-add-section" not in by_key, "Add Environment 应使用模态而不是页内区块")
+        check("settings-connect" not in by_key, "Add Environment 模态不应包含旧 Connect 行")
     if environments_load_balancing:
         check("env-load-balancing-body" in by_key, "Load balancing 展开后缺少内容")
         check("env-load-balancing-switch" in by_key, "Load balancing 缺少自动均衡开关")
         check("env-load-balancing-row-0" in by_key, "Load balancing 缺少环境偏好行")
         check("Prefer" in texts, "Load balancing 偏好未从 Normal 切换到 Prefer")
     if environments_menu:
-        check("env-rename-section" in by_key, "More actions → Rename 后未显示重命名区域")
-        check("env-rename-input" in by_key, "重命名区域缺少输入框")
-        check("env-rename-save" in by_key, "重命名区域缺少保存按钮")
+        check("env-rename-dialog-layer" in by_key and "env-rename-panel" in by_key,
+              "More actions → Rename 后未打开重命名模态")
+        check("Rename environment" in " ".join(texts), "重命名模态缺少标题")
+        check("env-rename-input" in by_key, "重命名模态缺少输入框")
+        check("env-rename-cancel" in by_key, "重命名模态缺少取消按钮")
+        check("env-rename-save" in by_key, "重命名模态缺少保存按钮")
+        check("env-rename-section" not in by_key, "重命名应使用模态而不是页内区块")
     if env_view_toggle:
         check("environments-map" in by_key, "切回 Map 后未显示 EnvironmentsMap")
         check("env-map-wires" in by_key, "EnvironmentsMap 缺少连线画布")

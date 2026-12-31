@@ -1705,4 +1705,40 @@ mod tests {
         rt.pointer_move(x, y);
         assert_eq!(rt.cursor(), rune::Cursor::Text);
     }
+
+    #[test]
+    fn composer_matches_upstream_surface_and_send_button() {
+        let mut s = empty_state();
+        apply_snapshot(&mut s, test_snapshot());
+        s.composer.text = "hello".into();
+        let mut rt = rune::Runtime::new(s, view, (WINDOW_W, WINDOW_H), rune::Env::new(true, 1.0));
+        rt.frame(0.0);
+
+        let elements = rt.elements();
+        let surface = elements
+            .iter()
+            .find(|e| e.key.as_deref() == Some("composer-surface"))
+            .expect("缺少 composer-surface");
+        assert_eq!(surface.radius, 16.0, "composer 卡片应为 rounded-2xl");
+
+        let send = elements
+            .iter()
+            .find(|e| e.key.as_deref() == Some("send"))
+            .expect("缺少 Send 按钮");
+        assert_eq!(send.rect[2], 32.0, "发送按钮宽度应为 32pt");
+        assert_eq!(send.rect[3], 32.0, "发送按钮高度应为 32pt");
+        assert_eq!(send.radius, 999.0, "发送按钮应为圆形");
+        let p = rt.split().1.state.theme(true).palette;
+        assert_eq!(send.fill, p.action, "可发送时按钮底色应为 message-action");
+        let (x, y) = (
+            send.rect[0] + send.rect[2] / 2.0,
+            send.rect[1] + send.rect[3] / 2.0,
+        );
+        rt.pointer_move(x, y);
+        assert_eq!(
+            rt.cursor(),
+            rune::Cursor::Pointer,
+            "发送按钮悬停应为手型光标"
+        );
+    }
 }

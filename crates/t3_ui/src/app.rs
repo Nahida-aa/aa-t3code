@@ -9,7 +9,11 @@ use std::sync::mpsc::Receiver;
 use crate::theme;
 use aa_ui_rune::window_buttons;
 use rune::{Cx, El, TextEdit, Tx, col, el, row};
-use t3_client::platform::storage_document::{ConnectionCatalogDocument, StoredTarget};
+use t3_client::connection::catalog::{
+    ConnectionCredential, ConnectionProfile, ConnectionRegistration,
+};
+use t3_client::connection::model::ConnectionTarget;
+use t3_client::platform::storage_document::ConnectionCatalogDocument;
 use t3_client::{
     ClientEvent, Cursor, RpcState, ShellApply, ShellState, SupervisorConfig, SupervisorHandle,
     TimelineState, discover_origin, mint_ws_ticket, spawn_supervisor,
@@ -684,13 +688,14 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
         match event {
             ClientEvent::Config(t3_contracts::ConfigStreamEvent::Snapshot { config, .. }) => {
                 settings::apply_config(s, &config);
-                s.env_catalog.upsert_target(StoredTarget {
-                    environment_id: config.environment.environment_id.clone(),
-                    label: config.environment.label.clone(),
-                    http_base_url: t3_protocol::http_base_url(&s.server_url),
-                });
+                // Primary 不写入 targets；若该环境同时作为已保存连接存在，只同步其标签。
+                if s.env_catalog.set_environment_label(
+                    &config.environment.environment_id,
+                    &config.environment.label,
+                ) {
+                    persist_env_catalog(s);
+                }
                 s.environment_label = Some(config.environment.label.clone());
-                persist_env_catalog(s);
                 s.status = format!(
                     "已连接 · {} · server {}",
                     config.environment.label, config.environment.server_version
@@ -885,16 +890,29 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 /// 演示/快照场景：预置两个环境，用于展示多环境下的 Load balancing。
 fn scene_two_environments(s: &mut AppState) {
     s.env_view = EnvironmentsView::List;
-    s.env_catalog.upsert_target(StoredTarget {
-        environment_id: "env-local".into(),
-        label: "dev".into(),
-        http_base_url: "http://127.0.0.1:13773".into(),
-    });
-    s.env_catalog.upsert_target(StoredTarget {
-        environment_id: "env-remote".into(),
-        label: "staging".into(),
-        http_base_url: "https://staging.example".into(),
-    });
+    for (environment_id, connection_id, label, http, ws) in [
+        (
+            "env-local",
+            "bearer:env-local:http://127.0.0.1:13773",
+            "dev",
+            "http://127.0.0.1:13773",
+            "ws://127.0.0.1:13773/",
+        ),
+        (
+            "env-remote",
+            "bearer:env-remote:https://staging.example",
+            "staging",
+            "https://staging.example",
+            "wss://staging.example/",
+        ),
+    ] {
+        s.env_catalog
+            .register_connection(&ConnectionRegistration::BearerConnectionRegistration {
+                target: ConnectionTarget::bearer(environment_id, label, connection_id),
+                profile: ConnectionProfile::bearer(connection_id, environment_id, label, http, ws),
+                credential: ConnectionCredential::bearer("proof-token"),
+            });
+    }
     s.env_catalog.set_pinned("env-local", true);
 }
 
@@ -1135,7 +1153,11 @@ fn scene_maintenance_demo(s: &mut AppState) {
         cwd: "/repo".into(),
         machine_kind: crate::settings::EnvironmentKind::Desktop,
         detected_machine_kind: Some(crate::settings::EnvironmentKind::Desktop),
-        environment_name_capability: true,
+        capabilities: t3_contracts::environment::ExecutionEnvironmentCapabilities {
+            environment_name: true,
+            environment_icon: true,
+            ..Default::default()
+        },
     };
     s.server_settings = t3_contracts::server_settings::ServerSettingsSnapshot::default();
 }

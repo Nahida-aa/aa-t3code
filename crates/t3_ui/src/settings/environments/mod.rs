@@ -19,9 +19,39 @@ pub use crate::shared::environment_machine_icon::EnvironmentKind;
 
 use super::SETTINGS_PAGE_W;
 use rune::{El, col};
+use t3_client::connection::catalog::ConnectionCatalogEntry;
+use t3_client::connection::model::ConnectionTarget;
 
 use crate::app::AppState;
+use crate::settings::info_label;
 use crate::theme::Palette;
+
+/// 当前界面的环境 entry 列表：已保存目录条目 + 主环境（PrimaryConnectionTarget）。
+/// 与上游一致，primary 不写入 `targets`，只在派生视图里作为第一条连接出现。
+pub(crate) fn environment_entries(s: &AppState) -> Vec<ConnectionCatalogEntry> {
+    let mut entries = s.env_catalog.entries();
+    let current_id = s.server_info.environment_id.as_str();
+    if current_id.is_empty()
+        || entries
+            .iter()
+            .any(|e| e.target.environment_id() == current_id)
+    {
+        return entries;
+    }
+    let mut primary = ConnectionCatalogEntry::new(
+        ConnectionTarget::primary(
+            current_id,
+            info_label(s),
+            t3_protocol::http_base_url(&s.server_url),
+            s.server_url.clone(),
+        ),
+        None,
+        s.env_catalog.is_enabled(current_id),
+    );
+    primary.pinned = s.env_catalog.is_pinned(current_id);
+    entries.insert(0, primary);
+    entries
+}
 
 /// t3code `ConnectionsSettings` 的 `pickedEnvironmentsView`（`"map"` / `"list"`）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

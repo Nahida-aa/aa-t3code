@@ -1082,3 +1082,30 @@
       系统布局、`right-panel-header` 接管、`sidebar_icon_button` 唯一入口、
       `sidebar-topbar` 拖拽区、`panel_resize` 与 proof 断言；
       `todo.md` 列出真实面包屑、字标、导航历史、右面板内容与快捷键 tooltip 等剩余差异。
+
+- [x] Settings → Environments 数据模型层按 t3code 重建（2026-12-31）：
+      - `crates/t3_client/src/connection/` 拆分为 `transport`（原 `connection.rs`）、
+        `model`（`ConnectionTarget` / 失败模型 / `SupervisorConnectionState`）、
+        `catalog`（`ConnectionProfile` / `ConnectionCredential` /
+        `ConnectionRegistration` / `ConnectionCatalogEntry`）、
+        `routes`（route id/label/kind、地址分类、插入排序、去重、移除清理、
+        `pendingRouteOrder`）、`presentation`（`EnvironmentConnectionPresentation`
+        状态文案、MCP URL）与 `pull_request_routing`（`connectionKey` 推导与权限查询），
+        均附单测。
+      - `platform/storage_document.rs` 的 `ConnectionCatalogDocument` 按上游补齐
+        `profiles` / `credentials` / `remoteDpopTokens` / `unlistedEnvironmentIds` /
+        `pinnedEnvironmentIds` / `lastConnectedRoutes`，JSON 使用上游 camelCase +
+        `_tag` 形状；移除旧的 `StoredTarget` 与 `upsert_target`，改为
+        `register_connection` / `set_routes` / `remove_connection` / `remove_route` /
+        `set_pr_permission_for` 等文档内变更逻辑；PR 权限以 connectionKey 绑定。
+      - `t3_contracts::environment::ExecutionEnvironmentCapabilities` 解析
+        `environmentName` / `environmentIcon` / `serverSelfUpdate` / `serverInstallation` /
+        `peerLinks` / `pullRequests` / `connectionProbe` 等能力；`ServerInfo` 用该强类型
+        结构替代 `environment_name_capability`，`ServerSettingsSnapshot` 补
+        `environmentName` / `environmentIcon`。
+      - UI 接线：primary 不再写入 catalog targets，`environment_entries` 从 server 信息
+        派生 primary entry 并与已保存 entries 合并；Add Environment 写
+        `BearerConnectionRegistration`；Rename 同步 label；PR routing 走 connectionKey；
+        Map/List/Load balancing/Sharing & access 迁移到 entry 视图。
+      - 未完成（后续阶段）：多环境 supervisor 与 `EnvironmentConnectionPhase` 接入列表
+        复合副标题、Routes/Permissions 展开、移除确认弹窗、剩余能力门控组件。

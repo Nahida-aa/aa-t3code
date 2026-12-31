@@ -11,7 +11,6 @@ use crate::app::{AppState, persist_env_catalog};
 use crate::settings::{glass_scrim_alpha, selection_color};
 use crate::theme::{self, Palette, color};
 use aa_ui_rune::icons;
-use t3_client::platform::storage_document::StoredTarget;
 
 /// 打开 `AddEnvironmentDialog`：每次打开都是干净的表单。
 pub(crate) fn open(s: &mut AppState) {
@@ -46,11 +45,7 @@ fn submit(s: &mut AppState) {
     };
     match t3_client::onboarding::pair_remote_host(&host, &pairing_code) {
         Ok(result) => {
-            s.env_catalog.upsert_target(StoredTarget {
-                environment_id: result.environment_id.clone(),
-                label: result.label,
-                http_base_url: result.http_base_url,
-            });
+            s.env_catalog.register_connection(&result.registration());
             persist_env_catalog(s);
             close(s);
         }

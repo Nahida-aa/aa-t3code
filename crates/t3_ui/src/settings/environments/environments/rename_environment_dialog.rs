@@ -56,11 +56,10 @@ pub(crate) fn resolved_rename_label(trimmed: &str, machine_name: &str, fallback:
 }
 
 fn target_label(s: &AppState, id: &str) -> Option<String> {
-    s.env_catalog
-        .targets
-        .iter()
-        .find(|target| target.environment_id == id)
-        .map(|target| target.label.clone())
+    crate::settings::environments::environment_entries(s)
+        .into_iter()
+        .find(|entry| entry.target.environment_id() == id)
+        .map(|entry| entry.target.label().to_owned())
 }
 
 fn blocked_for(s: &AppState, id: &str) -> Option<&'static str> {
@@ -68,7 +67,7 @@ fn blocked_for(s: &AppState, id: &str) -> Option<&'static str> {
     rename_blocked_reason(
         is_current,
         s.rx.is_some(),
-        s.server_info.environment_name_capability,
+        s.server_info.capabilities.environment_name,
     )
 }
 
@@ -104,18 +103,13 @@ fn submit(s: &mut AppState) {
     }
     let trimmed = draft.trim();
     let label = resolved_rename_label(trimmed, &s.server_info.hostname, &current_label);
-    if let Some(target) = s
-        .env_catalog
-        .targets
-        .iter_mut()
-        .find(|target| target.environment_id == id)
-    {
-        target.label = label.clone();
-    }
+    let changed = s.env_catalog.set_environment_label(&id, &label);
     if id == s.server_info.environment_id {
         s.environment_label = Some(label.clone());
     }
-    persist_env_catalog(s);
+    if changed {
+        persist_env_catalog(s);
+    }
     send_settings_update(
         s,
         serde_json::json!({ "patch": { "environmentName": trimmed } }),

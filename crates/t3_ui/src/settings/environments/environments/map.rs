@@ -133,15 +133,17 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
 
     // 对齐 `buildFleetGraph`：本机环境始终是 `Environments` 列中的一张卡片，
     // 与 `This app` 客户端节点分列显示，而不是把本机当成客户端节点。
-    let local_target = s
-        .env_catalog
-        .targets
+    let mut entries = crate::settings::environments::environment_entries(s);
+    entries.sort_by_key(|entry| std::cmp::Reverse(entry.pinned));
+    let local_entry = entries
         .iter()
-        .find(|t| t.environment_id == current_id);
-    let local_label = local_target
-        .map(|t| t.label.clone())
+        .find(|entry| entry.target.environment_id() == current_id);
+    let local_label = local_entry
+        .map(|entry| entry.target.label().to_owned())
         .unwrap_or_else(|| info_label(s));
-    let local_enabled = s.env_catalog.is_enabled(&current_id);
+    let local_enabled = local_entry.map(|entry| entry.enabled).unwrap_or(true);
+    // 当前环境始终作为派生 entry 存在（`environment_entries`），详情行需要完整操作。
+    let local_saved = true;
     let mut env_nodes: Vec<MapNode> = vec![MapNode {
         id: current_id.clone(),
         label: local_label,
@@ -150,22 +152,22 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
         client: false,
         enabled: local_enabled,
         pinned: s.env_catalog.is_pinned(&current_id),
-        saved: local_target.is_some(),
+        saved: local_saved,
         is_current: true,
     }];
-    for target in &s.env_catalog.targets {
-        if target.environment_id == current_id {
+    for entry in &entries {
+        let environment_id = entry.target.environment_id();
+        if environment_id == current_id || entry.target.is_primary() {
             continue;
         }
-        let enabled = s.env_catalog.is_enabled(&target.environment_id);
         env_nodes.push(MapNode {
-            id: target.environment_id.clone(),
-            label: target.label.clone(),
-            subtitle: environment_status_text(false, enabled, false).to_owned(),
+            id: environment_id.to_owned(),
+            label: entry.target.label().to_owned(),
+            subtitle: environment_status_text(false, entry.enabled, false).to_owned(),
             kind: EnvironmentKind::Server,
             client: false,
-            enabled,
-            pinned: s.env_catalog.is_pinned(&target.environment_id),
+            enabled: entry.enabled,
+            pinned: entry.pinned,
             saved: true,
             is_current: false,
         });

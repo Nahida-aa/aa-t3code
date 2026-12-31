@@ -11,5 +11,6 @@ t3_protocol.workspace = true
 t3_shared.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+url.workspace = true
 tungstenite = { version = "0.28", default-features = false, features = ["handshake", "url", "__rustls-tls"] }
 ureq = { version = "3.4", default-features = false, features = ["rustls"] }

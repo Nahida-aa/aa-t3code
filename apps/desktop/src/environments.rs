@@ -88,14 +88,27 @@ mod tests {
 
     #[test]
     fn catalog_file_round_trips_document() {
-        use t3_client::platform::storage_document::StoredTarget;
+        use t3_client::connection::catalog::{
+            ConnectionCredential, ConnectionProfile, ConnectionRegistration,
+        };
+        use t3_client::connection::model::ConnectionTarget;
         let dir = path("catalog");
         let catalog = catalog_path_for(&dir);
         let mut doc = ConnectionCatalogDocument::default();
-        doc.upsert_target(StoredTarget {
-            environment_id: "env-1".into(),
-            label: "garuda".into(),
-            http_base_url: "https://host.example".into(),
+        doc.register_connection(&ConnectionRegistration::BearerConnectionRegistration {
+            target: ConnectionTarget::bearer(
+                "env-1",
+                "garuda",
+                "bearer:env-1:https://host.example",
+            ),
+            profile: ConnectionProfile::bearer(
+                "bearer:env-1:https://host.example",
+                "env-1",
+                "garuda",
+                "https://host.example",
+                "wss://host.example/",
+            ),
+            credential: ConnectionCredential::bearer("secret"),
         });
         doc.set_pinned("env-1", true);
         t3_shared::atomic_write::save_json(&catalog, &doc).unwrap();

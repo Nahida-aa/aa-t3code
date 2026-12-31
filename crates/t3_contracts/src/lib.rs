@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod background_activity;
+pub mod environment;
 pub mod provider;
 pub mod provider_setup;
 pub mod server_settings;
@@ -49,6 +50,8 @@ pub struct ServerConfig {
     pub settings: Option<Value>,
     #[serde(default)]
     pub feature_flags: Option<Value>,
+    #[serde(default)]
+    pub managed_policy: Option<Value>,
 }
 
 /// `ServerConfigStreamEvent`（server.ts:1652）的最小子集。

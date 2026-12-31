@@ -61,11 +61,12 @@ pub(crate) fn version_description(server_version: &str, display_url: &str) -> St
 /// 对齐 `connectionCatalogDisplayUrl` 的 `PrimaryConnectionTarget` 分支：`httpBaseUrl`。
 /// catalog 存的是 HTTP base URL；旧文档回退到从 `s.server_url`（WS URL）还原。
 fn display_url(s: &AppState) -> String {
-    s.env_catalog
-        .targets
-        .iter()
-        .find(|target| target.environment_id == s.server_info.environment_id)
-        .map(|target| target.http_base_url.clone())
+    crate::settings::environments::environment_entries(s)
+        .into_iter()
+        .find(|entry| entry.target.environment_id() == s.server_info.environment_id)
+        .and_then(|entry| {
+            t3_client::connection::presentation::connection_catalog_display_url(&entry)
+        })
         .filter(|url| !url.is_empty() && !url.starts_with("ws"))
         .unwrap_or_else(|| t3_protocol::http_base_url(&s.server_url))
 }
@@ -96,11 +97,8 @@ fn menu_trigger(s: &AppState, p: Palette, layer: &mut Vec<El>) -> El {
     let k = theme::kit(&p);
     let env_id = s.server_info.environment_id.clone();
     let known = s.env_catalog.is_pinned(&env_id);
-    let in_catalog = s
-        .env_catalog
-        .targets
-        .iter()
-        .any(|target| target.environment_id == env_id);
+    // primary 也作为派生 entry 存在（`environment_entries`），当前环境总有 access entry。
+    let in_catalog = !env_id.is_empty();
     let mut items = Vec::new();
     // 上游仅在 `accessEnvironment` 存在时显示 Pin/Unpin；当前环境即 catalog 中的本机目标。
     if in_catalog {

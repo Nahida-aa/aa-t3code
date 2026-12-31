@@ -181,8 +181,8 @@ pub struct ServerInfo {
     pub machine_kind: EnvironmentKind,
     /// `environment.platform.machine`：上游 `EnvironmentIconMenu` 的 `detected` 项。
     pub detected_machine_kind: Option<EnvironmentKind>,
-    /// `environment.capabilities.environmentName`：server 是否接受 `environmentName` 设置。
-    pub environment_name_capability: bool,
+    /// `environment.capabilities` 中 Environments 相关能力的强类型解析。
+    pub capabilities: t3_contracts::environment::ExecutionEnvironmentCapabilities,
 }
 
 #[derive(Clone, Debug)]
@@ -658,7 +658,9 @@ pub fn apply_config(s: &mut AppState, config: &ServerConfig) {
         cwd: config.cwd.clone(),
         machine_kind: resolve_environment_machine_kind(&env.platform, config.settings.as_ref()),
         detected_machine_kind: parse_machine_kind(env.platform.get("machine")),
-        environment_name_capability: supports_environment_name(&env.capabilities),
+        capabilities: t3_contracts::environment::ExecutionEnvironmentCapabilities::from_config(
+            config,
+        ),
     };
     s.provider_snapshot = t3_contracts::provider::ProviderSnapshot::from_config(config);
     s.server_settings = t3_contracts::server_settings::ServerSettingsSnapshot::from_config(config);
@@ -704,14 +706,6 @@ pub(crate) fn info_label(s: &AppState) -> String {
     } else {
         s.server_info.label.clone()
     }
-}
-
-/// `environment.capabilities.environmentName`（`packages/contracts/src/environment.ts:201`）。
-pub(crate) fn supports_environment_name(capabilities: &serde_json::Value) -> bool {
-    capabilities
-        .get("environmentName")
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -818,16 +812,35 @@ mod tests {
     }
 
     #[test]
-    fn environment_name_capability_requires_explicit_true() {
-        assert!(supports_environment_name(
-            &serde_json::json!({ "environmentName": true })
-        ));
-        assert!(!supports_environment_name(
-            &serde_json::json!({ "environmentName": false })
-        ));
-        assert!(!supports_environment_name(
-            &serde_json::json!({ "pullRequests": true })
-        ));
+    fn apply_config_parses_environment_capabilities() {
+        let config: t3_contracts::ServerConfig = serde_json::from_value(serde_json::json!({
+            "cwd": "/repo",
+            "environment": {
+                "environmentId": "env-1",
+                "label": "Local",
+                "serverVersion": "0.1.18",
+                "platform": { "os": "linux", "arch": "x64" },
+                "capabilities": {
+                    "environmentName": true,
+                    "environmentIcon": true,
+                    "serverSelfUpdate": "respawn",
+                    "peerLinks": true,
+                    "connectionProbe": true
+                }
+            }
+        }))
+        .unwrap();
+        let capabilities =
+            t3_contracts::environment::ExecutionEnvironmentCapabilities::from_config(&config);
+        assert!(capabilities.environment_name);
+        assert!(capabilities.environment_icon);
+        assert_eq!(
+            capabilities.server_self_update,
+            Some(t3_contracts::environment::ServerSelfUpdateCapability::Respawn)
+        );
+        assert!(capabilities.peer_links);
+        assert!(capabilities.connection_probe);
+        assert!(!capabilities.local_server_stop);
     }
 
     #[test]

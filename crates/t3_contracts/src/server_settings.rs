@@ -46,6 +46,10 @@ pub struct ServerSettingsSnapshot {
     pub legacy_provider_health_refresh_interval_ms: Option<u64>,
     pub favorites: Vec<ModelFavorite>,
     pub provider_model_preferences: BTreeMap<String, ProviderModelPreferences>,
+    /// `environmentName`：空字符串/missing 表示使用机器名。
+    pub environment_name: Option<String>,
+    /// `environmentIcon`：`null` 表示跟随 `platform.machine`。
+    pub environment_icon: Option<String>,
 }
 
 impl Default for ServerSettingsSnapshot {
@@ -62,6 +66,8 @@ impl Default for ServerSettingsSnapshot {
             legacy_provider_health_refresh_interval_ms: None,
             favorites: Vec::new(),
             provider_model_preferences: BTreeMap::new(),
+            environment_name: None,
+            environment_icon: None,
         }
     }
 }
@@ -123,6 +129,14 @@ impl ServerSettingsSnapshot {
         {
             snapshot.provider_model_preferences = parsed;
         }
+        snapshot.environment_name = settings
+            .and_then(|settings| settings.get("environmentName"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        snapshot.environment_icon = settings
+            .and_then(|settings| settings.get("environmentIcon"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
         snapshot
     }
 }

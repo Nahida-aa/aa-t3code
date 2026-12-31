@@ -24,7 +24,7 @@ pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
         .w(SETTINGS_PAGE_W)
         .gap(32.0)
         .child(clients::view(s, p, overlays));
-    if s.env_catalog.targets.len() > 1 {
+    if crate::settings::environments::environment_entries(s).len() > 1 {
         page = page.child(settings::view(s, p));
     } else {
         page = page.child(connections::view(s, p, overlays));

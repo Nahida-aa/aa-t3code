@@ -11,6 +11,7 @@ use rune::tok::type_;
 use rune::{Color, El, Tx, col, el, icon, row, text};
 use rune_kit::{PopupItem, PopupList};
 
+use crate::settings::environments::environment_entries;
 use crate::settings::load_balancing::{
     LoadBalancingEnvironment, LoadBalancingSettings, LoadPreference,
 };
@@ -20,6 +21,8 @@ use crate::settings::{
 };
 use crate::theme::{self, Palette};
 use aa_ui_rune::icons;
+use t3_client::connection::pull_request_routing::PullRequestRoutingPermission;
+use t3_client::platform::storage_document::RemoveConnectionOptions;
 
 use crate::app::{AppState, persist_client_settings, persist_env_catalog};
 use crate::shared::environment_machine_icon::EnvironmentKind;
@@ -160,12 +163,10 @@ pub(crate) fn env_more_menu(s: &AppState, p: Palette, layer: &mut Vec<El>) {
     else {
         return;
     };
-    let label = s
-        .env_catalog
-        .targets
-        .iter()
-        .find(|t| t.environment_id == env_id)
-        .map(|t| t.label.clone())
+    let label = environment_entries(s)
+        .into_iter()
+        .find(|entry| entry.target.environment_id() == env_id)
+        .map(|entry| entry.target.label().to_owned())
         .unwrap_or_else(|| env_id.clone());
     let items = vec![
         PopupItem::new("rename", "Rename…").label_with(text("Rename…").key("env-more-rename")),
@@ -184,7 +185,8 @@ pub(crate) fn env_more_menu(s: &AppState, p: Palette, layer: &mut Vec<El>) {
             if id == "rename" {
                 rename_environment_dialog::open_from_menu(s, &env_id);
             } else if id == "remove" {
-                s.env_catalog.remove_target(&env_id);
+                s.env_catalog
+                    .remove_connection(&env_id, RemoveConnectionOptions::default());
                 persist_env_catalog(s);
             }
             s.settings_menu = None;
@@ -278,48 +280,40 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
         );
 
     // 对齐 `orderPinnedEnvironmentsFirst`：Pinned 在前，Other environments 在后。
-    let mut targets = s.env_catalog.targets.clone();
-    targets.sort_by(|a, b| {
-        s.env_catalog
-            .is_pinned(&b.environment_id)
-            .cmp(&s.env_catalog.is_pinned(&a.environment_id))
-    });
-    let has_pinned = targets
-        .iter()
-        .any(|t| s.env_catalog.is_pinned(&t.environment_id));
+    // primary 由 `environment_entries` 从 server 信息派生并插在最前；已保存条目来自 catalog。
+    let mut entries = environment_entries(s);
+    entries.sort_by_key(|entry| std::cmp::Reverse(entry.pinned));
+    let has_pinned = entries.iter().any(|entry| entry.pinned);
     // `ConnectionsSettings.tsx`：只有存在 pinned 环境时才显示 `Pinned` / `Other environments`
     // 分组标题；全未 pinned 时直接展示所有行，不显示任何分组标题。
     let mut rows: Vec<El> = Vec::new();
     if has_pinned {
         rows.push(env_group_heading("env-pinned-heading", "Pinned", p));
     }
-    for (idx, target) in targets.iter().enumerate() {
-        let pinned = s.env_catalog.is_pinned(&target.environment_id);
-        let enabled = s.env_catalog.is_enabled(&target.environment_id);
-        if idx > 0
-            && has_pinned
-            && pinned != s.env_catalog.is_pinned(&targets[idx - 1].environment_id)
-            && !pinned
-        {
+    for (idx, entry) in entries.iter().enumerate() {
+        let pinned = entry.pinned;
+        let enabled = entry.enabled;
+        if idx > 0 && has_pinned && pinned != entries[idx - 1].pinned && !pinned {
             rows.push(env_group_heading(
                 "env-other-heading",
                 "Other environments",
                 p,
             ));
         }
-        let is_current = target.environment_id == current_id;
+        let environment_id = entry.target.environment_id();
+        let is_current = environment_id == current_id;
         let subtitle = environment_subtitle(is_current, enabled, is_current && connected);
         let key = format!("env-row-{idx}");
         rows.push(environment_row(
             EnvironmentRowData {
                 key,
-                environment_id: &target.environment_id,
+                environment_id,
                 kind: if is_current {
                     s.server_info.machine_kind
                 } else {
                     EnvironmentKind::Server
                 },
-                label: &target.label,
+                label: entry.target.label(),
                 subtitle: &subtitle,
                 enabled,
                 saved_actions: true,
@@ -329,7 +323,7 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
             p,
         ));
     }
-    if targets.is_empty() {
+    if entries.is_empty() {
         rows.push(environment_row(
             EnvironmentRowData {
                 key: "env-row-current".to_owned(),
@@ -363,13 +357,14 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
     let mut sections = vec![env_section];
 
     // t3code `LoadBalancingSettings`：组件在 `t3_ui`，宿主只负责环境数据与持久化回调。
-    let lb_environments: Vec<LoadBalancingEnvironment> = targets
+    let lb_environments: Vec<LoadBalancingEnvironment> = entries
         .iter()
-        .map(|target| {
-            let is_current = target.environment_id == current_id;
+        .map(|entry| {
+            let environment_id = entry.target.environment_id();
+            let is_current = environment_id == current_id;
             LoadBalancingEnvironment::new(
-                target.environment_id.clone(),
-                target.label.clone(),
+                environment_id,
+                entry.target.label(),
                 if is_current {
                     "This machine"
                 } else {
@@ -380,7 +375,7 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
                 } else {
                     EnvironmentKind::Server.icon()
                 },
-                s.env_client_settings.weight_for(&target.environment_id),
+                s.env_client_settings.weight_for(environment_id),
             )
         })
         .collect();
@@ -412,13 +407,13 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
     // t3code `PullRequestRoutingSettings`：折叠标题 + 摘要，展开后是说明段 +
     // 每个环境的 `EnvironmentRow`（权限 Select）。
     let mut pr_summary = "Off".to_owned();
-    for target in &targets {
-        let perm = s.env_catalog.pr_permission(&target.environment_id);
-        if perm != "off" {
-            pr_summary = if perm == "read-write" {
-                format!("{} read and act", target.label)
+    for entry in &entries {
+        let perm = s.env_catalog.pr_permission_for(entry);
+        if perm != PullRequestRoutingPermission::Off {
+            pr_summary = if perm == PullRequestRoutingPermission::ReadWrite {
+                format!("{} read and act", entry.target.label())
             } else {
-                format!("{} read PRs", target.label)
+                format!("{} read PRs", entry.target.label())
             };
             break;
         }
@@ -443,33 +438,31 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
                     .selection_color(selection_color(p)),
                 ),
         ];
-        for (idx, target) in targets.iter().enumerate() {
-            let perm = s
-                .env_catalog
-                .pr_permission(&target.environment_id)
-                .to_owned();
-            let id = target.environment_id.clone();
-            let label = match perm.as_str() {
-                "read" => "Read PRs",
-                "read-write" => "Read and act",
-                _ => "Off",
+        for (idx, entry) in entries.iter().enumerate() {
+            let perm = s.env_catalog.pr_permission_for(entry);
+            let label = match perm {
+                PullRequestRoutingPermission::Read => "Read PRs",
+                PullRequestRoutingPermission::ReadWrite => "Read and act",
+                PullRequestRoutingPermission::Off => "Off",
             };
-            let subtitle = if target.environment_id == current_id {
+            let environment_id = entry.target.environment_id();
+            let subtitle = if environment_id == current_id {
                 "This machine"
             } else {
                 "Remote link"
             };
+            let entry_for_write = entry.clone();
             pr_rows.push(
                 environment_row(
                     EnvironmentRowData {
                         key: format!("env-pr-row-{idx}"),
-                        environment_id: &target.environment_id,
-                        kind: if target.environment_id == current_id {
+                        environment_id,
+                        kind: if environment_id == current_id {
                             s.server_info.machine_kind
                         } else {
                             EnvironmentKind::Server
                         },
-                        label: &target.label,
+                        label: entry.target.label(),
                         subtitle,
                         enabled: true,
                         saved_actions: false,
@@ -483,12 +476,21 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
                     label,
                     p,
                     move |s: &mut AppState, _: &mut Tx| {
-                        let next = match s.env_catalog.pr_permission(&id) {
-                            "off" => "read",
-                            "read" => "read-write",
-                            _ => "off",
+                        let next = match s.env_catalog.pr_permission_for(&entry_for_write) {
+                            PullRequestRoutingPermission::Off => PullRequestRoutingPermission::Read,
+                            PullRequestRoutingPermission::Read => {
+                                PullRequestRoutingPermission::ReadWrite
+                            }
+                            PullRequestRoutingPermission::ReadWrite => {
+                                PullRequestRoutingPermission::Off
+                            }
                         };
-                        s.env_catalog.set_pr_permission(&id, next);
+                        // entry 可能为 primary（不在 targets 中），写入时以 catalog 当前状态为准。
+                        let current_entry = s
+                            .env_catalog
+                            .entry_for(entry_for_write.target.environment_id())
+                            .unwrap_or_else(|| entry_for_write.clone());
+                        let _ = s.env_catalog.set_pr_permission_for(&current_entry, next);
                         persist_env_catalog(s);
                     },
                 )),

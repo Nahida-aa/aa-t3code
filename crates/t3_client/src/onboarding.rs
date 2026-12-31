@@ -16,7 +16,60 @@ pub struct PairingResult {
     pub environment_id: String,
     pub label: String,
     pub http_base_url: String,
+    pub ws_base_url: String,
     pub token: String,
+}
+
+/// `deriveWsBaseUrl`：http→ws、https→wss，保留 origin 与根路径。
+pub fn derive_ws_base_url(http_base_url: &str) -> String {
+    match url::Url::parse(http_base_url) {
+        Ok(mut url) => {
+            let scheme = if url.scheme() == "https" { "wss" } else { "ws" };
+            if url.set_scheme(scheme).is_ok() {
+                url.set_path("/");
+                url.set_query(None);
+                url.set_fragment(None);
+            }
+            url.to_string()
+        }
+        Err(_) => http_base_url.to_owned(),
+    }
+}
+
+/// 上游 `bearerConnectionId(environmentId, httpBaseUrl)`：`bearer:{env}:{origin}`。
+pub fn remote_bearer_connection_id(environment_id: &str, http_base_url: &str) -> String {
+    let origin = url::Url::parse(http_base_url)
+        .ok()
+        .map(|url| url.origin().ascii_serialization())
+        .unwrap_or_else(|| http_base_url.trim_end_matches('/').to_owned());
+    format!("bearer:{environment_id}:{origin}")
+}
+
+impl PairingResult {
+    /// 对齐 `preparePairingRegistration` 的 `BearerConnectionRegistration`
+    /// （当前仅 bearer token 兑换路径）。
+    pub fn registration(&self) -> crate::connection::catalog::ConnectionRegistration {
+        use crate::connection::catalog::{
+            ConnectionCredential, ConnectionProfile, ConnectionRegistration,
+        };
+        use crate::connection::model::ConnectionTarget;
+        let connection_id = remote_bearer_connection_id(&self.environment_id, &self.http_base_url);
+        ConnectionRegistration::BearerConnectionRegistration {
+            target: ConnectionTarget::bearer(
+                self.environment_id.clone(),
+                self.label.clone(),
+                connection_id.clone(),
+            ),
+            profile: ConnectionProfile::bearer(
+                connection_id,
+                self.environment_id.clone(),
+                self.label.clone(),
+                self.http_base_url.clone(),
+                self.ws_base_url.clone(),
+            ),
+            credential: ConnectionCredential::bearer(self.token.clone()),
+        }
+    }
 }
 
 /// host 支持完整 URL 或裸主机名（默认 `https://`），统一去掉尾部 `/`。
@@ -291,10 +344,12 @@ pub fn pair_remote_host(host: &str, pairing_code: &str) -> Result<PairingResult,
         .read_to_string()
         .map_err(|e| format!("Invalid token response: {e}"))?;
     let token = parse_access_token(&token_raw)?;
+    let ws_base_url = derive_ws_base_url(&http_base_url);
     Ok(PairingResult {
         environment_id,
         label,
         http_base_url,
+        ws_base_url,
         token,
     })
 }
@@ -438,5 +493,56 @@ mod tests {
             parse_remote_pairing_fields("host.example", "  ").unwrap_err(),
             "Enter a pairing code."
         );
+    }
+
+    #[test]
+    fn pairing_result_builds_bearer_registration_with_ws_derivation() {
+        assert_eq!(
+            derive_ws_base_url("https://remote.example"),
+            "wss://remote.example/"
+        );
+        assert_eq!(
+            derive_ws_base_url("http://192.168.1.5:13773/"),
+            "ws://192.168.1.5:13773/"
+        );
+        assert_eq!(
+            remote_bearer_connection_id("env-1", "https://remote.example/"),
+            "bearer:env-1:https://remote.example"
+        );
+
+        let result = PairingResult {
+            environment_id: "env-1".into(),
+            label: "Remote".into(),
+            http_base_url: "https://remote.example".into(),
+            ws_base_url: derive_ws_base_url("https://remote.example"),
+            token: "tok".into(),
+        };
+        let registration = result.registration();
+        match registration {
+            crate::connection::catalog::ConnectionRegistration::BearerConnectionRegistration {
+                target,
+                profile,
+                credential,
+            } => {
+                assert_eq!(
+                    target,
+                    crate::connection::model::ConnectionTarget::bearer(
+                        "env-1",
+                        "Remote",
+                        "bearer:env-1:https://remote.example"
+                    )
+                );
+                assert_eq!(
+                    profile.connection_id(),
+                    "bearer:env-1:https://remote.example"
+                );
+                assert_eq!(profile.environment_id(), "env-1");
+                assert_eq!(
+                    credential,
+                    crate::connection::catalog::ConnectionCredential::bearer("tok")
+                );
+            }
+            other => panic!("unexpected registration: {other:?}"),
+        }
     }
 }

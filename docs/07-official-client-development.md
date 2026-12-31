@@ -1622,3 +1622,12 @@
       `t3_shared::thread_details` 新增 `EDITOR_ORDER` / `resolve_preferred_editor` /
       `open_in_editor_label` 纯逻辑。新增契约、投影与纯逻辑单测，
       `check_tree.py --thread-details` 断言 `Open in VS Code` 文案。
+
+- [x] 模型选择器独立模块与默认文案修正（2027-01-01）：
+      核实上游 `ProviderModelPicker.tsx:268-277` 无选中模型时 Composer 触发器显示
+      `Choose model`（`Automatic` 仅为 `providerSettingsForm` 空值占位），
+      `t3_shared::chat_settings::composer_model_label` 改为 `Choose model` 并同步单测。
+      将触发器、弹层、`active_provider` 解析及单测从 `chat/composer/footer.rs`
+      迁至 `chat/provider_model_picker.rs`（`footer.rs` 仅装配行）。
+      核实 dev server `~/.t3/dev/settings.json`：`providerInstances` 仅显式启用 `pi`，
+      `codex` 与 `claudeAgent` 为内置默认 provider，未开启 `opencode`。

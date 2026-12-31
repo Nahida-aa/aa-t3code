@@ -153,7 +153,9 @@ pub fn composer_model_label(settings: Option<&serde_json::Value>) -> String {
         })
         .unwrap_or("auto");
     if model.is_empty() || model == "auto" {
-        "Automatic".to_owned()
+        // 对齐上游 `ProviderModelPicker.tsx:271-272` 的无选中模型文案（`Automatic`
+        // 只是 providerSettingsForm 的空值占位，不是 Composer 触发器文案）。
+        "Choose model".to_owned()
     } else {
         model.to_owned()
     }
@@ -349,16 +351,16 @@ mod tests {
 
     #[test]
     fn composer_model_label_handles_selection_object_string_and_auto() {
-        assert_eq!(composer_model_label(None), "Automatic");
+        assert_eq!(composer_model_label(None), "Choose model");
         assert_eq!(
             composer_model_label(Some(&serde_json::json!({}))),
-            "Automatic"
+            "Choose model"
         );
         assert_eq!(
             composer_model_label(Some(&serde_json::json!({
                 "textGenerationModelSelection": "auto"
             }))),
-            "Automatic"
+            "Choose model"
         );
         assert_eq!(
             composer_model_label(Some(&serde_json::json!({

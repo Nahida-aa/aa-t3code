@@ -12,8 +12,9 @@ use t3_shared::chat_settings::submit_button_label;
 use crate::app::AppState;
 use crate::theme;
 
-use self::footer::{composer_footer, model_picker_popup};
+use self::footer::composer_footer;
 use self::prompt_editor::{composer_is_running, prompt_editor};
+use crate::chat::provider_model_picker::model_picker_popup;
 
 const SEND_BUTTON_SIZE: f32 = 32.0;
 const ARROW_ICON_SIZE: f32 = 14.0;

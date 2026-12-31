@@ -164,14 +164,20 @@ def main() -> int:
             if main and titlebar:
                 # 上游 ThreadDetailsCard.tsx:231-238 + ChatView.tsx:4245：
                 # anchor 是聊天列 header（宽 main.w、高 titlebar.h），弹层右对齐 header 并下移 gap=12。
+                # Rune FloatingPlacement 默认 8pt 窗口 margin（与上游 collisionPadding=0 差 4pt），
+                # 故右缘距聊天列为 8pt；关键是独立于切换按钮、随聊天列宽度变化。
                 check(
                     abs(
                         (main["rect"][0] + main["rect"][2])
                         - (content["rect"][0] + content["rect"][2])
-                        - 12.0
+                        - 8.0
                     )
                     < 1.0,
-                    "线程详情弹层右缘未距聊天列右缘 12pt（应按聊天列 header 定位，而非按钮）",
+                    "线程详情弹层右缘未距聊天列右缘 8pt（应按聊天列 header 定位，而非按钮）",
+                )
+                check(
+                    content["rect"][0] + content["rect"][2] > toggle["rect"][0] - 296.0,
+                    "线程详情弹层未定位在聊天列右上区域",
                 )
                 check(
                     abs(content["rect"][1] - (titlebar["rect"][1] + titlebar["rect"][3] + 12.0))

@@ -98,6 +98,11 @@ impl ThreadPanelVisibility {
             self
         }
     }
+
+    /// 上游 `rightPanelStore.ts:562-566`：`inlineOpen && !popoverOpen` 即默认态，不持久化覆写。
+    pub fn is_default_override(self) -> bool {
+        self == Self::DEFAULT
+    }
 }
 
 /// 对齐上游 `THREAD_DETAILS_ITEMS` 的 id 与默认可见性；id 已存进设置，永不重命名。

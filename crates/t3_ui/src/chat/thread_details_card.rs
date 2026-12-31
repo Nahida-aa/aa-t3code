@@ -1,18 +1,20 @@
 //! 聊天区线程详情卡与 popover（对齐上游 `ThreadDetailsCard`、
 //! `ThreadDetailsItemsMenuItems` 与 `PanelLayoutControls`）。
 //!
-//! 宽度足够时默认内联自动打开（上游 `DEFAULT_THREAD_PANEL_VISIBILITY.inlineOpen = true`），
-//! 作为卡片常驻在聊天区右侧、不因点击其他区域关闭；宽度不足时退化为 popover，
-//! 按上游 `Popover` 语义点击外部关闭。显示项与顺序在 `t3_shared::thread_details` 纯逻辑化。
+//! 默认状态由当前宽度决定：宽度足够时 placement 存在，取 `inlineOpen = true` 自动内联打开，
+//! 作为卡片常驻在聊天区右侧、不因点击其他区域关闭；宽度不足时退化为 popover，取
+//! `popoverOpen = false` 默认关闭、点按钮才开，并按聊天列 header 独立定位（而非按钮定位），
+//! 点击外部关闭。显示项与顺序在 `t3_shared::thread_details` 纯逻辑化。
 
 use rune::{Align, El, Side, Tx, el, text};
 use rune_kit::{PopupItem, PopupList};
 use t3_shared::sidebar_width::clamp_sidebar_width;
 use t3_shared::thread_details::{
-    THREAD_DETAILS_ITEMS, TaskStepStatus, ThreadDetailsCardPlacement, ThreadDetailsData,
-    ThreadPanelVisibility, UsageTone, context_tone, current_task_step, format_context_tokens,
-    format_duration, is_visible, latest_task_steps, limit_tone, resolve_order,
-    resolve_thread_details_card_layout, set_item_visibility, usage_limit_display_percent,
+    THREAD_DETAILS_CARD_GAP, THREAD_DETAILS_ITEMS, THREAD_DETAILS_PANEL_WIDTH, TaskStepStatus,
+    ThreadDetailsCardPlacement, ThreadDetailsData, ThreadPanelVisibility, UsageTone, context_tone,
+    current_task_step, format_context_tokens, format_duration, is_visible, latest_task_steps,
+    limit_tone, resolve_order, resolve_thread_details_card_layout, set_item_visibility,
+    usage_limit_display_percent,
 };
 
 use crate::app::{AppState, TITLEBAR_H, persist_ui};
@@ -53,6 +55,23 @@ pub(crate) fn is_inline_mode(s: &AppState, viewport_w: f32, viewport_h: f32) -> 
     placement_for(s, viewport_w, viewport_h).is_some()
 }
 
+/// 上游 `ChatView.tsx:4245` 的 popover anchor：聊天列 header（不是标题栏切换按钮）。
+/// `ThreadDetailsCard.tsx:231-238` 在该 header 下方右对齐，宽度受 anchor 约束。
+fn popover_anchor_rect(s: &AppState, viewport_w: f32) -> [f32; 4] {
+    let sidebar_w = if s.sidebar_open {
+        clamp_sidebar_width(s.sidebar_width, viewport_w, s.interface_font_size)
+    } else {
+        0.0
+    };
+    let right_panel_w = if s.right_panel_open {
+        crate::chrome::right_panel::panel_width(s)
+    } else {
+        0.0
+    };
+    let main_w = (viewport_w - sidebar_w - right_panel_w).max(0.0);
+    [sidebar_w, 0.0, main_w, TITLEBAR_H]
+}
+
 /// 内联卡片占据的右侧宽度（上游 `liveCardReserve`），未打开或 popover 模式为 0。
 pub(crate) fn inline_reserve(s: &AppState, viewport_w: f32, viewport_h: f32) -> f32 {
     let Some(p) = placement_for(s, viewport_w, viewport_h) else {
@@ -71,7 +90,16 @@ pub(crate) fn visibility_for(s: &AppState) -> ThreadPanelVisibility {
         .get(s.selected_thread.as_deref().unwrap_or(""))
         .copied()
         .unwrap_or(ThreadPanelVisibility::DEFAULT)
-        .migrate_to_inline()
+}
+
+/// 对齐上游 `updateThreadPanelVisibilityMap`：回到默认可见性时删除显式覆写条目。
+fn set_visibility(s: &mut AppState, next: ThreadPanelVisibility) {
+    let key = s.selected_thread.clone().unwrap_or_default();
+    if next.is_default_override() {
+        s.thread_details_prefs.panel_visibility.remove(&key);
+    } else {
+        s.thread_details_prefs.panel_visibility.insert(key, next);
+    }
 }
 
 pub(crate) fn is_open(s: &AppState, inline: bool) -> bool {
@@ -80,9 +108,8 @@ pub(crate) fn is_open(s: &AppState, inline: bool) -> bool {
 
 /// 标题栏切换按钮：内联模式切换 `inlineOpen`，popover 模式切换 `popoverOpen`。
 pub(crate) fn toggle_open(s: &mut AppState, inline: bool) {
-    let key = s.selected_thread.clone().unwrap_or_default();
     let next = visibility_for(s).with_mode(inline, !is_open(s, inline));
-    s.thread_details_prefs.panel_visibility.insert(key, next);
+    set_visibility(s, next);
     if !inline {
         s.thread_details_items_open = false;
     }
@@ -437,9 +464,8 @@ fn choose_action(s: &mut AppState, id: &str, viewport_w: f32, viewport_h: f32) {
     if id == "choose" || id == "choose-open" {
         s.thread_details_items_open = !s.thread_details_items_open;
     } else {
-        let key = s.selected_thread.clone().unwrap_or_default();
         let next = visibility_for(s).with_mode(is_inline_mode(s, viewport_w, viewport_h), false);
-        s.thread_details_prefs.panel_visibility.insert(key, next);
+        set_visibility(s, next);
         s.thread_details_items_open = false;
     }
 }
@@ -489,22 +515,31 @@ pub(crate) fn thread_details_card(
             .child(card);
         layer.push(surface);
     } else {
-        // 上游 popover.tsx:130：`min(var(--thread-details-panel-width)+16, anchor-8)` = 296pt。
+        // 上游 popover.tsx:130：`min(var(--thread-details-panel-width)+16, anchor-8)` = 296pt；
+        // anchor 是聊天列 header 而非切换按钮，弹层按 header 右对齐并下移 gap。
+        let anchor_rect = popover_anchor_rect(s, viewport_w);
+        let popup_w = (THREAD_DETAILS_PANEL_WIDTH + 16.0).min(anchor_rect[2] - 8.0);
         PopupList::<AppState>::new(POPOVER_KEY, TOGGLE_KEY)
-            .anchored(TOGGLE_KEY, Side::Bottom, Align::End, 4.0)
-            .width(296.0)
+            .anchored_rect(
+                anchor_rect,
+                Side::Bottom,
+                Align::End,
+                THREAD_DETAILS_CARD_GAP,
+            )
+            .width(popup_w)
             .max_height(440.0)
             .open(true)
+            .non_blocking_dismiss(true)
             .label("Thread details")
             .items(items)
             .exclude_dismiss_key(ITEMS_MENU_KEY)
+            .exclude_dismiss_key(TOGGLE_KEY)
             .on_choose(move |s: &mut AppState, id: &str, _: &mut Tx| {
                 choose_action(s, id, viewport_w, viewport_h);
             })
             .on_close(|s: &mut AppState| {
-                let key = s.selected_thread.clone().unwrap_or_default();
                 let next = visibility_for(s).with_mode(false, false);
-                s.thread_details_prefs.panel_visibility.insert(key, next);
+                set_visibility(s, next);
                 s.thread_details_items_open = false;
             })
             .build(&kit, layer);

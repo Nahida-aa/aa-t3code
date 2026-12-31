@@ -102,23 +102,23 @@ fn prompt_spec() -> FontRowSpec {
     }
 }
 
-fn code_spec(simple: bool) -> FontRowSpec {
+fn code_spec(advanced: bool) -> FontRowSpec {
     FontRowSpec {
         key: "typography-code-font",
-        title: if simple {
-            "Monospace font"
-        } else {
+        title: if advanced {
             "Code font"
-        },
-        description: if simple {
-            "Code blocks, diffs, file previews, and the terminal."
         } else {
+            "Monospace font"
+        },
+        description: if advanced {
             "Code blocks, diffs, and file previews."
-        },
-        reset_label: if simple {
-            "Reset monospace font to default"
         } else {
+            "Code blocks, diffs, file previews, and the terminal."
+        },
+        reset_label: if advanced {
             "Reset code font to default"
+        } else {
+            "Reset monospace font to default"
         },
         size_label: "Code font size",
         size_min: 10,
@@ -286,12 +286,12 @@ fn interface_preview(s: &AppState, p: Palette) -> El {
 }
 
 fn prompt_preview(s: &AppState, p: Palette) -> El {
-    let size = if s.typography_advanced_open {
+    let size = if s.typography_advanced_open || s.separate_fonts {
         s.font_size_prompt
     } else {
         s.interface_font_size
     } as f32;
-    let style = if s.typography_advanced_open {
+    let style = if s.typography_advanced_open || s.separate_fonts {
         theme::ui_font_slot(type_::BODY, theme::FontSlot::Prompt)
     } else {
         theme::ui_font(type_::BODY, false)
@@ -321,12 +321,12 @@ fn code_preview(s: &AppState, p: Palette) -> El {
 }
 
 fn terminal_preview(s: &AppState, p: Palette) -> El {
-    let size = if s.typography_advanced_open {
+    let size = if s.typography_advanced_open || s.separate_fonts {
         s.font_size_terminal
     } else {
         s.font_size_code
     } as f32;
-    let style = if s.typography_advanced_open {
+    let style = if s.typography_advanced_open || s.separate_fonts {
         theme::ui_font_slot(type_::BODY, theme::FontSlot::Terminal)
     } else {
         theme::ui_font(type_::BODY, true)
@@ -350,7 +350,7 @@ fn row_with_preview(row: El, preview: El) -> El {
 pub(crate) fn section(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
     let k = theme::kit(&p);
     let mut rows = Vec::new();
-    if s.typography_advanced_open {
+    if s.typography_advanced_open || s.separate_fonts {
         // 上游 `FontSettingsGroup`：Interface / Prompt / Code / Terminal 四行。
         rows.push(row_with_preview(
             font_family_row(s, FontFamilySlot::Interface, p, overlays),

@@ -1532,3 +1532,17 @@
       git-branch / play / bolt 等）与可选尾部 chevron，`usage_row` 与空态
       `Choose what to show` 也补图标；文本内缩随之对齐上游 10+8+16+8=42pt，
       同步 `check_tree.py` 断言。
+
+- [x] Typography 对齐上游双形态与 proof 断言口径（2027-01-01）：
+      上游 `TypographySection`（`TypographySettings.tsx:355-385`）默认 `showAdvanced=false`
+      渲染 `SimpleFontRows`（`Interface font` + `Monospace font`，描述
+      `Code blocks, diffs, file previews, and the terminal.`），`t3code:typography-advanced`
+      为真时渲染 `FontSettingsGroup` 四行。此前 Rust 侧固定四行且字号/字体族分离，
+      现改为 `font_family_row` 唯一构造器（176pt 字体族输入 + 88pt 字号 `Select` +
+      `SettingResetButton`）、按槽位与字号渲染预览、`WordWrapRow` 复位按钮与
+      `AdvancedSettings` 折叠（`Separate fonts`）。同步修正 `check_tree.py`：
+      Typography 文案断言采用上游简洁模式的 `Monospace font` 与
+      `Code blocks, diffs, file previews, and the terminal.`；`send` 的
+      `Submit message` a11y 断言改用 `settings_modes` 门控，避免模态 dialog 的
+      a11y modal mask 裁剪背景会话造成误报（`settings_min_width.json` 下拉 key
+      同步为 `typography-interface-font-size-*`）。

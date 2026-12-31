@@ -1401,3 +1401,44 @@
       新增 `scripts/proof/environments_pr_routing.json` 与 `justfile` /
       `check_tree.py --environments-pr-routing` 断言，更新 `--environments` 覆盖
       Permissions 展开与 `<2` 环境隐藏 PR 区块。
+
+- [x] Settings 数值控件对齐上游（2026-12-31）：逐项核对上游后确认三类控件各不
+      相同——`interval_seconds_field` 对应 `IntervalSecondsField` /
+      `NumberFieldGroup`（单个整体圆角框 `w-32` 128×30、− 左 / 数值居中 / + 右、
+      暗色 `dark:bg-input/32`），`appearance_slider` 对应
+      `AppearanceSettingsPanel` 的 `settings-slider`（左 `<output>` 48pt readout
+      + 右 6pt 细轨进度滑块与 16pt thumb），字号对应 `TypographySettings` 的
+      `Select`（`13 px` 下拉）。据此把 `primitives.rs` 的 `number_stepper` 替换为
+      `appearance_slider`，4 处字号改为唯一构造器 `font_size_select`（`rune_kit::Select`
+      + `AppState` 的 4 个 `SelectState`），`interval_seconds_field` 改为整体框；
+      `settings_min_width.json` 的 4 次 `+` 点击改为选 `20 px` 选项，断言不变。
+
+- [x] 线程详情卡内部样式对齐上游（2026-12-31）：按上游 `ThreadDetailsCard.tsx`
+      （`dropdown-glass` + `rounded-2xl`）、`threadDetailsPanelStyles.ts`（`h-8` 32pt 行、
+      `px-2.5` 10pt、`text-[13px] font-medium text-foreground/80`）、
+      `ThreadDetailsSection.tsx`（`2xs` 11pt/500 `text-muted-foreground`）与
+      `index.css`（`--glass-opacity: 80%`、`--glass-blur: 12px`），在
+      `chat/thread_details_card.rs` 引入专属 `details_kit`：32pt 行高 / 8pt 行圆角、
+      80% 玻璃填充 + 12pt 背景模糊、border/65 分区线、1pt border/65 卡片边框与
+      16pt 卡片圆角；所有行标签、分区标题、显示项菜单统一走唯一构造器
+      `details_label` / `details_section` / `details_divider`。`check_tree.py`
+      的 `--thread-details-inline` 增补圆角、模糊、透明度、13pt/500 行文本、
+      11pt/500 分区标题与 24pt 分区行高断言。
+
+- [x] 主区域 Composer 卡片、主操作按钮与发送/跟进设置接线（2026-12-31）：
+      按上游 `ComposerSurface.tsx`（`rounded-2xl` 玻璃卡片、深色 `surface-raised` /
+      浅色 `card`）、`composerPlaceholder.ts`（`Ask anything. @ files, $ skills, / commands`）
+      与 `ComposerPrimaryActions.tsx`（`h-8 w-8 rounded-full`、`bg-message-action`
+      + 14pt 向上箭头、禁用态 `bg-foreground/12`），把中文占位与文字 `Send` 按钮替换为
+      32pt 圆形箭头按钮。**接线 `sendShortcut` 与 `followUpBehavior`**：在
+      `t3_shared::chat_settings` 补 `composer_requires_modifier` /
+      `enter_submission_intent` / `resolve_composer_dispatch_mode` 纯逻辑（对齐上游
+      `composerShortcutContext.ts`、`composer-logic.ts`、`composerDispatch.ts`），
+      `t3_ui::chat::composer` 用 `on_key_preview` 与 `on_submit` 共用同一套
+      Enter / `<mod>+Enter` 判定（修饰键取反 follow-up 行为），
+      `t3_client::commands::send_user_message_with_dispatch` 按
+      `queue` → `queue_after_active`、`steer` → `deliveryIntent: "steer"` 构造
+      `message.dispatch`。当前以时间线 streaming 项近似运行态，Stop 按钮待活跃 run
+      的 `runId` / `phase` 投影接入后再补。补 `check_tree.py` 的卡片圆角、32pt 圆形按钮、
+      英文占位/无文字 Send 与可发送底色断言，以及 `t3_shared` / `t3_client` / `t3_ui`
+      多项单测。

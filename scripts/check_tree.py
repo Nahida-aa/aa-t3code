@@ -245,6 +245,47 @@ def main() -> int:
                 "内联线程详情顶缘未距标题栏下缘 12pt",
             )
             check(abs(surface["rect"][2] - 280.0) < 1.0, "内联线程详情宽度不为 280pt")
+            # 上游 ThreadDetailsCard：dropdown-glass（--glass-opacity 80% + blur 12px）+ rounded-2xl(16pt)
+            check(
+                abs(surface["radius"] - 16.0) < 0.5,
+                "内联线程详情圆角未对齐上游 rounded-2xl(16pt)",
+            )
+            check(
+                abs(surface.get("backdropBlur", 0.0) - 12.0) < 0.5,
+                "内联线程详情未应用上游 dropdown-glass blur(12px)",
+            )
+            check(
+                surface.get("fill", "").endswith("cc"),
+                "内联线程详情填充未应用上游 80% 玻璃透明度",
+            )
+        # 上游 ThreadDetailsControl：h-8(32pt)，13pt/500；ThreadDetailsSection：2xs(11pt)/500 muted
+        title = by_key.get("thread-details-row-title")
+        section_header = by_key.get("thread-details-section-section-environment")
+        if title and surface:
+            style = title.get("textStyle", {})
+            check(
+                abs(style.get("size", 0.0) - 13.0) < 0.1
+                and abs(style.get("weight", 0.0) - 500.0) < 0.1,
+                "内联线程详情行文本未对齐上游 13pt/500",
+            )
+            # 上游 ThreadDetailsSection px-2(8) + ThreadDetailsControl px-2.5(10) = 18pt 内缩
+            check(
+                abs(title["rect"][0] - (surface["rect"][0] + 18.0)) < 1.0,
+                "内联线程详情行内容未对齐上游 18pt 内缩",
+            )
+        if section_header:
+            style = section_header.get("textStyle", {})
+            check(
+                abs(style.get("size", 0.0) - 11.0) < 0.1
+                and abs(style.get("weight", 0.0) - 500.0) < 0.1,
+                "内联线程详情分区标题未对齐上游 11pt/500",
+            )
+        header_row = by_key.get("thread-details-inline-card-header-header")
+        if header_row:
+            check(
+                abs(header_row["rect"][3] - 24.0) < 0.5,
+                "内联线程详情分区标题行高不为 24pt",
+            )
         check(
             "thread-details-popover-content" not in by_key,
             "宽屏下不应同时显示 popover 线程详情",
@@ -542,7 +583,7 @@ def main() -> int:
         composer_surface is not None
         and composer_surface.get("role") == "group"
         and composer_surface.get("radius") == 16.0,
-        "缺少圆角 composer-surface 容器",
+        "缺少圆角 composer-surface 容器（rounded-2xl）",
     )
     settings_view = by_key.get("settings-view")
     if settings or settings_nav or min_width:
@@ -550,6 +591,15 @@ def main() -> int:
     else:
         check(composer is not None and composer["role"] == "textbox", "缺少 composer 输入框")
         check("send" in by_key and by_key["send"]["role"] == "button", "缺少 Send 按钮")
+        send = by_key["send"]
+        send_rect = send.get("rect", [0, 0, 0, 0])
+        check(
+            abs(send_rect[2] - 32.0) < 0.01
+            and abs(send_rect[3] - 32.0) < 0.01
+            and send.get("radius") == 999.0,
+            f"Send 按钮应为 32pt 圆形（h-8 w-8 rounded-full）: {send}",
+        )
+        check("Send" not in texts, "composer 仍显示文字 Send 按钮，应改为箭头图标按钮")
 
     a11y = data["accessibility"]
     a11y_nodes = {}
@@ -845,7 +895,7 @@ def main() -> int:
                 f"Map 缩放按钮 {key} 缺少 aria-label {label}",
             )
     if min_width:
-        check("20px" in texts, "接口字号未调到 20px")
+        check("20 px" in texts, "接口字号未调到 20 px（上游 Select 格式）")
         check("260 pt" in texts, "最小侧边栏宽度未按 13×20=260pt 对齐 t3code")
     if sidebar_search:
         check("sidebar-search-clear" not in by_key, "清除搜索后仍显示清除按钮")
@@ -866,7 +916,7 @@ def main() -> int:
         check("composer" in by_key, "composer 输入框不存在")
         check("send" in by_key and by_key["send"]["role"] == "button", "缺少 Send 按钮")
         send = by_key["send"]
-        check(send.get("fill") != "#19191966", "输入非空后 Send 按钮应切换为可发送态")
+        check(send.get("fill") == "#346bf1ff", f"输入非空后 Send 按钮应为 message-action 底色，实际 {send.get('fill')}")
     if draft_hero_project_picker:
         check("draft-hero" in by_key, "空会话欢迎区未显示")
         check("projects-menu-content" in by_key, "点击 hero 项目选择器后未打开 Projects 菜单")

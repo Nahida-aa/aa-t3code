@@ -6,7 +6,7 @@
 //! `popoverOpen = false` 默认关闭、点按钮才开，并按聊天列 header 独立定位（而非按钮定位），
 //! 点击外部关闭。显示项与顺序在 `t3_shared::thread_details` 纯逻辑化。
 
-use rune::{Align, El, Side, Tx, el, text};
+use rune::{Align, El, Side, Tx, el, row, text};
 use rune_kit::{PopupItem, PopupList};
 use t3_shared::sidebar_width::clamp_sidebar_width;
 use t3_shared::thread_details::{
@@ -26,6 +26,18 @@ const INLINE_KEY: &str = "thread-details-inline-card";
 const ITEMS_MENU_KEY: &str = "thread-details-items-menu";
 const CHOOSE_KEY: &str = "thread-details-choose-items";
 const MAX_TEXT: usize = 72;
+
+// 上游 `ThreadDetailsControl` / `ThreadDetailsSection` / `ThreadDetailsCard` 的内部样式：
+// 卡片 dropdown-glass + rounded-2xl(16pt)，行 h-8(32pt) + gap-2.5(10pt) + px-2.5(10pt)，
+// 行文本 13pt/500 text-foreground/80，分区标题 2xs(11pt)/500 muted，分区 px-2 pt-2 pb-2.5。
+const DETAILS_ROW_HEIGHT: f32 = 32.0;
+// rune-kit `PopupRow` 自带 px(8)；外层补 2pt 对齐上游 `ThreadDetailsControl` 的 px-2.5(10pt)。
+const DETAILS_LIST_PADDING: f32 = 10.0;
+const DETAILS_CARD_RADIUS: f32 = 16.0;
+const DETAILS_GLASS_BLUR: f32 = 12.0;
+const DETAILS_GLASS_OPACITY: f32 = 0.8;
+const DETAILS_SECTION_HEADER_HEIGHT: f32 = 24.0;
+const DETAILS_DIVIDER_HEIGHT: f32 = 9.0;
 
 pub(crate) fn main_width(s: &AppState, viewport_w: f32) -> f32 {
     let sidebar_w = if s.sidebar_open {
@@ -125,15 +137,58 @@ fn truncate_text(s: &str) -> String {
     format!("{prefix}…")
 }
 
+/// 上游 `THREAD_DETAILS_PANEL_CONTROL_CLASS`：13pt/500，`text-foreground/80`。
+fn details_label(theme: &Theme, label: &str, key: impl Into<String>) -> rune::El {
+    text(label.to_owned())
+        .key(key.into())
+        .font(crate::theme::ui_font(
+            rune::TextStyle::new(13.0, 500.0),
+            false,
+        ))
+        .color(theme.palette.fg.alpha(0.8))
+}
+
+/// 上游 `ThreadDetailsSection` 的分区标题：2xs(11pt)/500，`text-muted-foreground`。
+fn details_section(theme: &Theme, id: &str, title: &str) -> PopupItem {
+    PopupItem::section_header(id, title)
+        .height(DETAILS_SECTION_HEADER_HEIGHT)
+        .label_with(
+            text(title.to_owned())
+                .key(format!("thread-details-section-{id}"))
+                .font(crate::theme::ui_font(
+                    rune::TextStyle::new(11.0, 500.0),
+                    false,
+                ))
+                .color(theme.palette.muted),
+        )
+}
+
+/// 上游 `ThreadDetailsBlocks` 的分区分隔线：`border-border/65`，相邻分区间 9pt 呼吸。
+fn details_divider(theme: &Theme, id: &str) -> PopupItem {
+    PopupItem::new(id, "")
+        .label_with(
+            row()
+                .key(format!("thread-details-divider-{id}"))
+                .h(1.0)
+                .fill(theme.palette.border.alpha(0.65)),
+        )
+        .height(DETAILS_DIVIDER_HEIGHT)
+        .disabled(true)
+}
+
 /// 一条 `标签 + 值` 元数据行；标签持有稳定 key，值在同一行右侧弱化显示。
-fn detail_row(id: &str, label: &str, value: String) -> PopupItem {
+fn detail_row(id: &str, label: &str, value: String, theme: &Theme) -> PopupItem {
     PopupItem::new(id, label)
-        .label_with(text(label.to_owned()).key(format!("thread-details-row-{id}")))
+        .label_with(details_label(
+            theme,
+            label,
+            format!("thread-details-row-{id}"),
+        ))
         .description(truncate_text(&value))
 }
 
-fn section(id: &str, title: &str) -> PopupItem {
-    PopupItem::section_header(id, title)
+fn section(id: &str, title: &str, theme: &Theme) -> PopupItem {
+    details_section(theme, id, title)
 }
 
 fn tone_color(theme: &Theme, tone: Option<UsageTone>) -> rune::Color {
@@ -153,7 +208,11 @@ fn usage_row(
     theme: &Theme,
 ) -> PopupItem {
     PopupItem::new(id, label)
-        .label_with(text(label.to_owned()).key(format!("thread-details-usage-{id}")))
+        .label_with(details_label(
+            theme,
+            label,
+            format!("thread-details-usage-{id}"),
+        ))
         .trailing(text(value).color(tone_color(theme, tone)))
 }
 
@@ -163,7 +222,7 @@ fn task_rows(theme: &Theme, steps: &[t3_shared::thread_details::TaskStep]) -> Ve
         .iter()
         .filter(|step| step.status == TaskStepStatus::Completed)
         .count();
-    let mut rows = vec![section("section-tasks", "Tasks")];
+    let mut rows = vec![section("section-tasks", "Tasks", theme)];
     let current = current_task_step(steps);
     let color = if done == steps.len() {
         theme.palette.success_foreground
@@ -172,7 +231,11 @@ fn task_rows(theme: &Theme, steps: &[t3_shared::thread_details::TaskStep]) -> Ve
     };
     rows.push(
         PopupItem::new("tasks-summary", "Completed")
-            .label_with(text("Completed").key("thread-details-tasks-summary"))
+            .label_with(details_label(
+                theme,
+                "Completed",
+                "thread-details-tasks-summary",
+            ))
             .trailing(text(format!("{done}/{}", steps.len())).color(color)),
     );
     if let Some(step) = current {
@@ -180,9 +243,15 @@ fn task_rows(theme: &Theme, steps: &[t3_shared::thread_details::TaskStep]) -> Ve
             "tasks-current",
             step.status.label(),
             step.text.clone(),
+            theme,
         ));
     } else if done == steps.len() {
-        rows.push(detail_row("tasks-current", "Tasks", "All done".to_owned()));
+        rows.push(detail_row(
+            "tasks-current",
+            "Tasks",
+            "All done".to_owned(),
+            theme,
+        ));
     }
     for (index, step) in steps.iter().enumerate() {
         let value = match step.duration_ms {
@@ -193,6 +262,7 @@ fn task_rows(theme: &Theme, steps: &[t3_shared::thread_details::TaskStep]) -> Ve
             &format!("task-{index}"),
             step.status.label(),
             value,
+            theme,
         ));
     }
     rows
@@ -210,25 +280,45 @@ fn block_rows(
     let mut rows = Vec::new();
     match block {
         "environment" if is_visible(&prefs.items, "environment") => {
-            rows.push(section("section-environment", "Environment"));
+            rows.push(section("section-environment", "Environment", theme));
             if let Some(env) = s.environment_label.as_deref() {
-                rows.push(detail_row("environment", "Environment", env.to_owned()));
+                rows.push(detail_row(
+                    "environment",
+                    "Environment",
+                    env.to_owned(),
+                    theme,
+                ));
             }
             if let Some(instance) = details.provider_instance_id.as_deref() {
-                rows.push(detail_row("provider", "Provider", instance.to_owned()));
+                rows.push(detail_row(
+                    "provider",
+                    "Provider",
+                    instance.to_owned(),
+                    theme,
+                ));
             }
             if let Some(model) = details.model.as_deref() {
-                rows.push(detail_row("model", "Model", model.to_owned()));
+                rows.push(detail_row("model", "Model", model.to_owned(), theme));
             }
         }
         "workspace" if is_visible(&prefs.items, "workspace") => {
-            rows.push(section("section-workspace", "Workspace"));
-            rows.push(detail_row("project", "Project", project_title.to_owned()));
+            rows.push(section("section-workspace", "Workspace", theme));
+            rows.push(detail_row(
+                "project",
+                "Project",
+                project_title.to_owned(),
+                theme,
+            ));
             if let Some(branch) = details.branch.as_deref() {
-                rows.push(detail_row("branch", "Branch", branch.to_owned()));
+                rows.push(detail_row("branch", "Branch", branch.to_owned(), theme));
             }
             if let Some(worktree) = details.worktree_path.as_deref() {
-                rows.push(detail_row("worktree", "Worktree", worktree.to_owned()));
+                rows.push(detail_row(
+                    "worktree",
+                    "Worktree",
+                    worktree.to_owned(),
+                    theme,
+                ));
             }
         }
         "branch" if is_visible(&prefs.items, "branch") => {
@@ -237,6 +327,7 @@ fn block_rows(
                     "linked-pr",
                     "Pull request",
                     format!("#{}", pr.number),
+                    theme,
                 ));
             }
             for (index, pr) in details.pull_requests.iter().enumerate() {
@@ -250,7 +341,7 @@ fn block_rows(
                 if let Some(state) = pr.state.as_deref() {
                     value.push_str(&format!(" ({state})"));
                 }
-                rows.push(detail_row(&format!("pr-{index}"), "PR", value));
+                rows.push(detail_row(&format!("pr-{index}"), "PR", value, theme));
             }
             for (index, issue) in details.issues.iter().enumerate() {
                 let mut value = format!("{}: {}", issue.display_key, issue.title);
@@ -260,10 +351,13 @@ fn block_rows(
                 if let Some(tracker) = issue.tracker.as_deref() {
                     value.push_str(&format!(" ({tracker})"));
                 }
-                rows.push(detail_row(&format!("issue-{index}"), "Issue", value));
+                rows.push(detail_row(&format!("issue-{index}"), "Issue", value, theme));
             }
             if !rows.is_empty() {
-                rows.insert(0, section("section-branch", "Branch and pull request"));
+                rows.insert(
+                    0,
+                    section("section-branch", "Branch and pull request", theme),
+                );
             }
         }
         "relationships" if is_visible(&prefs.items, "lineage") => {
@@ -272,6 +366,7 @@ fn block_rows(
                     "lineage",
                     "Relationship",
                     relationship.to_owned(),
+                    theme,
                 ));
             }
             if let Some(parent) = details.launched_from.as_deref() {
@@ -279,13 +374,14 @@ fn block_rows(
                     "launched-from",
                     "Launched from",
                     parent.to_owned(),
+                    theme,
                 ));
             }
             if !rows.is_empty() {
-                rows.insert(0, section("section-lineage", "Lineage"));
+                rows.insert(0, section("section-lineage", "Lineage", theme));
             }
             if !details.tags.is_empty() {
-                rows.push(detail_row("tags", "Tags", details.tags.join(", ")));
+                rows.push(detail_row("tags", "Tags", details.tags.join(", "), theme));
             }
         }
         "scripts" if is_visible(&prefs.items, "scripts") => {
@@ -314,13 +410,18 @@ fn block_rows(
                     })
                     .collect();
                 if !parsed.is_empty() {
-                    rows.push(section("section-scripts", "Project scripts"));
+                    rows.push(section("section-scripts", "Project scripts", theme));
                     for (index, (name, command)) in parsed.iter().enumerate() {
                         let mut value = name.clone();
                         if !command.is_empty() {
                             value.push_str(&format!(" · {command}"));
                         }
-                        rows.push(detail_row(&format!("script-{index}"), "Script", value));
+                        rows.push(detail_row(
+                            &format!("script-{index}"),
+                            "Script",
+                            value,
+                            theme,
+                        ));
                     }
                 }
             }
@@ -339,7 +440,7 @@ fn block_rows(
         }
         "usage" if is_visible(&prefs.items, "usage") => {
             if !details.usage_limits.is_empty() {
-                rows.push(section("section-usage", "Usage limits"));
+                rows.push(section("section-usage", "Usage limits", theme));
                 let show_used = s.usage_limits_show_used;
                 for (index, window) in details.usage_limits.iter().enumerate() {
                     let remaining = window.remaining_percent();
@@ -368,13 +469,14 @@ fn block_rows(
                     ),
                     None => format!("{} · {used}%", format_context_tokens(ctx.used_tokens)),
                 };
-                rows.push(section("section-context", "Context window"));
+                rows.push(section("section-context", "Context window", theme));
                 rows.push(usage_row("context", "Context", value, tone, theme));
                 if let Some(tick) = ctx.compact_tick_percent() {
                     rows.push(detail_row(
                         "context-compact",
                         "Compacts at",
                         format!("{tick}%"),
+                        theme,
                     ));
                 }
             }
@@ -400,7 +502,7 @@ fn build_items(s: &AppState, theme: &Theme) -> Vec<PopupItem> {
         .unwrap_or_default();
 
     let mut items: Vec<PopupItem> = Vec::new();
-    items.push(section("header", "Thread details"));
+    items.push(section("header", "Thread details", theme));
     if let Some(thread) = selected {
         let project_title = s
             .projects
@@ -415,13 +517,14 @@ fn build_items(s: &AppState, theme: &Theme) -> Vec<PopupItem> {
             .map(|badge| badge.label.to_owned())
             .unwrap_or_else(|| "Settled".to_owned());
 
-        items.push(detail_row("title", "Title", thread.title.clone()));
+        items.push(detail_row("title", "Title", thread.title.clone(), theme));
         items.push(detail_row(
             "activity",
             "Activity",
             thread.updated_at.clone(),
+            theme,
         ));
-        items.push(detail_row("status", "Status", status));
+        items.push(detail_row("status", "Status", status, theme));
 
         // 按上游 `resolveThreadDetailsOrder` 的持久化顺序渲染已有区块。
         for (index, block) in resolve_order(&s.thread_details_prefs.order)
@@ -432,30 +535,34 @@ fn build_items(s: &AppState, theme: &Theme) -> Vec<PopupItem> {
             if rows.is_empty() {
                 continue;
             }
-            items.push(PopupItem::divider(format!("divider-block-{index}-{block}")));
+            items.push(details_divider(
+                theme,
+                &format!("divider-block-{index}-{block}"),
+            ));
             items.extend(rows);
         }
     } else {
         items.push(
-            PopupItem::new("empty", "No thread selected")
-                .label_with(text("No thread selected").key("thread-details-row-empty")),
+            PopupItem::new("empty", "No thread selected").label_with(details_label(
+                theme,
+                "No thread selected",
+                "thread-details-row-empty",
+            )),
         );
     }
 
     let choose = if s.thread_details_items_open {
         PopupItem::new("choose-open", "Choose what to show")
             .label_with(
-                text("Choose what to show".to_owned())
-                    .key(CHOOSE_KEY)
-                    .color(theme.palette.accent),
+                details_label(theme, "Choose what to show", CHOOSE_KEY).color(theme.palette.accent),
             )
             .trailing(text("▴").color(theme.palette.muted))
     } else {
         PopupItem::new("choose", "Choose what to show")
-            .label_with(text("Choose what to show".to_owned()).key(CHOOSE_KEY))
+            .label_with(details_label(theme, "Choose what to show", CHOOSE_KEY))
             .trailing(text("▾").color(theme.palette.muted))
     };
-    items.push(PopupItem::divider("divider-choose"));
+    items.push(details_divider(theme, "divider-choose"));
     items.push(choose);
     items
 }
@@ -468,6 +575,30 @@ fn choose_action(s: &mut AppState, id: &str, viewport_w: f32, viewport_h: f32) {
         set_visibility(s, next);
         s.thread_details_items_open = false;
     }
+}
+
+/// 上游 `dropdown-glass` + `ThreadDetailsCard` 的专属 Kit：32pt 行高、8pt 行圆角、
+/// `rounded-2xl` 表面、`--glass-opacity 80%` 与 `blur(12px)`。
+/// 只用于线程详情卡与它的显示项菜单，不污染全局 `kit(&palette)`。
+fn details_kit(theme: &Theme) -> rune_kit::Kit {
+    let mut k = kit(&theme.palette);
+    k.metrics.popup_row = Some(rune_kit::PopupRowMetrics {
+        height: DETAILS_ROW_HEIGHT,
+        radius: 8.0,
+        selected_fill: None,
+    });
+    k.metrics.popover = Some(rune_kit::PopoverMetrics {
+        min_width: 200.0,
+        max_width: 320.0,
+        border_width: 1.0,
+        border_color: Some(theme.palette.border.alpha(0.65)),
+    });
+    k.metrics.popup_backdrop = Some(rune_kit::PopupBackdrop {
+        sigma: DETAILS_GLASS_BLUR,
+        fill_alpha: DETAILS_GLASS_OPACITY,
+        fill: None,
+    });
+    k
 }
 
 /// 渲染当前视口下的线程详情：内联卡片（默认自动打开，不因外部点击关闭）或 popover。
@@ -483,7 +614,7 @@ pub(crate) fn thread_details_card(
     if !visibility_for(s).for_mode(inline) {
         return;
     }
-    let kit = kit(&theme.palette);
+    let kit = details_kit(theme);
     let items = build_items(s, theme);
 
     if inline {
@@ -499,6 +630,7 @@ pub(crate) fn thread_details_card(
             .items(items)
             .width(p.width)
             .max_height(p.height)
+            .padding(DETAILS_LIST_PADDING)
             .label("Thread details")
             .on_choose(move |s: &mut AppState, id: &str, _: &mut Tx| {
                 choose_action(s, id, viewport_w, viewport_h);
@@ -509,9 +641,11 @@ pub(crate) fn thread_details_card(
             .pin(Some(card_left), Some(TITLEBAR_H + p.y), None, None)
             .w(p.width)
             .max_h(p.height)
-            .fill(theme.palette.surface_overlay)
-            .border(1.0, theme.palette.border)
-            .radius(12.0)
+            .fill(theme.palette.surface_overlay.alpha(DETAILS_GLASS_OPACITY))
+            .backdrop_blur(DETAILS_GLASS_BLUR)
+            .border(1.0, theme.palette.border.alpha(0.65))
+            .radius(DETAILS_CARD_RADIUS)
+            .padding(DETAILS_LIST_PADDING)
             .child(card);
         layer.push(surface);
     } else {
@@ -528,6 +662,7 @@ pub(crate) fn thread_details_card(
             )
             .width(popup_w)
             .max_height(440.0)
+            .padding(DETAILS_LIST_PADDING)
             .open(true)
             .non_blocking_dismiss(true)
             .label("Thread details")
@@ -552,12 +687,16 @@ pub(crate) fn thread_details_card(
 
 /// 上游 `ThreadDetailsItemsMenuItems`：显示项勾选列表，点击即时切换并持久化到 `UiPrefs`。
 fn items_menu(s: &AppState, theme: &Theme, layer: &mut Vec<El>) {
-    let mut items = vec![section("items-header", "Show in thread details")];
+    let mut items = vec![section("items-header", "Show in thread details", theme)];
     for (id, label, _) in THREAD_DETAILS_ITEMS {
         let checked = is_visible(&s.thread_details_prefs.items, id);
         items.push(
             PopupItem::new(format!("toggle-{id}"), *label)
-                .label_with(text((*label).to_owned()).key(format!("thread-details-item-{id}")))
+                .label_with(details_label(
+                    theme,
+                    label,
+                    format!("thread-details-item-{id}"),
+                ))
                 .trailing(
                     text(if checked { "✓" } else { " " }.to_owned()).color(if checked {
                         theme.palette.accent
@@ -567,15 +706,19 @@ fn items_menu(s: &AppState, theme: &Theme, layer: &mut Vec<El>) {
                 ),
         );
     }
-    items.push(PopupItem::divider("items-divider"));
+    items.push(details_divider(theme, "items-divider"));
     items.push(
-        PopupItem::new("reset", "Reset to default")
-            .label_with(text("Reset to default".to_owned()).key("thread-details-reset")),
+        PopupItem::new("reset", "Reset to default").label_with(details_label(
+            theme,
+            "Reset to default",
+            "thread-details-reset",
+        )),
     );
     PopupList::<AppState>::new(ITEMS_MENU_KEY, CHOOSE_KEY)
         .anchored(CHOOSE_KEY, Side::Bottom, Align::End, 4.0)
         .width(320.0)
         .max_height(440.0)
+        .padding(DETAILS_LIST_PADDING)
         .open(true)
         .label("Show in thread details")
         .items(items)
@@ -594,5 +737,5 @@ fn items_menu(s: &AppState, theme: &Theme, layer: &mut Vec<El>) {
         .on_close(|s: &mut AppState| {
             s.thread_details_items_open = false;
         })
-        .build(&kit(&theme.palette), layer);
+        .build(&details_kit(theme), layer);
 }

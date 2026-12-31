@@ -1575,3 +1575,15 @@
       `Tx::set_font_smoothing`、`El::font_smoothing`、`App::font_smoothing`），
       缺口在 `UiPrefs` 字段、设置行与偏好映射未接线。
       结果记入 `docs/t3code/settings/appearance/{components,todo}.md` §3.1 与待对齐清单。
+
+- [x] Appearance Typography 字体枚举方案定案（2027-01-01）：
+      调研 opencode 的两种做法：桌面端 Rune 只做 220pt 自由文本字段 + 内置预设匹配
+      （`features/settings/src/types.rs:418-447`）与 `TerminalFontEdit` 草稿状态机
+      （`pages/appearance.rs:38-183`），通过 `Tx::set_font_families` 交由 Rune 解析已安装字体；
+      Web 站点用构建期 `fontkit` 脚本生成 `local-mono-fonts.json`，运行时合并
+      `window.queryLocalFonts()` 的 `post.isFixedPitch` 检查。为对齐 t3code 的
+      `FontFamilyPicker` Combobox 体验，决定在 `aa-stack` 新建 `aa_font_enum`
+      包装社区 `fontdb 0.24.0`（已在 `aa-stack/Cargo.lock`，`load_system_fonts` +
+      `FaceInfo::{families, monospaced}`），不依赖 rune 的 `#[doc(hidden)]`
+      `rune_text_fonts::fonts::system_fonts`。结论写入
+      `docs/t3code/settings/appearance/{components,todo}.md` §3.1。

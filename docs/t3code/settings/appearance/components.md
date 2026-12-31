@@ -75,14 +75,26 @@
      `El::on_focus_change` / `on_focus_change_any`（`el/focus.rs:554,566`）、
      `El::on_focus_lost`（`input/physical_input.rs:95`），Escape 可由 `ChordKey::Escape` / `Key::Escape`
      的输入事件处理。因此这是本客户端待补的实现，而非平台做不到。
-2. **已安装字体枚举 Picker（上游与 rune 双重缺口）**：
+2. **已安装字体枚举 Picker（实现缺口，由 `aa_font_enum` 补齐）**：
    - 上游：`FontFamilyPicker.tsx:27` 通过浏览器 Local Font Access API
      (`window.queryLocalFonts` / `navigator.permissions.query({ name: "local-fonts" })`)
-     枚举本机字体，用虚拟列表 Combobox 展示，`requireMonospace` 时拒绝非等宽字体并弹 toast；
-     枚举不可用时回退到 `Input`。
-   - rune `5f6a44bebf` 未发现应用级 `queryLocalFonts` / 已安装字体列表 API
-     （仅有 `Family::intern`、`AppOptions` 回退字体族等内部排版 API）。当前 Rust 的自由文本输入
-     相当于上游的降级路径，枚举 Picker 需等 rune 提供字体枚举能力或自行做平台桥接。
+     枚举本机字体，用虚拟列表 Combobox 展示，每项以自身字体渲染，`requireMonospace` 时
+     拒绝非等宽字体并弹 toast；枚举不可用时回退到 `Input`。
+   - 参考实现 opencode：桌面端（Rune）**不做枚举**，只提供 220pt 自由文本字段 +
+     内置预设匹配（`font_index` / `custom_name`，`features/settings/src/types.rs:418-447`）和
+     `Tx::set_font_families`，靠 Rune 自身按 family 名解析已安装字体；Terminal 字段另有
+     `TerminalFontEdit::{Synced,Pending}` 草稿状态机（`pages/appearance.rs:38-183`），
+     Enter / blur / 离开页面时提交。Web 站点则用构建期脚本
+     `services/site/script/local-mono-fonts.ts`（`fontkit` 读 `post.isFixedPitch`）
+     生成静态清单，运行时再合并 `window.queryLocalFonts()`。
+     这套方案比上游 Combobox 轻，但缺少「浏览已安装字体」的体验。
+   - 决策：为对齐 t3code 的 Combobox 体验，在 `aa-stack` 新建 `aa_font_enum`（基于已在
+     `aa-stack/Cargo.lock` 中的社区 crate `fontdb 0.24.0`：`Database::load_system_fonts()` +
+     `FaceInfo { families, monospaced }`，见 `fontdb-0.24.0/src/lib.rs:813-853`），
+     提供跨平台字体族枚举、可用性判断与等宽判断；rune 的 `rune-text-fonts` 虽有
+     `installed_families()` / `present_families()` / `is_monospace_family(FamilyId)`，
+     但整个 `fonts` 模块为 `#[doc(hidden)]` 且未从 `rune` 顶层再导出，不作依赖。
+     `wasm32` 下返回空列表，等同上游 Local Font Access 不可用的降级路径。
 3. **macOS `FontSmoothing` 行（上游设置与本地偏好缺口，rune 能力已具备）**：
    - 上游 `FontSmoothingRow`（`TypographySettings.tsx:224-248`）仅 macOS 显示，描述为
      `Use thinner grayscale text smoothing instead of the macOS default.`，默认 `fontSmoothing=true`，

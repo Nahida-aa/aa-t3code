@@ -25,6 +25,7 @@ pub mod provider_environment;
 pub mod provider_models;
 pub mod sidebar_width;
 pub mod theme;
+pub mod thread_details;
 pub mod thread_status;
 pub mod timeline;
 pub mod timestamp;

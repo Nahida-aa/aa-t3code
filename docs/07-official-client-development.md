@@ -1234,3 +1234,12 @@
       `aa-stack/assets/icons/square_menu.svg` 对齐 Lucide `square-menu`；
       新增 `--thread-details` proof 用例（45 条），`docs/08` 唯一入口表与
       `.agents/repo-map.md` 同步。
+
+- [x] 线程详情弹层补齐与图标着色修复（2026-12-31）：`square_menu.svg` 的 `stroke`
+      必须放在根 `<svg>` 上才能被 Rune 保留为 `currentColor` 并按主题着色（此前写在子元素
+      或硬编码 `#000` 导致图标与深色背景融为一体）。`t3_shared::thread_details` 新增
+      上游 `THREAD_DETAILS_ITEMS` / `THREAD_DETAILS_BLOCKS` 的纯逻辑（可见性、默认值、
+      排序与 `ThreadDetailsData` 从 shell JSON 的派生）与单测，并入 `UiPrefs` 持久化；
+      `chrome/thread_details.rs` 据此渲染 Environment / Workspace / Branch & PR / Issue /
+      Lineage / Tags 分区与 `Choose what to show` 显示项子菜单，点击即时切换并持久化。
+      新增 `--thread-details-items` proof 用例（46 条全绿），`just check` 通过。

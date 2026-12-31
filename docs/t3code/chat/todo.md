@@ -43,6 +43,7 @@
       `ChatCanvas`、`GlobalVoiceInputIndicator`、`ThreadAutomationsPanel`。
 - [ ] **背景工作与子线程审批**：`BackgroundWorkDetails`、`ChildThreadApprovals`、
       `NativeChildWorkDialog`、`QueuedRunsControl`。
-- [ ] **详情卡与 PR/Issue 行**：标题栏 `SquareMenuIcon` 切换与基础元数据弹层已落地；
-      仍需接入 `ThreadDetailsPanel` 的分支/环境/脚本/变更、用量与 `ThreadDetailsPrRow` /
-      `ThreadDetailsIssueRows`。
+- [ ] **详情卡与 PR/Issue 行**：标题栏 `SquareMenuIcon` 切换、Environment/Workspace 分区、
+      分支/PR/Issue/Lineage 行与 `Choose what to show` 显示项菜单（16 项与默认值对齐上游，
+      即时切换并持久化）已落地；仍需接入 `ThreadDetailsPanel` 的项目脚本、变更/Git actions、
+      开发服务器、用量限制与上下文窗口、Agent 任务、机器负载等块，以及块拖拽重排。

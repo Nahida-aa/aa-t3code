@@ -28,6 +28,7 @@ def main() -> int:
     labs = "--labs" in sys.argv[1:]
     right_panel = "--right-panel" in sys.argv[1:]
     thread_details = "--thread-details" in sys.argv[1:]
+    thread_details_items = "--thread-details-items" in sys.argv[1:]
     environments = "--environments" in sys.argv[1:]
     environments_load_balancing = "--environments-load-balancing" in sys.argv[1:]
     environments_menu = "--environments-menu" in sys.argv[1:]
@@ -126,6 +127,10 @@ def main() -> int:
             "thread-details-row-project",
             "thread-details-row-status",
             "thread-details-row-activity",
+            "thread-details-row-environment",
+            "thread-details-row-provider",
+            "thread-details-row-model",
+            "thread-details-choose-items",
         ]:
             check(row in by_key, f"线程详情弹层缺少元数据行 {row}")
         if toggle and content:
@@ -133,6 +138,22 @@ def main() -> int:
                 content["rect"][0] + content["rect"][2] <= toggle["rect"][0] + toggle["rect"][2] + 0.01,
                 "线程详情弹层右缘不应越过切换按钮右缘",
             )
+    if thread_details_items:
+        check("thread-details-items-menu-content" in by_key, "Choose what to show 未打开显示项菜单")
+        for item in [
+            "thread-details-item-environment",
+            "thread-details-item-branch",
+            "thread-details-item-usage",
+            "thread-details-item-context",
+            "thread-details-reset",
+        ]:
+            check(item in by_key, f"显示项菜单缺少 {item}")
+        check(
+            "thread-details-row-environment" not in by_key
+            and "thread-details-row-provider" not in by_key
+            and "thread-details-row-model" not in by_key,
+            "关闭 Environment 显示项后线程详情仍显示 Environment 区块",
+        )
     if right_panel:
         check("right-panel" in by_key, "点击切换后未显示右面板")
         check("right-panel-divider" in by_key, "右面板缺少 1px 分割线")
@@ -1528,6 +1549,7 @@ def main() -> int:
             (labs, " + Labs 设置"),
             (right_panel, " + 右面板展开"),
             (thread_details, " + 线程详情弹层"),
+            (thread_details_items, " + 线程详情显示项菜单"),
             (environments, " + Environments 交互"),
             (environments_load_balancing, " + Load balancing 交互"),
             (environments_menu, " + Environments 菜单"),

@@ -139,6 +139,10 @@ pub struct AppState {
     pub(crate) projects_menu_anchor: &'static str,
     /// 标题栏「切换线程详情」弹层是否打开（对齐上游 `PanelLayoutControls` 的 thread details toggle）。
     pub(crate) thread_details_open: bool,
+    /// 线程详情面板的显示项与顺序（对齐上游 `threadDetailsItems` / `threadDetailsOrder`）。
+    pub(crate) thread_details_prefs: t3_shared::thread_details::ThreadDetailsPrefs,
+    /// 「Choose what to show」子菜单是否打开（对齐上游 `ThreadDetailsItemsMenuItems`）。
+    pub(crate) thread_details_items_open: bool,
     pub(crate) settings_open: bool,
     pub(crate) settings_section: SettingsNavSection,
     pub(crate) settings_search: TextEdit,
@@ -438,6 +442,8 @@ fn state_from_prefs(
         projects_menu_open: false,
         projects_menu_anchor: "sidebar-projects",
         thread_details_open: false,
+        thread_details_prefs: prefs.thread_details.clone(),
+        thread_details_items_open: false,
         settings_open,
         settings_section,
         settings_search,
@@ -541,6 +547,7 @@ pub(crate) fn persist_ui(s: &AppState) {
         usage_limits_show_used: s.usage_limits_show_used,
         language: s.language.clone(),
         timestamp_format: s.timestamp_format.clone(),
+        thread_details: s.thread_details_prefs.clone(),
     });
 }
 

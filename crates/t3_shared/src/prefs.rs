@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::theme;
+use crate::thread_details::ThreadDetailsPrefs;
 
 pub use crate::sidebar_width::DEFAULT_SIDEBAR_WIDTH;
 /// t3code `DEFAULT_INTERFACE_FONT_SIZE` / `MIN` / `MAX`（`packages/contracts/src/settings.ts`）。
@@ -57,6 +58,8 @@ pub struct UiPrefs {
     pub usage_limits_show_used: bool,
     pub language: String,
     pub timestamp_format: String,
+    /// 线程详情面板的显示项与顺序（对齐上游 `ClientSettings.threadDetailsItems/Order`）。
+    pub thread_details: ThreadDetailsPrefs,
 }
 
 fn default_true() -> bool {
@@ -90,6 +93,7 @@ impl Default for UiPrefs {
             usage_limits_show_used: false,
             language: "system".to_owned(),
             timestamp_format: "locale".to_owned(),
+            thread_details: ThreadDetailsPrefs::default(),
         }
     }
 }
@@ -169,6 +173,7 @@ impl UiPrefs {
                 "locale" | "12-hour" | "24-hour" => self.timestamp_format,
                 _ => "locale".to_owned(),
             },
+            thread_details: self.thread_details.validated(),
             ..self
         }
     }

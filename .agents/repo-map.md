@@ -79,6 +79,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `provider.rs` | Provider settings 纯逻辑：`resolve_provider_instance_enabled` / `with_provider_enabled` / `toggle_provider_instance` 与 `derive_provider_rows`（状态摘要、名称、版本、模型列表，无 Rune） |
 | `provider_models.rs` | `ProviderModelsSection` 纯逻辑：收藏/可见/隐藏分组、modelOrder 排序、过滤阈值、批量隐藏、自定义模型 ID 校验与 display 合并（无 Rune/JSON） |
 | `timeline.rs` | 时间线行派生 `derive_timeline_rows` + `TimelineRowKind` / `TimelineRow`（分类、稳定行 id、流式状态、连续用户分组）与 minimap 索引 `derive_timeline_minimap_items` / rail 高度与标记位置计算（无 Rune） |
+| `thread_details.rs` | `ThreadDetailsPanel` 纯逻辑：`THREAD_DETAILS_ITEMS` / `THREAD_DETAILS_BLOCKS` 与上游默认值、可见性/排序解析、`ThreadDetailsPrefs` 与 `ThreadDetailsData`（分支/PR/Issue/Lineage/Tags 从 thread shell JSON 派生） |
 
 ## aa_ui_rune（跨项目原语，位于 aa-stack）
 

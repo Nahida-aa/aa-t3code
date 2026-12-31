@@ -82,6 +82,7 @@ proof_cases := " \
     settings_labs:settings_labs:--labs \
     right_panel:right_panel:--right-panel \
     thread_details:thread_details:--thread-details \
+    thread_details_items:thread_details_items:--thread-details-items \
     environments:environments:--environments \
     environments_menu:environments_menu:--environments-menu \
     env_view_toggle:env_view_toggle:--env-view-toggle \
@@ -180,7 +181,7 @@ prove base="":
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/maintenance_background_dialog.json" "--maintenance-background-demo"
-    @echo "proof: head.png + tree.json + 45 条 --script 断言全部通过"
+    @echo "proof: head.png + tree.json + 46 条 --script 断言全部通过"
     if [ -n "{{base}}" ]; then \
         git show "{{base}}:apps/desktop/src/main.rs" > /dev/null; \
         echo "base={{base}} (compare manually with head.png)"; \

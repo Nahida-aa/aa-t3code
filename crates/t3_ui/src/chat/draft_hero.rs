@@ -31,7 +31,6 @@ pub(crate) fn draft_hero(s: &AppState, theme: &theme::Theme) -> El {
     let mut hero = col()
         .key("draft-hero")
         .w_full()
-        .grow(1.0)
         .items_center()
         .justify_center()
         .gap(8.0);

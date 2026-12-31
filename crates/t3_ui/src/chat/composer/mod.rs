@@ -1,5 +1,7 @@
-//! 底部消息输入框与主操作按钮（对齐上游 `ComposerSurface` / `ComposerPrimaryActions`）。
+//! 底部消息输入框与主操作按钮（对齐上游 `ComposerSurface` / `ComposerPrimaryActions` /
+//! `ChatComposer.tsx` 的 `data-chat-composer-footer`）。
 
+mod footer;
 mod prompt_editor;
 
 use aa_ui_rune::icons;
@@ -9,20 +11,42 @@ use t3_shared::chat_settings::submit_button_label;
 use crate::app::AppState;
 use crate::theme;
 
+use self::footer::{composer_footer, model_picker_popup};
 use self::prompt_editor::{composer_is_running, prompt_editor};
 
 const SEND_BUTTON_SIZE: f32 = 32.0;
 const ARROW_ICON_SIZE: f32 = 14.0;
 
-pub(crate) fn composer(s: &AppState, theme: &theme::Theme) -> El {
+pub(crate) fn composer(s: &AppState, theme: &theme::Theme, layer: &mut Vec<El>) -> El {
+    model_picker_popup(s, theme, layer);
+    let p = theme.palette;
+
+    let surface = col()
+        .key("composer-surface")
+        .w_full()
+        .radius(16.0)
+        .border(1.0, p.border)
+        // 上游 `--chat-composer-glass-surface`：深色 `surface-raised`，浅色 `card`。
+        .fill(if theme::is_dark(p.bg) {
+            p.surface_raised
+        } else {
+            p.card
+        })
+        .child(prompt_editor(s, theme))
+        .child(composer_footer(s, theme));
+
+    col().key("composer-dock").w_full().pb(6.0).child(surface)
+}
+
+/// 上游 `ComposerPrimaryActions` 的发送按钮：`h-8 w-8 rounded-full`、
+/// `bg-message-action text-message-action-foreground`、14pt 向上箭头；
+/// `hover:bg-message-action-hover`（`--primary 90% + --background 10%`）与 `hover:scale-105`；
+/// 禁用态 `bg-foreground/12 text-muted-foreground`。
+pub(super) fn primary_action(s: &AppState, theme: &theme::Theme) -> El {
     let p = theme.palette;
     let can_send = !s.composer.text.trim().is_empty() && s.selected_thread.is_some();
     let running = composer_is_running(s);
 
-    // 上游 `ComposerPrimaryActions` 的发送按钮：`h-8 w-8 rounded-full`、
-    // `bg-message-action text-message-action-foreground`、14pt 向上箭头；
-    // `hover:bg-message-action-hover`（`--primary 90% + --background 10%`）与 `hover:scale-105`；
-    // 禁用态 `bg-foreground/12 text-muted-foreground`。
     let send_fill = if can_send { p.action } else { p.fg.alpha(0.12) };
     let send_fg = if can_send { p.action_fg } else { p.muted };
     let mut send = row()
@@ -54,24 +78,5 @@ pub(crate) fn composer(s: &AppState, theme: &theme::Theme) -> El {
                 prompt_editor::submit_message(s, tx, true)
             });
     }
-
-    let surface = row()
-        .key("composer-surface")
-        .w_full()
-        .gap(8.0)
-        .items_end()
-        .px(10.0)
-        .py(8.0)
-        .radius(16.0)
-        .border(1.0, p.border)
-        // 上游 `--chat-composer-glass-surface`：深色 `surface-raised`，浅色 `card`。
-        .fill(if theme::is_dark(p.bg) {
-            p.surface_raised
-        } else {
-            p.card
-        })
-        .child(prompt_editor(s, theme))
-        .child(send);
-
-    col().key("composer-dock").w_full().pb(6.0).child(surface)
+    send
 }

@@ -17,6 +17,10 @@ use self::timeline::timeline;
 use self::timeline_minimap::timeline_minimap;
 
 const CHAT_PAD: f32 = 12.0;
+/// 上游 `isDraftHeroState` 时标题绝对定位在 composer 上方（`pb-4` = 16pt），
+/// 不占据布局高度；这里以等同标题+间距的底部余量抵消，使 composer 中心落在画布中点。
+const DRAFT_HERO_GAP: f32 = 16.0;
+const DRAFT_HERO_BOTTOM_SPACER: f32 = 64.0;
 
 pub(crate) struct ChatViewport {
     pub main_width: f32,
@@ -44,7 +48,9 @@ pub(crate) fn chat_view(
     let lane_w = inner_w.min(lane_max);
     let side_gutter = ((inner_w - lane_w) / 2.0).max(0.0);
     let rows = derive_timeline_rows(&s.timeline.items);
-    let show_minimap = !rows.is_empty() && side_gutter >= timeline_minimap::PERSISTENT_GUTTER;
+    // 对齐上游 `resolveDraftHeroState`：空草稿线程 composer 垂直居中，有消息时贴底。
+    let is_draft_hero = rows.is_empty();
+    let show_minimap = !is_draft_hero && side_gutter >= timeline_minimap::PERSISTENT_GUTTER;
     // 上游 minimap 高度相对时间线视口（不含标题栏与 composer）；
     // composer 默认约 100pt，按此估算即可，仅用于限制 rail 上限。
     let timeline_viewport_h = (vp.viewport_h - vp.titlebar_h - 10.0 * 2.0 - 100.0).max(1.0);
@@ -95,16 +101,23 @@ pub(crate) fn chat_view(
                         .min_h(0.0)
                         .min_w(0.0)
                         .center()
-                        .child(
+                        .child(if is_draft_hero {
+                            timeline(s, theme, &rows).mb(DRAFT_HERO_GAP)
+                        } else {
                             row()
                                 .key("content")
                                 .w_full()
                                 .grow(1.0)
                                 .min_h(0.0)
                                 .gap(10.0)
-                                .child(timeline(s, theme, &rows)),
-                        )
-                        .child(composer(s, theme)),
+                                .child(timeline(s, theme, &rows))
+                        })
+                        .child(composer(s, theme, layer))
+                        .child(if is_draft_hero {
+                            el().h(DRAFT_HERO_BOTTOM_SPACER)
+                        } else {
+                            el()
+                        }),
                 )
                 .child(el().w(side_gutter)),
         )

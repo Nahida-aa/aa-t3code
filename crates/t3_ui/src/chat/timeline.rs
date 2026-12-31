@@ -28,7 +28,8 @@ pub(crate) fn timeline(s: &AppState, theme: &theme::Theme, rows: &[TimelineRow])
         .px(4.0)
         .py(4.0);
     if rows.is_empty() {
-        return col_el.child(draft_hero(s, theme));
+        // 空草稿线程不占据剩余高度，由 `chat_view` 将 hero + composer 一起垂直居中。
+        return col().key("timeline").w_full().child(draft_hero(s, theme));
     }
     let minimap_items = derive_timeline_minimap_items(rows);
     for (row_index, row) in rows.iter().enumerate() {

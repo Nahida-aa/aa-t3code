@@ -78,6 +78,7 @@ proof_cases := " \
     sidebar_new_thread:new_thread:--new-thread \
     draft_hero_project_picker:draft_hero_project_picker:--draft-hero-project-picker \
     composer_send_enabled:composer_send_enabled:--composer-send-enabled \
+    composer_model_picker:composer_model_picker:--composer-model-picker \
     projects_menu:projects_menu:--projects-menu \
     settings_labs:settings_labs:--labs \
     settings_projects:settings_projects:--projects \

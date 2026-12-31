@@ -141,6 +141,61 @@ pub fn submit_button_label(running: bool, follow_up_behavior: &str) -> &'static 
     }
 }
 
+/// 从 `ServerConfig.settings.textGenerationModelSelection` 解析 Composer 模型选择器显示文案。
+/// 上游该字段既可能是 `ModelSelection` 对象，也可能是裸模型字符串（`auto` 等）。
+pub fn composer_model_label(settings: Option<&serde_json::Value>) -> String {
+    let model = settings
+        .and_then(|value| value.get("textGenerationModelSelection"))
+        .and_then(|selection| {
+            selection
+                .as_str()
+                .or_else(|| selection.get("model").and_then(serde_json::Value::as_str))
+        })
+        .unwrap_or("auto");
+    if model.is_empty() || model == "auto" {
+        "Automatic".to_owned()
+    } else {
+        model.to_owned()
+    }
+}
+
+/// Composer 模型选择器中的一项（`instanceId` + `model`）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ComposerModelOption {
+    pub instance_id: String,
+    pub model: String,
+    pub label: String,
+}
+
+/// 从 `ProviderSnapshot` 派生可选择的文本生成模型（对齐上游 `ComposerModelPicker`
+/// 的 `modelOptionsByInstance`），按 provider 顺序展开；不支持文本生成的 provider 跳过。
+pub fn composer_model_options(
+    snapshot: &t3_contracts::provider::ProviderSnapshot,
+) -> Vec<ComposerModelOption> {
+    let mut options = Vec::new();
+    for provider in &snapshot.providers {
+        if provider.supports_text_generation == Some(false) || provider.instance_id.is_empty() {
+            continue;
+        }
+        for model in &provider.models {
+            if model.slug.is_empty() {
+                continue;
+            }
+            let label = if model.name.is_empty() {
+                model.slug.clone()
+            } else {
+                model.name.clone()
+            };
+            options.push(ComposerModelOption {
+                instance_id: provider.instance_id.clone(),
+                model: model.slug.clone(),
+                label,
+            });
+        }
+    }
+    options
+}
+
 /// 供 `settingsSearch.ts` 同步的 Chat 设置项 id / 标题 / 搜索词。
 pub const CHAT_SEARCH_TERMS: &str = "chat composer rich text tiptap bold italic markdown styled wysiwyg send shortcut enter return command ctrl multiline prompt new line resize image attachments downscale scale 2000px original full resolution photo screenshot upload follow-up behavior follow-ups queue steer running turn default side-thread-open-target subagent side chat linked thread click right panel main view middle click file-link-open-target click file path chip preview dialog popup modal open threads at your last message tool-call-visibility hide tool calls commands edits searches work log activity quiet zen final answers only screen-reader-announcements status messages everything window title needs approval taskbars shared screens time trackers";
 
@@ -290,5 +345,75 @@ mod tests {
         assert_eq!(submit_button_label(false, "queue"), "Submit message");
         assert_eq!(submit_button_label(true, "steer"), "Steer message");
         assert_eq!(submit_button_label(true, "queue"), "Queue message");
+    }
+
+    #[test]
+    fn composer_model_label_handles_selection_object_string_and_auto() {
+        assert_eq!(composer_model_label(None), "Automatic");
+        assert_eq!(
+            composer_model_label(Some(&serde_json::json!({}))),
+            "Automatic"
+        );
+        assert_eq!(
+            composer_model_label(Some(&serde_json::json!({
+                "textGenerationModelSelection": "auto"
+            }))),
+            "Automatic"
+        );
+        assert_eq!(
+            composer_model_label(Some(&serde_json::json!({
+                "textGenerationModelSelection": {
+                    "instanceId": "pi",
+                    "model": "aimock/mock"
+                }
+            }))),
+            "aimock/mock"
+        );
+        assert_eq!(
+            composer_model_label(Some(&serde_json::json!({
+                "textGenerationModelSelection": "gpt-6-luna"
+            }))),
+            "gpt-6-luna"
+        );
+    }
+
+    #[test]
+    fn composer_model_options_skip_non_text_providers_and_empty_slugs() {
+        use t3_contracts::provider::{ProviderSnapshot, ServerProvider, ServerProviderModel};
+        let snapshot = ProviderSnapshot {
+            providers: vec![
+                ServerProvider {
+                    instance_id: "pi".into(),
+                    supports_text_generation: Some(true),
+                    models: vec![
+                        ServerProviderModel {
+                            slug: "aimock/mock".into(),
+                            name: "Mock model".into(),
+                            ..Default::default()
+                        },
+                        ServerProviderModel::default(),
+                    ],
+                    ..Default::default()
+                },
+                ServerProvider {
+                    instance_id: "tts".into(),
+                    supports_text_generation: Some(false),
+                    models: vec![ServerProviderModel {
+                        slug: "voice".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            instances: Default::default(),
+        };
+        assert_eq!(
+            composer_model_options(&snapshot),
+            vec![ComposerModelOption {
+                instance_id: "pi".into(),
+                model: "aimock/mock".into(),
+                label: "Mock model".into(),
+            }]
+        );
     }
 }

@@ -103,6 +103,10 @@ pub struct AppState {
     /// 时间线 minimap 交互状态（悬停、可见轮次、滚动位置）。
     pub(crate) minimap: MinimapState,
     pub(crate) composer: TextEdit,
+    /// Composer 模型选择器弹层是否展开（对齐上游 `ComposerModelPicker`）。
+    pub(crate) composer_model_picker_open: bool,
+    /// 乐观显示的已选模型名，等待 server config 快照同步后由配置接管。
+    pub(crate) composer_model_override: Option<String>,
     pub(crate) sidebar_search: TextEdit,
     pub(crate) sidebar_open: bool,
     /// 已展开的侧边栏货架（默认只有 Working；Snoozed / Settled 对齐上游默认折叠）。
@@ -437,8 +441,10 @@ fn state_from_prefs(
         selected_thread: None,
         timeline: TimelineState::new(),
         timeline_minimap_active: None,
-        timeline_minimap_hover: None,
+        minimap: MinimapState::default(),
         composer: TextEdit::default(),
+        composer_model_picker_open: false,
+        composer_model_override: None,
         sidebar_search: TextEdit::default(),
         sidebar_open: prefs.sidebar_open,
         expanded_shelves: vec![t3_shared::thread_status::SidebarSection::Working],

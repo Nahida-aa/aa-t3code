@@ -25,6 +25,7 @@ def main() -> int:
     new_thread = "--new-thread" in sys.argv[1:]
     draft_hero_project_picker = "--draft-hero-project-picker" in sys.argv[1:]
     composer_send_enabled = "--composer-send-enabled" in sys.argv[1:]
+    composer_model_picker = "--composer-model-picker" in sys.argv[1:]
     projects_menu = "--projects-menu" in sys.argv[1:]
     labs = "--labs" in sys.argv[1:]
     projects = "--projects" in sys.argv[1:]
@@ -595,6 +596,16 @@ def main() -> int:
             f"Send 按钮应为 32pt 圆形（h-8 w-8 rounded-full）: {send}",
         )
         check("Send" not in texts, "composer 仍显示文字 Send 按钮，应改为箭头图标按钮")
+        check("composer-footer" in by_key, "缺少 composer-footer 底部控件行")
+        check(
+            by_key.get("composer-attach", {}).get("label") == "Attach files",
+            "Composer 缺少上游 Attach files 按钮",
+        )
+        check(
+            "composer-model-picker" in by_key
+            and by_key["composer-model-picker"].get("role") == "button",
+            "Composer 缺少上游模型选择器按钮",
+        )
         check(
             composer is not None
             and abs(composer["rect"][3] - 54.0) < 0.5
@@ -934,6 +945,26 @@ def main() -> int:
             "点击 New Thread 后时间线仍有内容",
         )
         check(sum(1 for k in by_key if k.startswith("thread-") and not k.startswith("thread-details-")) == 2, "New Thread 不应删除线程列表")
+        hero = by_key.get("draft-hero")
+        surface = by_key.get("composer-surface")
+        chat_width = by_key.get("chat-width")
+        if hero and surface and chat_width:
+            check(
+                hero["rect"][1] + hero["rect"][3] <= surface["rect"][1] + 0.5,
+                "空会话欢迎标题应与 Composer 上下排列而非重叠",
+            )
+            center = chat_width["rect"][1] + chat_width["rect"][3] / 2.0
+            composer_center = surface["rect"][1] + surface["rect"][3] / 2.0
+            check(
+                abs(composer_center - center) < 24.0,
+                f"New Thread 时 Composer 应垂直居中（上游 isDraftHeroState），偏差 {composer_center - center:.1f}pt",
+            )
+    if composer_model_picker:
+        check("composer-model-picker-menu-content" in by_key, "模型选择器弹层未打开")
+        check(
+            any(k.startswith("composer-model-picker-menu-option-") for k in by_key),
+            "模型选择器弹层缺少模型选项",
+        )
     if composer_send_enabled:
         check("composer" in by_key, "composer 输入框不存在")
         check("send" in by_key and by_key["send"]["role"] == "button", "缺少 Send 按钮")

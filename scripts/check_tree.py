@@ -84,7 +84,8 @@ def main() -> int:
         == ("titlebar-breadcrumb-separator" in by_key),
         "面包屑项目段与分隔符应成对出现",
     )
-    if not new_thread:
+    breadcrumb_current = by_key.get("titlebar-breadcrumb-current", {}).get("text", "")
+    if breadcrumb_current != "New Thread":
         check("titlebar-breadcrumb-project" in by_key, "缺少面包屑项目段")
     else:
         check("titlebar-breadcrumb-project" not in by_key, "未选中线程时不应显示面包屑项目段")

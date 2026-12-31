@@ -829,6 +829,10 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let theme = s.theme(cx.system_dark());
     let t = theme.tok();
     cx.titlebar_height(TITLEBAR_H);
+    // Rune 默认不给 on_press 元素设置指针光标，须在每次 view 中显式启用；
+    // 单个根入口覆盖所有按钮、可点击行与菜单项，禁用的控件显示 NotAllowed。
+    cx.press_cursor(rune::Cursor::Pointer);
+    cx.disabled_cursor(rune::Cursor::NotAllowed);
 
     // 全高侧边栏（theme.sidebar.bg）+ 右侧主区域（theme.palette.bg）：
     // 默认 T3 Code 深色下两者同为 #000000（对齐 index.css `[data-app-sidebar]`
@@ -1396,6 +1400,28 @@ mod tests {
         assert_eq!(rt.cursor(), rune::Cursor::ResizeEw);
         rt.pointer_move(600.0, 400.0);
         assert_ne!(rt.cursor(), rune::Cursor::ResizeEw);
+    }
+
+    #[test]
+    fn clickable_elements_show_pointer_cursor_on_hover() {
+        let mut s = empty_state();
+        apply_snapshot(&mut s, test_snapshot());
+        let mut rt = rune::Runtime::new(s, view, (WINDOW_W, WINDOW_H), rune::Env::new(true, 1.0));
+        rt.frame(0.0);
+        // 从真实布局树取可点击元素中心，避免不同桌面窗口按钮布局导致的坐标漂移。
+        for key in ["sidebar-toggle", "thread-t1"] {
+            let e = rt
+                .elements()
+                .into_iter()
+                .find(|e| e.key.as_deref() == Some(key))
+                .unwrap_or_else(|| panic!("缺少元素 {key}"));
+            let center = (e.rect[0] + e.rect[2] / 2.0, e.rect[1] + e.rect[3] / 2.0);
+            rt.pointer_move(center.0, center.1);
+            assert_eq!(rt.cursor(), rune::Cursor::Pointer, "{key} 悬停光标");
+        }
+        // 空白标题栏区域不是可点击元素，保持默认箭头。
+        rt.pointer_move(600.0, 17.0);
+        assert_eq!(rt.cursor(), rune::Cursor::Default, "blank titlebar");
     }
 
     #[test]

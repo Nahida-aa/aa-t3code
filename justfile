@@ -83,6 +83,9 @@ proof_cases := " \
     environments_menu:environments_menu:--environments-menu \
     env_view_toggle:env_view_toggle:--env-view-toggle \
     env_map_help:env_map_help:--env-map-help \
+    env_map_env_details:env_map_env_details:--env-map-env-details \
+    env_map_client_details:env_map_client_details:--env-map-client-details \
+    env_map_zoom:env_map_zoom:--env-map-zoom \
     local_env_confirm:local_env_confirm:--local-env-confirm \
     local_env_toggle:local_env_toggle:--local-env-toggle \
     local_env_cancel:local_env_cancel:--local-env-cancel \

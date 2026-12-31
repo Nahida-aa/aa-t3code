@@ -707,7 +707,7 @@ pub(crate) fn supports_environment_name(capabilities: &serde_json::Value) -> boo
 
 #[cfg(test)]
 mod tests {
-    use super::environments::map::map_route_wire;
+    use super::environments::map::{MapRouteState, map_route_color, map_route_stroke};
     use super::environments::{local_env_confirm_copy, local_env_description};
     use super::*;
 
@@ -808,29 +808,22 @@ mod tests {
 
     #[test]
     fn map_route_in_use_wire_matches_route_styles_success() {
-        let (wire, width) = map_route_wire(
+        let palette = theme::Theme::from_prefs(
+            theme::ThemeId::T3Code,
+            theme::AppearanceMode::Dark,
+            100,
             true,
-            theme::Theme::from_prefs(
-                theme::ThemeId::T3Code,
-                theme::AppearanceMode::Dark,
-                100,
-                true,
-            )
-            .palette,
-        );
+        )
+        .palette;
+        let wire = map_route_color(MapRouteState::InUse, palette);
+        let (width, dash) = map_route_stroke(MapRouteState::InUse);
         assert_eq!(wire.hex(), "#10b981ff");
         assert!((width - 1.75).abs() < f32::EPSILON);
-        let (idle, idle_width) = map_route_wire(
-            false,
-            theme::Theme::from_prefs(
-                theme::ThemeId::T3Code,
-                theme::AppearanceMode::Dark,
-                100,
-                true,
-            )
-            .palette,
-        );
+        assert!(dash.is_empty());
+        let idle = map_route_color(MapRouteState::Offline, palette);
+        let (idle_width, idle_dash) = map_route_stroke(MapRouteState::Offline);
         assert!(idle.a < 1.0);
         assert!(idle_width < width);
+        assert_eq!(idle_dash, &[4.0, 4.0]);
     }
 }

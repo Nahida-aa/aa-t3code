@@ -50,6 +50,34 @@ impl EnvironmentKind {
     }
 }
 
+/// t3code `savedBackendStatus` 在本客户端的连接状态文案（单连接模型：远端已保存环境恒为未连接）。
+pub(crate) fn environment_status_text(
+    is_current: bool,
+    enabled: bool,
+    connected: bool,
+) -> &'static str {
+    if !enabled {
+        "Off"
+    } else if is_current && connected {
+        "Connected"
+    } else {
+        "Not connected"
+    }
+}
+
+/// t3code `SavedBackendListRow` 的副标题：`<transport> · <status>`（Map 详情行与 List 行共用）。
+pub(crate) fn environment_subtitle(is_current: bool, enabled: bool, connected: bool) -> String {
+    let transport = if is_current {
+        "This machine"
+    } else {
+        "Remote link"
+    };
+    format!(
+        "{transport} · {}",
+        environment_status_text(is_current, enabled, connected)
+    )
+}
+
 pub(crate) struct EnvironmentRowData<'a> {
     pub(crate) key: String,
     pub(crate) environment_id: &'a str,
@@ -298,12 +326,7 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
             ));
         }
         let is_current = target.environment_id == current_id;
-        let enabled_label = if enabled { "Connected" } else { "Switched off" };
-        let subtitle = if is_current {
-            format!("This machine · {enabled_label}")
-        } else {
-            format!("Remote link · {enabled_label}")
-        };
+        let subtitle = environment_subtitle(is_current, enabled, is_current && connected);
         let key = format!("env-row-{idx}");
         rows.push(environment_row(
             EnvironmentRowData {
@@ -335,11 +358,7 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
                     EnvironmentKind::Server
                 },
                 label: &info_label(s),
-                subtitle: if connected {
-                    "This machine · Connected"
-                } else {
-                    "Remote link · Disconnected"
-                },
+                subtitle: &environment_subtitle(true, true, connected),
                 enabled: true,
                 saved_actions: true,
                 pinned: true,

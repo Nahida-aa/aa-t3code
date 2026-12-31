@@ -30,6 +30,11 @@ def main() -> int:
     environments_menu = "--environments-menu" in sys.argv[1:]
     env_view_toggle = "--env-view-toggle" in sys.argv[1:]
     env_map_help = "--env-map-help" in sys.argv[1:]
+    env_map_env_details = "--env-map-env-details" in sys.argv[1:]
+    env_map_client_details = "--env-map-client-details" in sys.argv[1:]
+    env_map_zoom = "--env-map-zoom" in sys.argv[1:]
+    if env_map_env_details or env_map_client_details or env_map_zoom:
+        settings_nav = True
     sharing_access = "--sharing-access" in sys.argv[1:]
     selection = "--selection" in sys.argv[1:]
     selection_drag = "--selection-drag" in sys.argv[1:]
@@ -353,6 +358,9 @@ def main() -> int:
         or environments_menu
         or env_view_toggle
         or env_map_help
+        or env_map_env_details
+        or env_map_client_details
+        or env_map_zoom
         or sharing_access
         or selection
         or selection_drag
@@ -694,8 +702,13 @@ def main() -> int:
         check("env-map-search" in by_key, "EnvironmentsMap 缺少 Find a machine 搜索框")
         check("env-map-help" in by_key, "EnvironmentsMap 缺少 How to use the map 按钮")
         check(
-            "env-map-link-several" in by_key,
-            "EnvironmentsMap 问号左侧缺少 Link several… 按钮",
+            "env-map-link-several" not in by_key,
+            "无 peer link 能力时不应显示 Link several… 占位按钮",
+        )
+        check("env-map-grid" in by_key, "EnvironmentsMap 缺少点阵背景画布")
+        check(
+            "env-map-node-1-status" in by_key,
+            "环境节点图标缺少连接状态圆点",
         )
         check("This device" in texts, "Map 客户端节点文案应为 This device")
         check("This app" in texts, "Map 列标题缺少 This app")
@@ -706,7 +719,7 @@ def main() -> int:
         env_node = by_key.get("env-map-node-1")
         check(client_node is not None, "Map 缺少 This app 客户端节点")
         check(env_node is not None, "Map 缺少 Environments 环境节点")
-        if client_node:
+        if client_node and not env_map_zoom:
             check(
                 abs(client_node.get("radius", 0.0) - client_node["rect"][3] / 2.0) < 0.01,
                 f"This device 应为全圆角胶囊: radius={client_node.get('radius')} rect={client_node['rect']}",
@@ -750,7 +763,8 @@ def main() -> int:
                 f"Map 连线画布尺寸为 0，连线不可见: {wires['rect']}",
             )
         check("env-map-details" in by_key, "EnvironmentsMap 缺少详情栏")
-        check("env-map-summary" in by_key, "EnvironmentsMap 默认应显示 FleetSummary")
+        if not (env_map_env_details or env_map_client_details):
+            check("env-map-summary" in by_key, "EnvironmentsMap 默认应显示 FleetSummary")
         check("env-add-action" in by_key, "Environments 标题行缺少 Add environment")
         check("Add environment" in texts, "Environments 缺少 Add environment 文案")
         check("env-load-balancing" not in by_key, "环境数少于 2 时不应显示 Load balancing 折叠项")
@@ -968,6 +982,46 @@ def main() -> int:
         check(
             "A link reaches one machine and stops there." in texts,
             "How to use the map 说明气泡缺少末条说明",
+        )
+        check(
+            "Shift-click or Shift-drag to select several" not in " ".join(texts),
+            "无 peer link 能力时帮助气泡不应显示 Shift 多选说明",
+        )
+    if env_map_env_details:
+        check("env-map-details-row" in by_key, "点击环境节点后详情栏未复用 EnvironmentRow")
+        check(
+            "env-map-details-row-pin" in by_key
+            and "env-map-details-row-switch" in by_key
+            and "env-map-details-row-more" in by_key,
+            "Map 环境详情行缺少 Pin / Switch / More 操作",
+        )
+        check(
+            "This machine · Connected" in " ".join(texts),
+            "Map 环境详情行副标题应为 This machine · Connected",
+        )
+        check("env-map-summary" not in by_key, "选中环境节点后不应继续显示 FleetSummary")
+        check("env-map-client-details" not in by_key, "选中环境节点不应显示客户端详情")
+    if env_map_client_details:
+        check("env-map-client-details" in by_key, "点击客户端节点后未显示 ClientDetails")
+        check(
+            "This device" in " ".join(texts),
+            "ClientDetails 标题应为 This device",
+        )
+        check(
+            "1 of 1 connected" in " ".join(texts),
+            "ClientDetails 缺少连接计数 1 of 1 connected",
+        )
+        check(
+            "Each line from here is a saved route to an environment." in " ".join(texts),
+            "ClientDetails 缺少路线说明文案",
+        )
+        check("env-map-details-row" not in by_key, "客户端详情不应显示环境行")
+        check("env-map-summary" not in by_key, "选中客户端后不应继续显示 FleetSummary")
+    if env_map_zoom:
+        fit = a11y_nodes.get("env-map-zoom-fit")
+        check(
+            fit is not None and "disabled" not in (fit.get("states") or []),
+            f"Zoom in 后 Fit 按钮应恢复可用: {fit}",
         )
     if selection:
         selected = [

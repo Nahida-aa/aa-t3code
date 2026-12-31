@@ -925,3 +925,25 @@
         新增共享图标 `chevrons-left-right-ellipsis`（aa-stack）用于 Remote link 卡片。
       - `check_tree.py` 的 `--environments` / `--environments-menu` 改为断言两个模态的
         layer/panel/标题/字段/按钮并确认旧页内区块消失；两个 proof 场景树断言通过。
+
+- [x] Environments Map 组件细节对齐（2026-12-31）：
+      - `map.rs` 补齐上游 `FleetCanvas` / `FleetScene` / `FleetLegend` / `FleetDetails` 细节：
+        24*scale 点阵背景画布；节点卡片状态圆点（成功绿/未连接 muted）、选中 2px primary
+        描边、禁用态降透明度与 muted 描边、标签两行截断；客户端胶囊节点描边/填充；
+        路线按状态着色/线宽/虚线（In use success 1.75，Offline muted/60 1.0 dash 4 4），
+        缩放时同步线宽/虚线/间距；图例线宽按 `ROUTE_STYLES.width + 0.25`。
+      - 工具栏与交互对齐：搜索状态 `N match(es)` / `No machine by that name`（`role=status`）
+        与 Enter 选中首个匹配；上游仅在有 linking ready 环境时显示 `Link several…`，
+        当前无 peer link 能力故移除该占位按钮与帮助中的 Shift 多选说明（帮助改为项目符号列表）；
+        点选同一节点再次点击取消选中。
+      - 缩放状态改为 `Option<f32>`（`None` = 自动 fit / 上游 `held === null`），`Fit` 在自动
+        fit 时禁用（`disabled` + 降透明度），缩放步进 0.8/1.25。
+      - 详情栏对齐：默认 `FleetSummary`（`N machines, no links`）；选中环境复用带
+        Pin/Switch/More 操作的 `EnvironmentRow`，副标题与 List 行共用
+        `environment_subtitle`（`This machine · Connected` / `Remote link · Not connected`，
+        关闭为 `Off`）；选中当前环境且未连接时提供 `Reconnect` 行（恢复
+        `AppState::launch` 与 `app::reconnect`）；选中客户端显示 `This device` +
+        `N of M connected` + `Each line from here is a saved route to an environment.`。
+      - 新增单测覆盖路线状态/线宽虚线、搜索文案、FleetSummary/ClientDetails 计数与
+        `reconnect` 无凭据提示；新增 `env_map_env_details`、`env_map_client_details`、
+        `env_map_zoom` 三个 proof 场景并更新 `check_tree.py` 断言。

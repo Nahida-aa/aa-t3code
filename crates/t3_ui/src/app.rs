@@ -171,8 +171,8 @@ pub struct AppState {
     pub(crate) env_map_query: TextEdit,
     pub(crate) env_map_selected: Option<String>,
     pub(crate) env_map_help_open: bool,
-    /// t3code `FleetCanvas` 的缩放倍率，0.5..=2.0，Fit 复位 1.0。
-    pub(crate) env_map_zoom: f32,
+    /// t3code `FleetCanvas` 的缩放倍率（0.5..=2.0）；`None` 表示自动 fit（对应上游 held === null）。
+    pub(crate) env_map_zoom: Option<f32>,
     pub(crate) env_add_open: bool,
     pub(crate) env_host: TextEdit,
     pub(crate) env_pairing_code: TextEdit,
@@ -189,6 +189,7 @@ pub struct AppState {
     pub(crate) maintenance_background_profile_select: rune_kit::SelectState,
     pub(crate) background_activity_policy_select: rune_kit::SelectState,
     pub(crate) background_activity_dialog_open: bool,
+    pub(crate) launch: Option<ConnectLaunch>,
     pub(crate) rx: Option<Receiver<ClientEvent>>,
     pub(crate) handle: Option<SupervisorHandle>,
 }
@@ -261,7 +262,30 @@ pub fn initial(host: Box<dyn UiHost>) -> AppState {
             None,
         ),
     };
-    base_state(host, server_url, status, rx, handle)
+    base_state(host, server_url, status, rx, handle, launch)
+}
+
+/// t3code `NodeDetails` 的 `Reconnect`：当前环境未连接时用启动凭据重新发起连接。
+pub(crate) fn reconnect(s: &mut AppState) {
+    if s.rx.is_some() {
+        return;
+    }
+    let Some(launch) = s.launch.clone() else {
+        s.status = format!(
+            "未提供凭据 · {}（用 --token=<credential> 或 --ws-ticket=<ticket>）",
+            s.server_url
+        );
+        return;
+    };
+    match spawn_from_launch(&launch) {
+        Ok((ws, rx, handle)) => {
+            s.server_url = ws;
+            s.rx = Some(rx);
+            s.handle = Some(handle);
+            s.status = "已发起连接，等待 snapshot…".to_owned();
+        }
+        Err(message) => s.status = message,
+    }
 }
 
 /// 启动成功时返回实际使用的 `ws_url` 与后台通道。
@@ -321,13 +345,14 @@ fn base_state(
     status: String,
     rx: Option<Receiver<ClientEvent>>,
     handle: Option<SupervisorHandle>,
+    launch: Option<ConnectLaunch>,
 ) -> AppState {
     let prefs = if rune::is_headless() {
         UiPrefs::default()
     } else {
         host.load_prefs()
     };
-    state_from_prefs(prefs, host, server_url, status, rx, handle)
+    state_from_prefs(prefs, host, server_url, status, rx, handle, launch)
 }
 
 /// 用给定 `UiPrefs` 构造 `AppState`；测试用默认 prefs，不触碰本机持久化文件。
@@ -338,6 +363,7 @@ fn state_from_prefs(
     status: String,
     rx: Option<Receiver<ClientEvent>>,
     handle: Option<SupervisorHandle>,
+    launch: Option<ConnectLaunch>,
 ) -> AppState {
     let (settings_open, settings_section, settings_search, server_info) = settings::default_state();
     let env_catalog = if rune::is_headless() {
@@ -435,7 +461,7 @@ fn state_from_prefs(
         env_map_query: TextEdit::default(),
         env_map_selected: None,
         env_map_help_open: false,
-        env_map_zoom: 1.0,
+        env_map_zoom: None,
         env_add_open: false,
         env_host: TextEdit::default(),
         env_pairing_code: TextEdit::default(),
@@ -451,6 +477,7 @@ fn state_from_prefs(
         maintenance_background_profile_select: rune_kit::SelectState::default(),
         background_activity_policy_select: rune_kit::SelectState::default(),
         background_activity_dialog_open: false,
+        launch,
         rx,
         handle,
     }
@@ -1172,6 +1199,7 @@ mod tests {
             String::new(),
             None,
             None,
+            None,
         );
         s.window_control_layout = window_buttons::WindowButtonLayout::linux_default();
         s.env_catalog = ConnectionCatalogDocument::default();
@@ -1421,6 +1449,17 @@ mod tests {
         assert!(s.shelf_expanded(SidebarSection::Settled));
         s.toggle_shelf(SidebarSection::Working);
         assert!(!s.shelf_expanded(SidebarSection::Working));
+    }
+
+    #[test]
+    fn reconnect_without_launch_reports_missing_credentials() {
+        let mut s = empty_state();
+        s.server_url = "ws://127.0.0.1:13773/ws".into();
+        s.rx = None;
+        s.launch = None;
+        reconnect(&mut s);
+        assert!(s.status.contains("未提供凭据"), "status={}", s.status);
+        assert!(s.rx.is_none());
     }
 
     #[test]

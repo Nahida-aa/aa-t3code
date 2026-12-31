@@ -57,7 +57,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `settings/environments/environments/mod.rs` | `Environments` 区块：环境列表/行、`EnvironmentKind`、Load balancing、Pull request sharing（`sections`）与模态挂载（`dialogs`） | |
 | `settings/environments/environments/add_environment_dialog.rs` | `AddEnvironmentDialog`：`Add environment` 模态（Remote link 卡片、Host/Pairing code、错误与提交，复用 `t3_client::onboarding`） | |
 | `settings/environments/environments/rename_environment_dialog.rs` | `RenameEnvironmentDialog`：重命名模态、连接/capability 阻塞提示与 64 字符校验（同步 `server.updateSettings` `environmentName`） | |
-| `settings/environments/environments/map.rs` | `Environments` 的 `FleetCanvas` 地图视图与连线（`map::view`，作为 `environments` 子模块） | |
+| `settings/environments/environments/map.rs` | `Environments` 的 `FleetCanvas` 地图视图、路线状态/线型、点阵背景、工具栏/搜索/缩放/图例与 `FleetDetails`（`map::view` / `map_legend_bar`） | |
 | `settings/sharing_access.rs` | Sharing & access 页 | |
 | `theme.rs` | Rune 主题渲染：`t3_shared::theme` 的 hex 色板转 `Color`、`Theme::tok()`、`Palette -> rune_kit::Kit` 适配 `kit()`、`preview_colors()`、字体槽 `FontSlot` / `ui_font` / `set_active_fonts`、`color()`；re-export 共享主题偏好类型/常量 |
 | `project_tile.rs` | `project_tile_named`（颜色/算法来自 `t3_shared::project`，并 re-export 其函数与 `PROJECT_ICON_COLORS`） |

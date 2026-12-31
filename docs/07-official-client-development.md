@@ -1075,3 +1075,10 @@
       所有元素 key 保持不变；`app.rs` 与 `.agents/` 文档同步更新路径。
       侧边栏上方的标题栏与左上角窗口控制 overlay 位于 `chrome/titlebar.rs` 与
       `chrome/mod.rs::sidebar_control_overlay`，不属于侧边栏子树。
+
+- [x] 新增 `docs/t3code/titlebar/` 组件文档与对齐清单（2026-12-31）：
+      `components.md` 逐项拆解 `TITLEBAR_H = 34` 装配位置、主标题栏面包屑与右槽、
+      `data-sidebar-control` overlay 与宽度计算、`caption_buttons` / `aa_ui_rune::window_buttons`
+      系统布局、`right-panel-header` 接管、`sidebar_icon_button` 唯一入口、
+      `sidebar-topbar` 拖拽区、`panel_resize` 与 proof 断言；
+      `todo.md` 列出真实面包屑、字标、导航历史、右面板内容与快捷键 tooltip 等剩余差异。

@@ -254,9 +254,7 @@ pub(crate) fn nav_button(
         .child(
             text(label)
                 .font(theme::ui_font(NAV_LABEL, false))
-                .color(if selected { p.fg } else { p.muted })
-                .selectable(true)
-                .selection_color(selection_color(p)),
+                .color(if selected { p.fg } else { p.muted }),
         )
 }
 
@@ -278,9 +276,7 @@ pub(crate) fn settings_nav_footer(p: Palette) -> El {
         .child(
             text("Sign in to T3 Connect")
                 .font(theme::ui_font(type_::BODY, false))
-                .color(p.muted)
-                .selectable(true)
-                .selection_color(selection_color(p)),
+                .color(p.muted),
         )
 }
 
@@ -376,9 +372,7 @@ pub(crate) fn settings_nav(s: &AppState, p: Palette) -> El {
                     .key(format!("settings-nav-group-{group_idx}-heading"))
                     .font(theme::ui_font(NAV_GROUP_HEADING, false))
                     .color(p.muted.alpha(0.8))
-                    .px(8.0)
-                    .selectable(true)
-                    .selection_color(selection_color(p)),
+                    .px(8.0),
             );
         }
         for section in visible {
@@ -400,9 +394,7 @@ pub(crate) fn settings_nav(s: &AppState, p: Palette) -> El {
                 .font(theme::ui_font(type_::BODY, false))
                 .color(p.muted)
                 .px(8.0)
-                .py(24.0)
-                .selectable(true)
-                .selection_color(selection_color(p)),
+                .py(24.0),
         );
     }
     col()
@@ -410,6 +402,8 @@ pub(crate) fn settings_nav(s: &AppState, p: Palette) -> El {
         .w(SETTINGS_NAV_W)
         .h_full()
         .fill(p.nav)
+        // 设置侧边栏是导航而非正文：文本不需要可选中/复制，避免点选导航时误拖出文本选区。
+        .selection_enabled(false)
         .child(nav_list.scroll(rune::ScrollSpec {
             stick_bottom: false,
         }))

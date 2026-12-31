@@ -1538,4 +1538,32 @@ mod tests {
         settings::open(&mut s);
         assert_eq!(s.settings_section, SettingsNavSection::General);
     }
+
+    #[test]
+    fn settings_nav_text_is_not_selectable_but_search_stays_editable() {
+        let mut s = empty_state();
+        settings::open(&mut s);
+        let mut rt = rune::Runtime::new(s, view, (WINDOW_W, WINDOW_H), rune::Env::new(true, 1.0));
+        rt.frame(0.0);
+        fn center(rt: &rune::Runtime<AppState>, key: &str) -> (f32, f32) {
+            let e = rt
+                .elements()
+                .into_iter()
+                .find(|e| e.key.as_deref() == Some(key))
+                .unwrap_or_else(|| panic!("缺少元素 {key}"));
+            (e.rect[0] + e.rect[2] / 2.0, e.rect[1] + e.rect[3] / 2.0)
+        }
+        // 导航按钮是可点击的，光标应是手型而不是文本 I-beam。
+        let (x, y) = center(&rt, "settings-nav-general");
+        rt.pointer_move(x, y);
+        assert_eq!(rt.cursor(), rune::Cursor::Pointer);
+        // 分组标题不是可点击元素，且不可选中，应保持默认箭头。
+        let (x, y) = center(&rt, "settings-nav-group-1-heading");
+        rt.pointer_move(x, y);
+        assert_eq!(rt.cursor(), rune::Cursor::Default);
+        // 导航里的搜索框仍可编辑（text_input 不受 selection_enabled(false) 影响）。
+        let (x, y) = center(&rt, "settings-search");
+        rt.pointer_move(x, y);
+        assert_eq!(rt.cursor(), rune::Cursor::Text);
+    }
 }

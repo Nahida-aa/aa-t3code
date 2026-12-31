@@ -1225,3 +1225,12 @@
       悬停时以悬停项为中心鱼眼展开至 24 / 16 / 10 / 8pt 与渐进高亮。
       `t3_shared` 新增 `TIMELINE_MINIMAP_IDLE_STRIP_WIDTH` 与单测，
       `check_tree.py` 默认断言改为 7.992pt + 全 muted/25、`--minimap-hover` 断言展开到 24pt。
+
+- [x] 标题栏加入线程详情切换按钮（2026-12-31）：按上游 `PanelLayoutControls.tsx:67-95`
+      在右槽最左侧加入 `SquareMenuIcon`（16pt）的 `titlebar-thread-details-toggle`，
+      复用 `sidebar_icon_button` 唯一构造器；新增 `chrome/thread_details.rs` 用
+      `PopupList` 展示当前线程真实元数据（标题/项目/状态/活动时间），
+      锚定切换按钮下方，`AppState.thread_details_open` 控制开关；
+      `aa-stack/assets/icons/square_menu.svg` 对齐 Lucide `square-menu`；
+      新增 `--thread-details` proof 用例（45 条），`docs/08` 唯一入口表与
+      `.agents/repo-map.md` 同步。

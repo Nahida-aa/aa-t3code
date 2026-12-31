@@ -11,6 +11,7 @@ use super::caption_buttons;
 use super::project_tile_for;
 use super::right_panel::right_panel_toggle;
 use super::sidebar_control_width;
+use super::sidebar_icon_button;
 
 /// 上游 `WorkspaceBreadcrumbText` 用 `text-sm font-medium`（14pt / 500）。
 fn breadcrumb_font() -> TextStyle {
@@ -91,13 +92,28 @@ fn thread_breadcrumb(s: &AppState, theme: &theme::Theme) -> El {
     )
 }
 
-/// 标题栏：参考 aacode `TitleBar` 的右槽（右面板切换 → 右侧窗口按钮）。
+/// 上游 `PanelLayoutControls` 的线程详情切换按钮（`SquareMenuIcon`，16pt）。
+/// 复用面板切换按钮的唯一构造器 `sidebar_icon_button`，与 `right-panel-toggle` 同源。
+fn thread_details_toggle(theme: &theme::Theme) -> El {
+    sidebar_icon_button(
+        "titlebar-thread-details-toggle",
+        &aa_ui_rune::icons::SQUARE_MENU,
+        "切换线程详情",
+        "Toggle thread details panel",
+        theme.sidebar,
+        &theme.palette,
+        |s, _| s.thread_details_open = !s.thread_details_open,
+    )
+}
+
+/// 标题栏：对齐上游 `PanelLayoutControls` 的右槽（线程详情 → 右面板 → 窗口按钮）。
 /// 右面板展开时隐藏右槽与右侧窗口按钮（由右面板 header 接管）。
 pub(crate) fn titlebar(s: &AppState, _cx: &Cx<AppState>, theme: &theme::Theme) -> El {
     let t = theme.tok();
-    // aacode：右面板关闭时标题栏右侧为 [右面板切换][右侧窗口按钮]；展开时移入右面板 header。
+    // 右面板关闭时标题栏右侧为 [线程详情][右面板切换][右侧窗口按钮]；展开时移入右面板 header。
     let mut trailing = Vec::new();
     if !s.right_panel_open {
+        trailing.push(thread_details_toggle(theme));
         trailing.push(right_panel_toggle(s, theme));
         trailing.extend(caption_buttons(s, theme, true));
     }

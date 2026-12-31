@@ -137,6 +137,8 @@ pub struct AppState {
     pub(crate) projects_menu_open: bool,
     /// Projects 弹出菜单的锚点 key（侧边栏 Projects 按钮或空会话 hero 的项目选择器）。
     pub(crate) projects_menu_anchor: &'static str,
+    /// 标题栏「切换线程详情」弹层是否打开（对齐上游 `PanelLayoutControls` 的 thread details toggle）。
+    pub(crate) thread_details_open: bool,
     pub(crate) settings_open: bool,
     pub(crate) settings_section: SettingsNavSection,
     pub(crate) settings_search: TextEdit,
@@ -435,6 +437,7 @@ fn state_from_prefs(
         project_scope: None,
         projects_menu_open: false,
         projects_menu_anchor: "sidebar-projects",
+        thread_details_open: false,
         settings_open,
         settings_section,
         settings_search,
@@ -841,6 +844,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     // 设置以模态对话框叠在会话之上（t3code AppRouteModal），会话内容仍在背景中。
     let mut layer = Vec::new();
     crate::sidebar::header::projects_menu::projects_menu(s, &theme, &mut layer);
+    crate::chrome::thread_details::thread_details(s, &theme, &mut layer);
     if s.settings_open {
         settings::build_dialog(s, &theme, &mut layer);
     }

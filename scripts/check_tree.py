@@ -27,6 +27,7 @@ def main() -> int:
     projects_menu = "--projects-menu" in sys.argv[1:]
     labs = "--labs" in sys.argv[1:]
     right_panel = "--right-panel" in sys.argv[1:]
+    thread_details = "--thread-details" in sys.argv[1:]
     environments = "--environments" in sys.argv[1:]
     environments_load_balancing = "--environments-load-balancing" in sys.argv[1:]
     environments_menu = "--environments-menu" in sys.argv[1:]
@@ -108,6 +109,29 @@ def main() -> int:
             check(
                 btn.get("fill") == "#00000000",
                 f"窗口按钮 {name} 默认状态不应有背景色: {btn.get('fill')}",
+            )
+    if thread_details:
+        toggle = by_key.get("titlebar-thread-details-toggle")
+        content = by_key.get("thread-details-popover-content")
+        check(
+            toggle is not None
+            and toggle.get("role") == "button"
+            and abs(toggle["rect"][2] - 28.0) < 0.01
+            and abs(toggle["rect"][3] - 28.0) < 0.01,
+            "标题栏缺少 28×28 线程详情切换按钮",
+        )
+        check(content is not None, "点击线程详情切换后未显示详情弹层")
+        for row in [
+            "thread-details-row-title",
+            "thread-details-row-project",
+            "thread-details-row-status",
+            "thread-details-row-activity",
+        ]:
+            check(row in by_key, f"线程详情弹层缺少元数据行 {row}")
+        if toggle and content:
+            check(
+                content["rect"][0] + content["rect"][2] <= toggle["rect"][0] + toggle["rect"][2] + 0.01,
+                "线程详情弹层右缘不应越过切换按钮右缘",
             )
     if right_panel:
         check("right-panel" in by_key, "点击切换后未显示右面板")
@@ -411,7 +435,7 @@ def main() -> int:
         or maintenance_demo
         or maintenance_background_demo
     )
-    stats = f"线程 {sum(1 for k in by_key if k.startswith('thread-'))} · 时间线 {sum(1 for k in by_key if k.startswith('turn-item-'))} 项"
+    stats = f"线程 {sum(1 for k in by_key if k.startswith('thread-') and not k.startswith('thread-details-'))} · 时间线 {sum(1 for k in by_key if k.startswith('turn-item-'))} 项"
 
     if interacted:
         check(
@@ -447,7 +471,7 @@ def main() -> int:
             )
         check("sidebar-project-scope-name" in by_key, "项目范围 chip 缺少项目名")
         check(
-            sum(1 for k in by_key if k.startswith("thread-")) == 1,
+            sum(1 for k in by_key if k.startswith("thread-") and not k.startswith("thread-details-")) == 1,
             "项目筛选后线程数不为 1",
         )
     if filtered_cleared:
@@ -456,7 +480,7 @@ def main() -> int:
         check("sidebar-projects-dot" not in by_key, "清除筛选后仍显示 Projects 圆点")
         check("projects-menu-content" not in by_key, "清除筛选后 Projects 菜单仍打开")
         check(
-            sum(1 for k in by_key if k.startswith("thread-")) == 2,
+            sum(1 for k in by_key if k.startswith("thread-") and not k.startswith("thread-details-")) == 2,
             "清除筛选后线程数未恢复为 2",
         )
     if projects_menu:
@@ -656,7 +680,7 @@ def main() -> int:
         check("260 pt" in texts, "最小侧边栏宽度未按 13×20=260pt 对齐 t3code")
     if sidebar_search:
         check("sidebar-search-clear" not in by_key, "清除搜索后仍显示清除按钮")
-        check(sum(1 for k in by_key if k.startswith("thread-")) == 2, "清除搜索后线程未恢复")
+        check(sum(1 for k in by_key if k.startswith("thread-") and not k.startswith("thread-details-")) == 2, "清除搜索后线程未恢复")
     if new_thread:
         check("draft-hero" in by_key, "点击 New Thread 后未显示空会话欢迎区")
         check("draft-hero-project" in by_key, "空会话欢迎区缺少项目选择器")
@@ -668,7 +692,7 @@ def main() -> int:
             sum(1 for k in by_key if k.startswith("turn-item-")) == 0,
             "点击 New Thread 后时间线仍有内容",
         )
-        check(sum(1 for k in by_key if k.startswith("thread-")) == 2, "New Thread 不应删除线程列表")
+        check(sum(1 for k in by_key if k.startswith("thread-") and not k.startswith("thread-details-")) == 2, "New Thread 不应删除线程列表")
     if composer_send_enabled:
         check("composer" in by_key, "composer 输入框不存在")
         check("send" in by_key and by_key["send"]["role"] == "button", "缺少 Send 按钮")
@@ -1503,6 +1527,7 @@ def main() -> int:
             (projects_menu, " + Projects 菜单"),
             (labs, " + Labs 设置"),
             (right_panel, " + 右面板展开"),
+            (thread_details, " + 线程详情弹层"),
             (environments, " + Environments 交互"),
             (environments_load_balancing, " + Load balancing 交互"),
             (environments_menu, " + Environments 菜单"),

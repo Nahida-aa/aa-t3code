@@ -11,7 +11,7 @@
 | 概念 | 唯一入口 | 使用点 |
 | --- | --- | --- |
 | 项目图标 | `t3_ui::project_tile::project_tile_named` / `project_tile_for`（颜色与 monogram 算法在 `t3_shared::project`） | Projects 按钮、Projects 菜单、侧边栏线程行 |
-| 面板切换按钮 | `sidebar_icon_button`（内部 `rune_kit::IconButton`，Ghost Large + 6pt 圆角/侧边栏 skin） | `sidebar-toggle`、`right-panel-toggle` |
+| 面板切换按钮 | `sidebar_icon_button`（内部 `rune_kit::IconButton`，Ghost Large + 6pt 圆角/侧边栏 skin） | `sidebar-toggle`、`right-panel-toggle`、`titlebar-thread-details-toggle` |
 | 窗口三按钮 | `caption_buttons`（内部 `aa_ui_rune::window_buttons::caption_buttons`） | `sidebar-control` overlay（左侧）、titlebar、右面板 header（右侧） |
 | 设置区块标题行 | `t3_ui::settings::settings_section_with_title_action` | Environments 的 Map / List 两种视图 |
 | 设置操作按钮 | `t3_ui::settings::styled_action_button`（`action_button` / `env_action_button`） | SettingsRow 操作、Environments 行内按钮 |

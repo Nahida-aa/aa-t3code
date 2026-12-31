@@ -2,6 +2,7 @@
 
 pub(crate) mod panel_resize;
 pub(crate) mod right_panel;
+pub(crate) mod thread_details;
 pub(crate) mod titlebar;
 
 use crate::project_tile::project_tile_named;

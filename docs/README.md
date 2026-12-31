@@ -21,7 +21,9 @@
 [titlebar/](./t3code/titlebar/components.md)、[sidebar/todo.md](./t3code/sidebar/todo.md)、
 [settings/sharing_access/](./t3code/settings/sharing_access/components.md)、
 [settings/environments/](./t3code/settings/environments/components.md)、
-[settings/providers/](./t3code/settings/providers/components.md)）。
+[settings/providers/](./t3code/settings/providers/components.md)、
+[settings/general/](./t3code/settings/general/components.md)、
+[settings/appearance/](./t3code/settings/appearance/components.md)）。
 未解决的对齐差异记在 [issues/](./issues/) 目录。
 
 ## 一句话结论

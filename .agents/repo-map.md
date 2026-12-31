@@ -52,8 +52,8 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `settings/mod.rs` | 设置模态壳：导航、页面分发（含 Maintenance/Labs/About）、select/弹层装配、`build_dialog`、共享类型与常量；re-export `primitives` 视觉原语与 `load_balancing` 组件 | 通用行/按钮/开关走 `primitives`；不要按 key 字符串在回调里分发字段 |
 | `settings/primitives.rs` | Settings 视觉原语：`settings_group` / `settings_section*` / `settings_row` / `setting_row` / `action_button` / `switch_el*` / `folded_settings_section` / `number_stepper` / `settings_page_container` / `custom_row` / `environment_row_shell` | 通过 `t3_ui::settings::*` 导出 |
 | `settings/load_balancing.rs` | `LoadBalancingSettings` 区块组件 + `LoadPreference` 权重桶归一/摘要、`LoadBalancingHost`（`SelectState` 宿主 trait）；对齐上游 `LoadBalancingSettings.tsx`（环境数 < 2 隐藏） | |
-| `settings/general.rs` | General 页与显示下拉菜单（`rune_kit::Select` + `SelectState`，overlay 挂到窗口根 layer） | 不要手写触发器/PopupList 代替 `Select` |
-| `settings/appearance.rs` | Appearance 页（主题/对比度/Typography） | 字体族行走 `font_family_row` |
+| `settings/general/mod.rs` + `sidebar.rs` / `display.rs` / `notifications.rs` / `confirmations.rs` / `privacy_telemetry.rs` | General 页按上游 `GeneralSettingsPanel` 分段；`display.rs` 持有显示下拉菜单（`rune_kit::Select` + `SelectState`，overlay 挂到窗口根 layer），后三个为上游预留模块 | 不要手写触发器/PopupList 代替 `Select`；文档见 `docs/t3code/settings/general/` |
+| `settings/appearance/mod.rs` + `color_scheme.rs` / `themes.rs` / `interface.rs` / `typography.rs` | Appearance 页按上游 `AppearanceSettingsPanel` 拆段：`color_scheme` + `themes` 组合 Colors & themes、`interface`、`typography` | 字体族行走 `font_family_row`；文档见 `docs/t3code/settings/appearance/` |
 | `settings/environments/mod.rs` | Environments 页面组合（`env-page`）：`This app` 区块 + `Environments` 区块；定义 `EnvironmentsView`（`map`/`list` 偏好解析） | |
 | `settings/environments/this_app.rs` | `This app` 区块：本机环境开关、说明文案与确认弹窗（`local_env_description` / `local_env_confirm_copy` / `confirm_dialog`） | |
 | `settings/environments/environments/mod.rs` | `Environments` 区块：环境列表/行、`EnvironmentKind`、Load balancing、Pull request sharing（`sections`）与模态挂载（`dialogs`） | |

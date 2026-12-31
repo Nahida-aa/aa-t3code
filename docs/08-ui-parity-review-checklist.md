@@ -15,7 +15,8 @@
 | 窗口三按钮 | `caption_buttons`（内部 `aa_ui_rune::window_buttons::caption_buttons`） | `sidebar-control` overlay（左侧）、titlebar、右面板 header（右侧） |
 | 设置区块标题行 | `t3_ui::settings::settings_section_with_title_action` | Environments 的 Map / List 两种视图 |
 | 设置操作按钮 | `t3_ui::settings::styled_action_button`（`action_button` / `env_action_button`） | SettingsRow 操作、Environments 行内按钮 |
-| Typography 字体族行 | `font_family_row`（`FontFamilySlot`） | Interface / Monospace / Prompt / Terminal 四行 |
+| Typography 字体族行 | `t3_ui::settings::appearance::typography::font_family_row`（`FontFamilySlot`） | Interface / Monospace / Prompt / Terminal 四行 |
+| General Display 下拉 | `t3_ui::settings::general::display::display_select_menu` | `settings/mod.rs` 的 layer overlay |
 | 侧边栏线程过滤 | `thread_visible` | 侧边栏可见计数与线程行列表（同一判断，只算一次） |
 | 侧边栏线程状态/徽标 | `t3_shared::thread_status`（纯派生）+ `t3_client::sidebar::resolve_thread_status`（shell JSON 投影） | 线程行右上角 `statusNode ?? activityTime`、行变淡、时长缓存；`ThreadStatusTone` → 主题 `*-foreground` token |
 | Background activity | `t3_ui::settings::background_activity` + `t3_shared::background_activity`（对齐 `BackgroundActivitySettingsRow` / Dialog） | 预设选择清空 overrides；弹窗各字段走 `backgroundActivityOverridePatch` 保留其余 resolved 值；interval 控件统一用 `settings::interval_seconds_field`，不重复手写 stepper |

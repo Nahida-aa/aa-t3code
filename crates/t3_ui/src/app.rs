@@ -824,7 +824,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     // 中间 1px 分割线全高。
     // 设置以模态对话框叠在会话之上（t3code AppRouteModal），会话内容仍在背景中。
     let mut layer = Vec::new();
-    crate::sidebar::projects_menu::projects_menu(s, &theme, &mut layer);
+    crate::sidebar::header::projects_menu::projects_menu(s, &theme, &mut layer);
     if s.settings_open {
         settings::build_dialog(s, &theme, &mut layer);
     }

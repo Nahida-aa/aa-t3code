@@ -1066,3 +1066,12 @@
       routing / ServerUpdatesAction）细节，记录服务端 capability 与本地/账号能力门控、
       连接目录/目标/档案/凭据/路线/呈现/FleetGraph/PeerLink/CloudLink 数据模型，
       并列出当前 Rust 实现的模型缺口、分阶段实施顺序与待确认设计点。
+
+- [x] 侧边栏按 header / content / footer 拆分（2026-12-31）：
+      `sidebar/projects_menu.rs` 移至 `sidebar/header/projects_menu.rs`；
+      `sidebar/header/mod.rs` 承载 `sidebar-topbar` 拖拽区、搜索行、项目范围 chip，
+      `sidebar/content/mod.rs` 承载线程行/状态槽/货架与滚动主体，
+      `sidebar/footer/mod.rs` 承载设置入口；`sidebar/mod.rs` 只做容器组装与右缘拖拽 rail。
+      所有元素 key 保持不变；`app.rs` 与 `.agents/` 文档同步更新路径。
+      侧边栏上方的标题栏与左上角窗口控制 overlay 位于 `chrome/titlebar.rs` 与
+      `chrome/mod.rs::sidebar_control_overlay`，不属于侧边栏子树。

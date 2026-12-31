@@ -46,6 +46,6 @@
 ## 当前已知待迁移（参考清单）
 
 - `crates/t3_ui/src/settings/environments/mod.rs` 的 `env-more-menu`、
-  `crates/t3_ui/src/sidebar/projects_menu.rs` 的 `projects-menu` 仍用 `PopupList`（菜单场景可保留；若要统一行为/ARIA 可迁到 `Menu`/`Select`）。
+  `crates/t3_ui/src/sidebar/header/projects_menu.rs` 的 `projects-menu` 仍用 `PopupList`（菜单场景可保留；若要统一行为/ARIA 可迁到 `Menu`/`Select`）。
 - `t3_ui::settings` 中的 `action_button`、`switch_el` 等是 t3code 像素对齐的自绘原语，
   迁移前先确认 rune-kit 的 `Button`/`Switch` 能否通过 `Kit` 达到同样视觉与 proof 断言。

@@ -41,7 +41,7 @@
       改为无 `<mask>` 的 `fill-rule="evenodd"` 镂空路径（Rune 图集不合成 SVG mask），
       与上游 `FilledGlyphIcon` 的图案一致。
 - [ ] **项目范围菜单**：上游 `SidebarProjectScopeMenu.tsx`（18KB）支持多项目筛选、
-      环境过滤、添加项目、打开项目设置；我们的 `projects_menu.rs` 只有基础项目选择。
+      环境过滤、添加项目、打开项目设置；我们的 `sidebar/header/projects_menu.rs` 只有基础项目选择。
 - [ ] **更新胶囊 / 架构警告 / 宿主压力警告**：`SidebarUpdatePill.tsx`（26KB）、
       `SidebarProviderUpdatePill.tsx`、`SidebarHostPressureWarning.tsx`。
 - [ ] **拖拽排序与项目文件夹**：`SidebarThreadGroup.tsx`（24KB）、

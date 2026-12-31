@@ -386,23 +386,6 @@ fn spawn_from_launch(
     }
 }
 
-fn device_defaults() -> prefs::UiPrefs {
-    prefs::UiPrefs::default()
-}
-
-pub(crate) fn restore_device_defaults(s: &mut AppState) {
-    let defaults = device_defaults();
-    s.sidebar_open = defaults.sidebar_open;
-    s.interface_font_size = defaults.interface_font_size;
-    s.sidebar_width = clamp_sidebar_width(defaults.sidebar_width, WINDOW_W, s.interface_font_size);
-    persist_ui(s);
-}
-
-pub(crate) fn nudge_sidebar_width(s: &mut AppState, delta: f32) {
-    s.sidebar_width = clamp_sidebar_width(s.sidebar_width + delta, WINDOW_W, s.interface_font_size);
-    persist_ui(s);
-}
-
 pub(crate) fn set_interface_font_size(s: &mut AppState, size: u8) {
     s.interface_font_size = size.clamp(
         prefs::MIN_INTERFACE_FONT_SIZE,

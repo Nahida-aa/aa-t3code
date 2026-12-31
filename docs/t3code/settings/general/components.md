@@ -24,10 +24,9 @@
 
 上游 [SettingsPanels.tsx:957](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/SettingsPanels.tsx:957)
 包含 `SidebarNavigationSettings`、项目分组/排序/工作区折叠、Working section、`BoringSidebarRow` 等。
-本客户端当前渲染三段（对应 `general-section`）：
+本客户端当前渲染两段（对应 `general-section`），均为本地状态展示；上游没有独立的侧边栏宽度/布局设置行（宽度靠拖动右缘、双击复位）：
 
 - `Sidebar width`：拖动/双击右缘，显示 `resolve_sidebar_minimum_width` 约束后的当前宽度。
-- `settings-sidebar-actions`：`− 16pt` / `+ 16pt` / `恢复设备默认`，走 `app::nudge_sidebar_width` 与 `restore_device_defaults`。
 - `Sidebar visibility`：本机持久化的展开/折叠状态。
 
 ## 2. Display（`display.rs`）

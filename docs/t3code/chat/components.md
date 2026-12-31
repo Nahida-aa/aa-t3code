@@ -122,21 +122,30 @@ root
 
 ## 5. `composer`（`chat/composer.rs`）
 
-- 横向一行 `gap(8)`、`items_center`：输入框 `composer` + 发送按钮 `send`。
-- 输入框：`text_input(&s.composer, ...)`，字体走
+对齐上游 `ComposerSurface.tsx` / `ComposerPrimaryActions.tsx`：
+
+- 容器 `composer-surface`：`px(8) py(8)`、`gap(8)`、`items_end`、`radius(16)`（`rounded-2xl`）、
+  `border(1, p.border)`、`fill(t.card)`。
+- 输入框 `composer`：`text_input(&s.composer, ...)`，字体走
   `theme::ui_font_slot(TextStyle::new(s.font_size_prompt as f32, 400.0), FontSlot::Prompt)`，
-  `single_line()`、`padding(8)`、`radius(6)`、`fill(t.card)`、`color(t.text)`、
+  `grow(1)`、`padding(8)`、`radius(12)`、`color(t.text)`、
   placeholder「输入消息并发送…」、`label("Message")`，`on_edit` 写回 `s.composer`。
-- 发送按钮 `send`：`px(14) py(8)`、`radius(6)`、`fill(t.indicator)`、`role("button")`、`label("Send")`。
-  点击时取 `s.composer.text.trim()`，要求 `s.handle`、`s.selected_thread` 均存在且文本非空；
-  清空输入与光标，使用 `t3_client::commands::new_command_id()` 生成 `command_id` / `message_id`，
-  通过 `handle.dispatch_command(t3_client::commands::send_user_message(...))` 发送，
-  并把 `s.status` 置为「已发送命令 {command_id}」。
+  默认多行（Rune `text_input` 默认行为，上游同样支持 Shift+Return 换行）；
+  `on_submit(submit_message)` 绑定普通 Return 提交。
+- 发送按钮 `send`：`px(14) py(8)`、`radius(999)`（pill）、`role("button")`、`label("Send")`。
+  `can_send = !s.composer.text.trim().is_empty() && s.handle.is_some() && s.selected_thread.is_some()`：
+  可发送时 `fill(t.indicator)` + 文字 `t.bg` + `on_press(submit_message)`；
+  否则 `fill(p.border.alpha(0.4))` + 文字 `t.text_secondary`，不挂回调。
+- `submit_message(s, _)`：取 `s.composer.text.trim()`，要求 `s.handle`、`s.selected_thread`
+  存在且文本非空；清空输入与光标，使用 `t3_client::commands::new_command_id()` 生成
+  `command_id` / `message_id`，通过 `handle.dispatch_command(t3_client::commands::send_user_message(...))`
+  发送，并把 `s.status` 置为「已发送命令 {command_id}」。
 
 ## 6. proof 覆盖
 
-- `--script` 全局（`check_tree.py:336-342`）：`composer` 为 `textbox`、`send` 为 `button`；
-  `--settings` 等模态下背景会话的 `composer` 仍存在。
+- `--script` 全局（`check_tree.py`）：`composer` 为 `textbox`、`send` 为 `button`、
+  `composer-surface` 为 16pt 圆角容器；`--settings` 等模态下背景会话的 `composer` 仍存在。
+  `--composer-send-enabled` 输入文本后断言 `send` 从禁用填充变为 `t.indicator` 可发送态。
 - `--scene timeline-demo`（`app.rs::scene_timeline_demo` + `check_tree.py:1363-1399`）：
   预置 11 条覆盖全部 `TimelineRowKind` 的 `TurnItem`，验证：
   - `turn-item-demo-{user,assistant,user-2,thought,plan,todo,file,command,notice,system,error}`

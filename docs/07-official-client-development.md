@@ -1180,3 +1180,8 @@
   新增 `chat/draft_hero.rs` 空会话欢迎区（`What should we build in <project>?` 等），
   `projects_menu` 改为动态 anchor（`AppState.projects_menu_anchor`）以便 hero 复用。
   新增 proof 用例 `--draft-hero-project-picker`（36 条全绿），同步 `docs/t3code/chat/`。
+
+- [x] 对齐 Composer 基础形态（2026-12-31）：`chat/composer.rs` 改为 `composer-surface`
+      16pt 圆角卡片 + 边框、多行输入（Rune `text_input` 默认多行，`on_submit` 绑定 Return 提交、
+      Shift+Return 换行）、pill 形 Send 按钮按 `can_send` 切换 `t.indicator` 可发送态与禁用态；
+      新增 proof 用例 `--composer-send-enabled`（37 条全绿），`just check` 通过。

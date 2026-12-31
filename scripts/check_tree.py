@@ -23,6 +23,7 @@ def main() -> int:
     sidebar_search = "--sidebar-search" in sys.argv[1:]
     new_thread = "--new-thread" in sys.argv[1:]
     draft_hero_project_picker = "--draft-hero-project-picker" in sys.argv[1:]
+    composer_send_enabled = "--composer-send-enabled" in sys.argv[1:]
     projects_menu = "--projects-menu" in sys.argv[1:]
     labs = "--labs" in sys.argv[1:]
     right_panel = "--right-panel" in sys.argv[1:]
@@ -335,6 +336,13 @@ def main() -> int:
             )
 
     composer = by_key.get("composer")
+    composer_surface = by_key.get("composer-surface")
+    check(
+        composer_surface is not None
+        and composer_surface.get("role") == "group"
+        and composer_surface.get("radius") == 16.0,
+        "缺少圆角 composer-surface 容器",
+    )
     settings_view = by_key.get("settings-view")
     if settings or settings_nav or min_width:
         check(composer is not None and composer["role"] == "textbox", "设置模态下背景会话 composer 应仍在")
@@ -660,6 +668,11 @@ def main() -> int:
             "点击 New Thread 后时间线仍有内容",
         )
         check(sum(1 for k in by_key if k.startswith("thread-")) == 2, "New Thread 不应删除线程列表")
+    if composer_send_enabled:
+        check("composer" in by_key, "composer 输入框不存在")
+        check("send" in by_key and by_key["send"]["role"] == "button", "缺少 Send 按钮")
+        send = by_key["send"]
+        check(send.get("fill") != "#19191966", "输入非空后 Send 按钮应切换为可发送态")
     if draft_hero_project_picker:
         check("draft-hero" in by_key, "空会话欢迎区未显示")
         check("projects-menu-content" in by_key, "点击 hero 项目选择器后未打开 Projects 菜单")
@@ -1453,6 +1466,7 @@ def main() -> int:
             (sidebar_search, " + 侧边栏搜索"),
             (new_thread, " + 新会话草稿"),
             (draft_hero_project_picker, " + 空会话项目选择器"),
+            (composer_send_enabled, " + Composer 发送态"),
             (projects_menu, " + Projects 菜单"),
             (labs, " + Labs 设置"),
             (right_panel, " + 右面板展开"),

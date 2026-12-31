@@ -1,0 +1,5 @@
+[
+  {"t": 0.50, "type": "wait", "key": "shell-ready", "wait_s": 30.0},
+  {"t": 1.00, "type": "tap", "key": "composer"},
+  {"t": 1.20, "type": "type", "text": "composer enabled check", "every": 0.02}
+]

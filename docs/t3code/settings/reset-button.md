@@ -66,6 +66,26 @@ Project scope 下 [settingsLayout.tsx:430](/home/aa/repos/ade_ls/learn_ls/t3code
 
 ## 5. 本客户端对齐状态
 
-`crates/t3_ui/src/settings/` 目前各行尚未实现 `SettingResetButton`；`general/todo.md`、
-`appearance/todo.md` 将其列为待办。实现时应在共享行构造器里提供统一的 reset 槽位与
-`Undo2` 微按钮，再由每行传入「当前值 != 默认值」的 reset 回调，避免各面板重复造控件。
+已通过共享构造器对齐：
+
+- [primitives.rs:260](/home/aa/repos/ade_ls/aa-t3code/crates/t3_ui/src/settings/primitives.rs:260)
+  `setting_reset_button`：`rune_kit::IconButton` + `icons::UNDO_2` +
+  `IconButtonVariant::GhostMuted` + `ControlSize::Mini`，`.help("Reset to default")`，
+  全设置页唯一构造器（对应 `982cbe7`）。
+- [primitives.rs:279](/home/aa/repos/ade_ls/aa-t3code/crates/t3_ui/src/settings/primitives.rs:279)
+  `settings_row_with_reset`：接受 `is_default: bool`，非默认时在右侧 `[reset] [control]` 槽位
+  显示 `setting_reset_button`，回调由调用方传入并写回默认值 + `persist_ui(s)`。
+
+已接入的行（11 行）：`chat/` 全部 10 项（composer 4、follow-ups、side chats、file links、
+opening threads、activity、screen reader 2）与 `appearance/interface.rs` 的
+`appearance-thread-details-items-row-reset`；proof 在 `scripts/check_tree.py:1592` 断言该行按钮。
+另 `providers/advanced.rs:55` 的 `provider-health-reset`、`background-activity-reset`、
+`thread-details-reset` 走各自的专用按钮。
+
+尚未对齐：
+
+- `general/todo.md`、`appearance/todo.md` 中其余未接线的设置行（含 `Display` 的
+  language / time-format 等）及 `SettingInheritance` 来源标记、project scope 的
+  「Reset to inherited value」分支、整页批量重置。
+- 上游重置按钮位于标题右侧，本客户端 `settings_row_with_reset` 把按钮放在右侧控件旁；
+  视觉位置有差异（见 `docs/08`）。

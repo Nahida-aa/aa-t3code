@@ -1386,3 +1386,18 @@
       在 `AppState.chat_advanced_hover` 上切换标题与 chevron 的 `muted → fg`；
       补 `rune::Runtime` 悬停单测与 `--settings-chat` 的 `role=button` /
       `cursor=pointer` 断言。
+
+- [x] Environments PR Permissions 与 PR routing Select（2026-12-31）：按上游
+      `SessionPermissions.tsx` / `authScopeOptions.ts` / `PullRequestRoutingSettings.tsx` /
+      `pullRequestRoutingOptions.ts`，在 `t3_client::connection::session_permissions`
+      补 17 个 `AUTH_SCOPE_OPTIONS`、`sessionGrantsScope` 与
+      `sessionPermissionsUnavailableMessage` 纯逻辑；`t3_ui` 新增
+      `environments/environments/session_permissions.rs`，List 行副标题增加
+      `Permissions` 展开（按 `routeContext` 展示权限网格或不可用文案）。
+      Pull request sharing 行从循环按钮改为 `rune_kit::Select`（Off / Read PRs /
+      Read and act），禁用条件对齐 `pull_request_routing_connection_key(entry).is_none()`，
+      写入按 `connectionKey` 持久化；按上游 `environments.length >= 2` 才渲染
+      Pull request sharing 区块，行副标题改用 `environment_transport_label`。
+      新增 `scripts/proof/environments_pr_routing.json` 与 `justfile` /
+      `check_tree.py --environments-pr-routing` 断言，更新 `--environments` 覆盖
+      Permissions 展开与 `<2` 环境隐藏 PR 区块。

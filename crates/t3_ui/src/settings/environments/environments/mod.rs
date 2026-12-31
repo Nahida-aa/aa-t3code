@@ -5,12 +5,15 @@ pub(crate) mod add_environment_dialog;
 pub(crate) mod map;
 pub(crate) mod rename_environment_dialog;
 pub(crate) mod routes_list;
+pub(crate) mod session_permissions;
 
 use super::super::EnvironmentsView;
 use crate::settings::{SETTINGS_PAGE_W, info_label};
 use rune::tok::type_;
 use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{ControlSize, PopupItem, PopupList, Switch};
+use rune_kit::{
+    ControlSize, PopupItem, PopupList, Select, SelectAppearance, SelectOption, SelectState, Switch,
+};
 
 use crate::settings::environments::environment_entries;
 use crate::settings::load_balancing::{
@@ -18,14 +21,15 @@ use crate::settings::load_balancing::{
 };
 use crate::settings::{
     GROUP_HEADING, ROW_DESC, ROW_TITLE, SettingsSection, environment_row_shell_with_extra,
-    folded_settings_section, selection_color, styled_action_button,
+    folded_settings_section, selection_color,
 };
 use crate::theme::{self, Palette};
 use aa_ui_rune::icons;
 use t3_client::connection::catalog::load_balancing_environments;
 use t3_client::connection::model::ConnectionTarget;
 use t3_client::connection::pull_request_routing::{
-    PullRequestRoutingPermission, summarize_pull_request_routing,
+    PullRequestRoutingPermission, pull_request_routing_connection_key,
+    summarize_pull_request_routing,
 };
 use t3_client::platform::storage_document::RemoveConnectionOptions;
 
@@ -146,7 +150,14 @@ fn subtitle_toggles(s: &AppState, p: Palette, environment_id: &str, key: &str) -
                         )
                         .color(p.icon_muted),
                     ),
-            ),
+            )
+            .child(sep())
+            .child(session_permissions::permissions_toggle(
+                s,
+                p,
+                environment_id,
+                key,
+            )),
     )
 }
 
@@ -307,13 +318,69 @@ pub(crate) fn env_more_menu(s: &AppState, p: Palette, layer: &mut Vec<El>) {
         .build(&crate::theme::kit(&p), layer);
 }
 
-pub(crate) fn env_action_button(
-    key: impl Into<String>,
-    label: &'static str,
-    p: Palette,
-    handler: impl Fn(&mut AppState, &mut Tx) + 'static,
-) -> El {
-    styled_action_button(key, label, 10.0, p.border, p, handler)
+/// t3code `PULL_REQUEST_ROUTING_OPTIONS`：Off / Read PRs / Read and act。
+const PR_ROUTING_OPTIONS: [PullRequestRoutingPermission; 3] = [
+    PullRequestRoutingPermission::Off,
+    PullRequestRoutingPermission::Read,
+    PullRequestRoutingPermission::ReadWrite,
+];
+
+fn pr_routing_select(
+    key: String,
+    entry: &t3_client::connection::catalog::ConnectionCatalogEntry,
+    permission: PullRequestRoutingPermission,
+    disabled: bool,
+    s: &AppState,
+) -> Select {
+    static CLOSED_SELECT: SelectState = SelectState::new();
+    let entry = entry.clone();
+    let environment_id = entry.target.environment_id().to_owned();
+    let state_id = environment_id.clone();
+    let label = entry.target.label().to_owned();
+    let state = s
+        .env_pr_selects
+        .get(&environment_id)
+        .unwrap_or(&CLOSED_SELECT);
+    Select::options(
+        key,
+        PR_ROUTING_OPTIONS.iter().map(|option| {
+            let text = match option {
+                PullRequestRoutingPermission::Off => "Off",
+                PullRequestRoutingPermission::Read => "Read PRs",
+                PullRequestRoutingPermission::ReadWrite => "Read and act",
+            };
+            SelectOption::new(option.as_str(), text)
+        }),
+    )
+    .current(Some(permission.as_str()))
+    .label(format!("{label} pull request routing"))
+    .appearance(SelectAppearance::Field)
+    .width(128.0)
+    .control_size(ControlSize::Regular)
+    .disabled(disabled)
+    .open_state(state, move |s: &mut AppState| {
+        s.env_pr_selects.entry(state_id.clone()).or_default()
+    })
+    .on_choose(move |s: &mut AppState, option_id: &str, _: &mut Tx| {
+        let Some(next) = PR_ROUTING_OPTIONS
+            .iter()
+            .find(|option| option.as_str() == option_id)
+            .copied()
+        else {
+            return;
+        };
+        // entry 可能为 primary（不在 targets 中），写入时以 catalog 当前状态为准。
+        let current_entry = s
+            .env_catalog
+            .entry_for(&environment_id)
+            .unwrap_or_else(|| entry.clone());
+        if s.env_catalog
+            .set_pr_permission_for(&current_entry, next)
+            .is_ok()
+        {
+            persist_env_catalog(s);
+        }
+    })
 }
 
 /// Environments 页面挂载的两个模态（`AddEnvironmentDialog` / `RenameEnvironmentDialog`）。
@@ -436,16 +503,21 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
             },
             p,
         );
-        if s.env_routes_open_for.as_deref() == Some(environment_id)
-            && let Some(panel) = routes_list::routes_list(s, p, environment_id, &key)
-        {
-            rows.push(
-                col()
-                    .key(format!("{key}-with-routes"))
-                    .w_full()
-                    .child(row)
-                    .child(panel),
-            );
+        let routes_panel = (s.env_routes_open_for.as_deref() == Some(environment_id))
+            .then(|| routes_list::routes_list(s, p, environment_id, &key))
+            .flatten();
+        let permissions_panel = (s.env_permissions_open_for.as_deref() == Some(environment_id))
+            .then(|| session_permissions::session_permissions(s, p, environment_id, &key, true))
+            .flatten();
+        if routes_panel.is_some() || permissions_panel.is_some() {
+            let mut expanded = col().key(format!("{key}-expanded")).w_full().child(row);
+            if let Some(panel) = routes_panel {
+                expanded = expanded.child(panel);
+            }
+            if let Some(panel) = permissions_panel {
+                expanded = expanded.child(panel);
+            }
+            rows.push(expanded);
         } else {
             rows.push(row);
         }
@@ -556,7 +628,9 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
             .map(|entry| (entry.target.label(), s.env_catalog.pr_permission_for(entry))),
     )
     .unwrap_or_else(|| "Off".to_owned());
-    let pr_body = if s.env_pr_routing_open {
+    // 对齐上游 `if (environments.length < 2) return null`：少于两台环境时不渲染区块，
+    // 也不应挂载 Select overlay。
+    let pr_body = if s.env_pr_routing_open && filtered_entries.len() >= 2 {
         let mut pr_rows: Vec<El> = vec![
             row()
                 .key("env-pr-routing-description")
@@ -578,30 +652,30 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
         ];
         for (idx, entry) in filtered_entries.iter().enumerate() {
             let perm = s.env_catalog.pr_permission_for(entry);
-            let label = match perm {
-                PullRequestRoutingPermission::Read => "Read PRs",
-                PullRequestRoutingPermission::ReadWrite => "Read and act",
-                PullRequestRoutingPermission::Off => "Off",
-            };
             let environment_id = entry.target.environment_id();
-            let subtitle = if environment_id == current_id {
-                "This machine"
-            } else {
-                "Remote link"
-            };
-            let entry_for_write = entry.clone();
+            let subtitle = t3_client::connection::registry::environment_transport_label(
+                &environment_presentation(s, entry),
+                None,
+            );
+            let disabled = pull_request_routing_connection_key(entry).is_none();
+            let select_key = format!("env-pr-select-{idx}");
+            let kit = theme::kit(&p);
+            pr_routing_select(select_key.clone(), entry, perm, disabled, s)
+                .build_overlay(&kit, overlays);
+            let trigger =
+                pr_routing_select(select_key, entry, perm, disabled, s).build_trigger(&kit);
             pr_rows.push(
                 environment_row(
                     EnvironmentRowData {
                         key: format!("env-pr-row-{idx}"),
                         environment_id,
+                        subtitle: &subtitle,
                         kind: if environment_id == current_id {
                             s.server_info.machine_kind
                         } else {
                             EnvironmentKind::Server
                         },
                         label: entry.target.label(),
-                        subtitle,
                         subtitle_extra: None,
                         enabled: true,
                         saved_actions: false,
@@ -610,29 +684,7 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
                     },
                     p,
                 )
-                .child(env_action_button(
-                    format!("env-pr-cycle-{idx}"),
-                    label,
-                    p,
-                    move |s: &mut AppState, _: &mut Tx| {
-                        let next = match s.env_catalog.pr_permission_for(&entry_for_write) {
-                            PullRequestRoutingPermission::Off => PullRequestRoutingPermission::Read,
-                            PullRequestRoutingPermission::Read => {
-                                PullRequestRoutingPermission::ReadWrite
-                            }
-                            PullRequestRoutingPermission::ReadWrite => {
-                                PullRequestRoutingPermission::Off
-                            }
-                        };
-                        // entry 可能为 primary（不在 targets 中），写入时以 catalog 当前状态为准。
-                        let current_entry = s
-                            .env_catalog
-                            .entry_for(entry_for_write.target.environment_id())
-                            .unwrap_or_else(|| entry_for_write.clone());
-                        let _ = s.env_catalog.set_pr_permission_for(&current_entry, next);
-                        persist_env_catalog(s);
-                    },
-                )),
+                .child(trigger),
             );
         }
         Some(
@@ -643,17 +695,19 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
     } else {
         None
     };
-    sections.push(folded_settings_section(
-        "env-pr-routing",
-        "Pull request sharing",
-        &pr_summary,
-        p,
-        |s: &mut AppState, _: &mut Tx| {
-            s.env_pr_routing_open = !s.env_pr_routing_open;
-        },
-        None,
-        pr_body,
-    ));
+    if filtered_entries.len() >= 2 {
+        sections.push(folded_settings_section(
+            "env-pr-routing",
+            "Pull request sharing",
+            &pr_summary,
+            p,
+            |s: &mut AppState, _: &mut Tx| {
+                s.env_pr_routing_open = !s.env_pr_routing_open;
+            },
+            None,
+            pr_body,
+        ));
+    }
 
     sections
 }

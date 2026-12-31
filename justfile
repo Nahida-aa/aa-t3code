@@ -145,6 +145,14 @@ prove base="":
         --token="$(cat {{token_file}})"
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/environments_load_balancing.json" "--environments-load-balancing"
     ./target/debug/aa-t3code-desktop \
+        --scene two-environments \
+        --script "{{justfile_directory()}}/scripts/proof/environments_pr_routing.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/environments_pr_routing.json" \
+        --at 30.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/environments_pr_routing.json" "--environments-pr-routing"
+    ./target/debug/aa-t3code-desktop \
         --scene timeline-demo \
         --script "{{justfile_directory()}}/scripts/proof/timeline_demo.json" \
         --tree "{{justfile_directory()}}/tmp/proof/timeline_demo.json" \

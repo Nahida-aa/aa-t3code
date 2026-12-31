@@ -41,7 +41,7 @@
 - [ ] 路线模型（`routes.rs`）：`ConnectionRouteKind`（relay/loopback/lan/tailnet/vpn/
       public/ssh）、`connection_route_id`、host 分类（loopback/LAN/Tailscale/VPN/public）、
       `ROUTE_KIND_RANK` 插入/去重/同地址判定、`connection_route_label`、`route_http_base_url`。
-- [ ] PR routing 权限 `connectionKeyForTarget` / `pull_request_routing_connection_key`
+- [x] PR routing 权限 `connectionKeyForTarget` / `pull_request_routing_connection_key`
       实现（单 route URL、多 route 排序数组、relay/ssh/primary key、跳过 learned route、
       拒绝 userinfo/非 http(s) URL），替换当前用 `environment_id` 充当 `connection_key`。
 
@@ -140,9 +140,9 @@
 - [x] `PullRequestRoutingSettings` 折叠/标题/说明/摘要文本。
       - [x] 摘要按上游 `summarizePullRequestRouting` 分组：read-write 组先于
         read 组，组内 `", "` 拼接、组间 `" · "` 拼接。
-      - [ ] 行改成 `Select`（Off/Read PRs/Read and act），禁用条件
-        `!catalog_ready || saving || connection_key_none`，失败 toast；
+      - [x] 行改成 `Select`（Off/Read PRs/Read and act），禁用条件 `connection_key_none`；
         connectionKey 规则与 learned route 过滤。
+      - [ ] `!catalog_ready || saving` 禁用与保存失败 toast（依赖 catalog 异步写入）。
 
 ### 2.2 List 行（`SavedBackendListRow` 当前为简化版）
 
@@ -150,11 +150,11 @@
 - [x] 复合副标题：transport（primary/relay/T3 Connect/displayUrl/via route label）+\
       status（`savedBackendStatus`：Off/Connected/Connecting/Reconnecting/Unsupported/Error/Offline/Not connected）+\
       `Routes` 按钮（多条路线显示 `N routes`）。
-      - [ ] 版本不匹配提示 + `Permissions` 按钮 + tooltip（待 §4 step 4）。
+      - [x] `Permissions` 按钮（版本不匹配提示与 tooltip 待后续）。
 - [x] Routes 展开：`EnvironmentRoutesList`（route 行、`In use` / `Sign-in refused`、
       地址与自动发现/Connect 配对注解、上移/下移/删除、`Add route`）。
       - [ ] 延迟/最后连接、直连配对与拖拽交互。
-- [ ] Permissions 展开：`SessionPermissions`（routeContext，`remote-permissions-*`）。
+- [x] Permissions 展开：`SessionPermissions`（routeContext；`remote-permissions-*` DOM id 为 web 专属）。
 - [ ] 诊断：`ConnectionDiagnosisSummary`、`ConnectionDiagnosisPanel`（`Try again`、
       登录过期重新加载、`Add route`）。
 - [ ] 更新动作：行内 `ServerUpdateAction` / `OutdatedServerUpdateAction`、
@@ -181,12 +181,12 @@
       label、connectionKey 推导、presentation phase 映射、FleetGraph 构建与 summary/
       search、peerLinkHealth / link form 解析。
 - [ ] 每个 UI 组件对齐补对应 proof 场景与 `check_tree.py` 断言（不放宽既有断言）：
-      - [ ] List 复合副标题与 Routes/Permissions 展开；
+      - [x] List 复合副标题与 Routes/Permissions 展开；
       - [ ] More 菜单新增项与移除确认（普通/T3 Connect）；
       - [ ] map 多路线状态/offline 虚线、peer link/cloud 节点（在模型可用后）；
       - [ ] Rename 写权限/失败保留、Add `Add route` 模式与 SSH；
       - [ ] ServerUpdatesAction / 更新进度；
-      - [ ] PR routing `Select` 与禁用态；Load balancing 过滤。
+      - [x] PR routing `Select` 与 connectionKey 禁用态；Load balancing 过滤。
 - [ ] 同步 `docs/07-official-client-development.md` 决定日志、`.agents/repo-map.md`、
       `justfile` proof_cases、`scripts/proof/*.json`。
 - [ ] 新增/替换图标走共享 `assets/icons`（如 `chevrons-left-right-ellipsis` 已加，
@@ -201,7 +201,7 @@
 3. **Routes 模型 + `EnvironmentRoutesList`**：`routes` 纯逻辑与 catalog 多 route、
    List 复合副标题、Routes 展开、Map 详情路线、`Add route` 模式已落地；
    剩余多 route 的视觉效果（多连线/offline 虚线）与拖拽/延迟随后续细化。
-4. **PR Permissions / PR routing Select**：connectionKey + permissions 展开 + Select 禁用。
+4. [x] **PR Permissions / PR routing Select**：connectionKey + permissions 展开 + Select 禁用。
 5. **移除确认 + 更新动作**：普通确认弹窗、`RemoveT3ConnectEnvironmentDialog`、
    `ServerUpdatesAction`/更新状态机（依赖 capability 解析）。
 6. **Peer links**：模型/RPC/`LinkedEnvironmentsSettings`/Map link 节点/多选与

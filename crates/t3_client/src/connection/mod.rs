@@ -9,6 +9,7 @@ pub mod presentation;
 pub mod pull_request_routing;
 pub mod registry;
 pub mod routes;
+pub mod session_permissions;
 mod transport;
 
 pub use transport::*;

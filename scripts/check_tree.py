@@ -40,6 +40,7 @@ def main() -> int:
     thread_details_tasks = "--thread-details-tasks" in sys.argv[1:]
     environments = "--environments" in sys.argv[1:]
     environments_load_balancing = "--environments-load-balancing" in sys.argv[1:]
+    environments_pr_routing = "--environments-pr-routing" in sys.argv[1:]
     environments_menu = "--environments-menu" in sys.argv[1:]
     env_view_toggle = "--env-view-toggle" in sys.argv[1:]
     env_map_help = "--env-map-help" in sys.argv[1:]
@@ -1002,7 +1003,7 @@ def main() -> int:
         check("env-add-action" in by_key, "Environments 标题行缺少 Add environment")
         check("Add environment" in texts, "Environments 缺少 Add environment 文案")
         check("env-load-balancing" not in by_key, "环境数少于 2 时不应显示 Load balancing 折叠项")
-        check("env-pr-routing" in by_key, "Environments 缺少 Pull request sharing 折叠项")
+        check("env-pr-routing" not in by_key, "环境数少于 2 时不应显示 Pull request sharing 折叠项")
         env_page = by_key.get("env-page")
         if env_page:
             check(
@@ -1242,10 +1243,13 @@ def main() -> int:
               "点击 Routes 后未展开 EnvironmentRoutesList")
         check("In use" in texts and "Add route" in texts,
               "EnvironmentRoutesList 缺少 In use 徽标或 Add route 动作")
-        check("env-pr-routing-body" in by_key, "Pull request sharing 展开后缺少内容")
-        check("env-pr-row-0" in by_key, "Pull request sharing 缺少环境行")
-        check("garuda read PRs" in texts, "Pull request sharing 摘要未按分组文案渲染")
-        check("Read PRs" in texts, "Pull request sharing 权限未从 Off 切换到 Read PRs")
+        check("env-row-0-permissions-toggle" in by_key, "List 行副标题缺少 Permissions 按钮")
+        check("env-row-0-permissions-panel" in by_key,
+              "点击 Permissions 后未展开 SessionPermissions")
+        check("Checking permissions…" in texts,
+              "SessionPermissions 缺少 pending 文案")
+        check("env-pr-routing-header" not in by_key,
+              "少于两个环境时不应显示 Pull request sharing")
         check("env-add-dialog-layer" in by_key and "env-add-panel" in by_key,
               "点击 Add environment 后未打开 Add Environment 模态")
         check("Add Environment" in texts, "点击 Add environment 后未显示 Add Environment 标题")
@@ -1264,6 +1268,16 @@ def main() -> int:
         check("env-load-balancing-switch" in by_key, "Load balancing 缺少自动均衡开关")
         check("env-load-balancing-row-0" in by_key, "Load balancing 缺少环境偏好行")
         check("Prefer" in texts, "Load balancing 偏好未从 Normal 切换到 Prefer")
+    if environments_pr_routing:
+        check("env-pr-routing-body" in by_key, "Pull request sharing 展开后缺少内容")
+        check("env-pr-row-0" in by_key and "env-pr-row-1" in by_key,
+              "Pull request sharing 缺少环境行")
+        check("env-pr-select-0-trigger" in by_key,
+              "Pull request sharing 权限行应使用 Select 而非按钮")
+        check("garuda read and act · dev read PRs" in texts,
+              "Pull request sharing 摘要未按 read/read-write 分组文案渲染")
+        check("Read PRs" in texts and "Read and act" in texts,
+              "Pull request sharing Select 选项文案缺失")
     if environments_menu:
         check("env-rename-dialog-layer" in by_key and "env-rename-panel" in by_key,
               "More actions → Rename 后未打开重命名模态")

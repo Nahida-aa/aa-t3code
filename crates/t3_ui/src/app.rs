@@ -203,8 +203,10 @@ pub struct AppState {
     pub(crate) env_load_balancing_open: bool,
     pub(crate) env_lb_selects: std::collections::HashMap<String, rune_kit::SelectState>,
     pub(crate) env_pr_routing_open: bool,
-    /// `SavedBackendListRow` 中展开 `EnvironmentRoutesList` 的环境 id。
+    pub(crate) env_pr_selects: std::collections::HashMap<String, rune_kit::SelectState>,
+    /// `SavedBackendListRow` 中展开 `EnvironmentRoutesList` / `SessionPermissions` 的环境 id。
     pub(crate) env_routes_open_for: Option<String>,
+    pub(crate) env_permissions_open_for: Option<String>,
     pub(crate) settings_menu: Option<crate::settings::SettingsMenu>,
     /// rune-kit `Select` 的打开/高亮状态由组件自身持有。
     pub(crate) language_select: rune_kit::SelectState,
@@ -516,7 +518,9 @@ fn state_from_prefs(
         env_load_balancing_open: false,
         env_lb_selects: std::collections::HashMap::new(),
         env_pr_routing_open: false,
+        env_pr_selects: std::collections::HashMap::new(),
         env_routes_open_for: None,
+        env_permissions_open_for: None,
         settings_menu: None,
         language_select: rune_kit::SelectState::default(),
         time_format_select: rune_kit::SelectState::default(),

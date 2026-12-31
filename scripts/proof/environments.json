@@ -32,11 +32,6 @@
   },
   {
     "t": 3.4,
-    "type": "tap",
-    "key": "env-pr-routing-header"
-  },
-  {
-    "t": 3.6,
     "type": "scroll",
     "dx": 0,
     "dy": -300,
@@ -46,7 +41,7 @@
   {
     "t": 4.0,
     "type": "tap",
-    "key": "env-pr-cycle-0"
+    "key": "env-row-0-permissions-toggle"
   },
   {
     "t": 4.2,

@@ -1,9 +1,9 @@
-//! Settings → Appearance → Colors & themes：`Appearance mode` 三格（System / Light / Dark）。
+//! Settings → Appearance → Color scheme：三格（System / Light / Dark）与上游 `<h3>` 标题。
 
 use rune::{El, TextStyle, Tx, col, el, row, text};
 
 use crate::app::{AppState, persist_ui};
-use crate::settings::{custom_row, selection_color, settings_row};
+use crate::settings::{SECTION_TITLE, custom_row, kit_selection_color, selection_color};
 use crate::theme::{self, Palette};
 
 /// 上游 `ThemeLibrary` 的 Appearance mode 三格：卡片预览配色 + 当前模式高亮。
@@ -70,16 +70,23 @@ pub(crate) fn mode_tiles(
         )
 }
 
-pub(crate) fn rows(s: &AppState, p: Palette) -> Vec<El> {
+/// 上游 `ThemeSettings.tsx:881` `<h3>{setting("color-scheme").title}</h3>`。
+pub(crate) fn section(s: &AppState, p: Palette) -> Vec<El> {
+    let sel = kit_selection_color(&crate::theme::kit(&p));
     vec![
-        settings_row(
-            "appearance-mode-row",
-            "Appearance mode",
-            "Choose System, Light, or Dark appearance.",
-            Some(s.appearance_mode.label()),
-            None,
-            p,
-        ),
+        row()
+            .key("appearance-color-scheme-heading")
+            .w_full()
+            .min_h(28.0)
+            .px(16.0)
+            .items_center()
+            .child(
+                text("Color scheme")
+                    .font(theme::ui_font(SECTION_TITLE, false))
+                    .color(p.fg)
+                    .selectable(true)
+                    .selection_color(sel),
+            ),
         custom_row(
             "appearance-mode-picker",
             mode_tiles(s.appearance_mode, s.theme_id, p),

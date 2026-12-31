@@ -11,16 +11,20 @@
 
 | 模块 | 内容 | 上游对应 |
 | --- | --- | --- |
-| `color_scheme.rs` | Appearance mode 三格（System / Light / Dark） | `ThemeLibrary` appearance mode tiles |
-| `themes.rs` | 内置主题卡片与 `Colors & themes` 段装配 | `AppearanceSettingsPanel.tsx:161` |
+| `themes.rs` | `hideTitle` 段装配 + `Themes` `<h3>` + 内置主题卡片 | `AppearanceSettingsPanel.tsx:161`、`ThemeSettings.tsx:890` |
+| `color_scheme.rs` | `Color scheme` `<h3>` + Appearance mode 三格（System / Light / Dark） | `ThemeSettings.tsx:721,881` |
 | `interface.rs` | Contrast / Glass opacity / Shared panel width / Right panel width / Chat width | `AppearanceSettingsPanel.tsx:179` |
 | `typography.rs` | 四个字体族输入 + 四个尺寸 + Word wrap + Separate fonts | `TypographySettings.tsx:375` |
 
-`color_scheme::rows` 由 `themes::section` 组合，避免 `mod.rs` 直接拼装行；
+上游 `appearance` section 为 `variant="plain" hideTitle`（无外层大标题），
+`ThemeLibrary` 内部以两个并列 `<h3>`（`text-base font-semibold`，16pt/600）呈现
+`Color scheme` 与 `Themes`；`color_scheme::section` 由 `themes::section` 组合，避免 `mod.rs` 直接拼装行。
 `FontFamilySlot` 与 `font_family_row` 是 Typography 四行字体族输入的唯一构造器（见 `docs/08` §1）。
 
-## 1. Colors & themes（`color_scheme.rs` + `themes.rs`）
+## 1. Color scheme + Themes（`color_scheme.rs` + `themes.rs`）
 
+- `appearance-color-scheme-heading`：`Color scheme` 16pt/600 子标题（`min-h-28 px-16`）。
+- `appearance-themes-heading`：`Themes` 16pt/600 子标题（`min-h-32 px-16 pt-20`）。
 - `appearance-mode-tiles`：三格等宽卡片，间距 12pt；
   - System 预览混排 Light/Dark 色板 `[a0,a1,b0,b1,a2,b2]`；
   - 显式 Light/Dark 预览展示所选模式自身色板 `[c0,c1,c2,c0,c1,c2]`，不随解析结果变化；

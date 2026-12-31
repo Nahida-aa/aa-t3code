@@ -1593,8 +1593,8 @@ def main() -> int:
         ]:
             check(key in by_key, f"Appearance 缺少 {key}")
         for label in [
-            "Colors & themes",
-            "Appearance mode",
+            "Color scheme",
+            "Themes",
             "Interface",
             "Typography",
             "Contrast",
@@ -1620,7 +1620,7 @@ def main() -> int:
                 f"Appearance 缺少外观模式 {name}",
             )
     if appearance_light:
-        check("Light" in texts and "Appearance mode" in texts, "切换 Light 后未显示 Appearance 页签")
+        check("Light" in texts and "Color scheme" in texts, "切换 Light 后未显示 Appearance 页签")
         root = by_key.get("root")
         main = by_key.get("main")
         sidebar = by_key.get("sidebar")

@@ -1,10 +1,10 @@
-//! Settings → Appearance → Colors & themes：内置主题预览圆点卡片与段落装配。
+//! Settings → Appearance → Themes：上游 `<h3>` 标题与内置主题预览圆点卡片。
 
 use aa_ui_rune::icons;
 use rune::{El, TextStyle, Tx, col, el, icon, row, text};
 
 use crate::app::{AppState, persist_ui};
-use crate::settings::{SettingsSection, custom_row, selection_color, settings_row};
+use crate::settings::{SECTION_TITLE, custom_row, kit_selection_color, selection_color};
 use crate::theme::{self, Palette};
 
 use super::color_scheme;
@@ -59,23 +59,34 @@ fn theme_cards(theme_id: theme::ThemeId, resolved_appearance: theme::Appearance,
         }))
 }
 
+/// 上游 `AppearanceSettingsPanel.tsx:161` 的 `hideTitle` section：
+/// 只有一个 `ThemeLibrary`，内含 `Color scheme` 与 `Themes` 两个 `<h3>` 子标题。
 pub(crate) fn section(s: &AppState, p: Palette, resolved_appearance: theme::Appearance) -> El {
-    let mut rows = color_scheme::rows(s, p);
-    rows.extend([
-        settings_row(
-            "appearance-theme-row",
-            "Theme",
-            "Built-in themes from t3code ThemeLibrary.",
-            Some(s.theme_id.label()),
-            None,
-            p,
-        ),
-        custom_row(
-            "appearance-theme-picker",
-            theme_cards(s.theme_id, resolved_appearance, p),
-        ),
-    ]);
-    SettingsSection::new("appearance-colors-section", "Colors & themes")
-        .rows(rows)
-        .build(&crate::theme::kit(&p))
+    let sel = kit_selection_color(&crate::theme::kit(&p));
+    let mut rows = color_scheme::section(s, p);
+    rows.push(
+        row()
+            .key("appearance-themes-heading")
+            .w_full()
+            .min_h(32.0)
+            .px(16.0)
+            .pt(20.0)
+            .items_center()
+            .child(
+                text("Themes")
+                    .font(theme::ui_font(SECTION_TITLE, false))
+                    .color(p.fg)
+                    .selectable(true)
+                    .selection_color(sel),
+            ),
+    );
+    rows.push(custom_row(
+        "appearance-theme-picker",
+        theme_cards(s.theme_id, resolved_appearance, p),
+    ));
+    col()
+        .key("appearance-colors-section")
+        .w_full()
+        .gap(12.0)
+        .children(rows)
 }

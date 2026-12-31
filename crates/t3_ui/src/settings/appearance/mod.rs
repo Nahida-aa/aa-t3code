@@ -1,7 +1,7 @@
 //! Settings → Appearance：主题、外观对比度与 Typography。
 //!
-//! 按上游 [AppearanceSettingsPanel.tsx:96](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/AppearanceSettingsPanel.tsx:96)
-//! 拆为 `color_scheme` + `themes`（Colors & themes）、`interface`、`typography` 四段。
+//! 按上游 [AppearanceSettingsPanel.tsx:161](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/AppearanceSettingsPanel.tsx:161)
+//! 拆为 `themes`（内含 `color_scheme` + `Themes` 两个 `<h3>` 子标题）、`interface`、`typography` 三段。
 
 pub(crate) mod color_scheme;
 pub(crate) mod interface;

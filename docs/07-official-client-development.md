@@ -1256,3 +1256,18 @@
       新增 `--thread-details-narrow` / `--thread-details-inline` /
       `--thread-details-inline-toggle` proof 场景，justfile 支持按场景 `--size`，
       共 49 条全绿。
+
+- [x] 新增 `/settings/projects` 与 `Applying settings for` 范围句（2026-12-31）：
+      对齐上游 `settingsSearch.ts` 的 `Code` 导航分组（Projects 位于 Agents 与
+      Connections 之间）和 `ProjectsSettings.tsx` 的「Choose a project」空态、
+      `Import projects and their threads` 与 `Your projects` 列表；范围句复用
+      侧边栏唯一 `projects_menu` 构造器选择项目，环境轴当前由 `ServerInfo.label`
+      驱动，多环境项目分组/checkout 待 environments 对齐后接入。
+      新增 `--projects` / `--projects-scope` proof 用例（51 条全绿）。
+
+- [x] 内联详情卡改用聊天 canvas 专属定位（2026-12-31）：内联卡不是锚定标题栏按钮，
+      而是按上游 `ThreadDetailsCard.tsx:209-213` 相对聊天 canvas 的
+      `placement = resolveThreadDetailsCardLayout` 定位（right = 12pt、top =
+      标题栏下缘 + 12pt + findBar inset、width = 280pt），因此 `PopupList::new`
+      内联模式传空锚点；`--thread-details-inline` 断言改为校验相对 `main` /
+      `titlebar` 的专属 placement（不再错误地与切换按钮右缘对齐）。

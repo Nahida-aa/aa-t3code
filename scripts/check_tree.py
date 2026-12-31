@@ -26,6 +26,8 @@ def main() -> int:
     composer_send_enabled = "--composer-send-enabled" in sys.argv[1:]
     projects_menu = "--projects-menu" in sys.argv[1:]
     labs = "--labs" in sys.argv[1:]
+    projects = "--projects" in sys.argv[1:]
+    projects_scope = "--projects-scope" in sys.argv[1:]
     right_panel = "--right-panel" in sys.argv[1:]
     thread_details_narrow = "--thread-details-narrow" in sys.argv[1:]
     thread_details = "--thread-details" in sys.argv[1:]
@@ -166,7 +168,7 @@ def main() -> int:
     if thread_details_inline:
         check(
             "thread-details-inline-surface" in by_key
-            and "thread-details-inline-card-content" in by_key,
+            and "thread-details-inline-card-header-header" in by_key,
             "宽屏下线程详情未自动以内联卡片打开",
         )
         for row in [
@@ -177,13 +179,27 @@ def main() -> int:
             "thread-details-choose-items",
         ]:
             check(row in by_key, f"内联线程详情缺少元数据行 {row}")
+        # 上游 ThreadDetailsCard.tsx:209-213 相对聊天 canvas 定位：
+        # right = THREAD_DETAILS_CARD_GAP(12)、top = TITLEBAR_H(34) + gap(12)、width = 280。
         surface = by_key.get("thread-details-inline-surface")
-        toggle = by_key.get("titlebar-thread-details-toggle")
-        if surface and toggle:
+        main = by_key.get("main")
+        titlebar = by_key.get("titlebar")
+        if surface and main and titlebar:
             check(
-                abs(surface["rect"][0] + surface["rect"][2] - (toggle["rect"][0] + toggle["rect"][2])) < 1.0,
-                "内联线程详情右缘未与切换按钮右缘对齐",
+                abs(
+                    (main["rect"][0] + main["rect"][2])
+                    - (surface["rect"][0] + surface["rect"][2])
+                    - 12.0
+                )
+                < 1.0,
+                "内联线程详情右缘未距聊天 canvas 右缘 12pt",
             )
+            check(
+                abs(surface["rect"][1] - (titlebar["rect"][1] + titlebar["rect"][3] + 12.0))
+                < 1.0,
+                "内联线程详情顶缘未距标题栏下缘 12pt",
+            )
+            check(abs(surface["rect"][2] - 280.0) < 1.0, "内联线程详情宽度不为 280pt")
         check(
             "thread-details-popover-content" not in by_key,
             "宽屏下不应同时显示 popover 线程详情",
@@ -1113,6 +1129,14 @@ def main() -> int:
     if labs:
         check("Labs" in texts, "Labs 设置页未显示标题")
         check("Experimental features" in texts, "Labs 设置页缺少 Experimental features")
+    if projects or projects_scope:
+        check("settings-scope-sentence" in by_key, "Projects 设置页缺少 Applying settings for 范围句")
+        check("Applying settings for" in texts, "Projects 设置页缺少 Applying settings for 文案")
+        check("Choose a project" in texts, "Projects 设置页缺少 Choose a project 空态")
+        check("Import projects and their threads" in texts, "Projects 设置页缺少导入项目区块")
+    if projects_scope:
+        check("projects-show-all" in by_key, "选中项目后缺少 Show all projects")
+        check("projects-list-row-0" in by_key, "Projects 设置页缺少项目列表行")
     if environments:
         # 上游仅在存在 pinned 环境时显示 Pinned / Other environments 分组标题。
         check("env-pinned-heading" not in by_key, "取消 Pinned 后不应显示 Pinned 分组")

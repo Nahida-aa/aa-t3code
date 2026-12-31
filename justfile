@@ -80,6 +80,8 @@ proof_cases := " \
     composer_send_enabled:composer_send_enabled:--composer-send-enabled \
     projects_menu:projects_menu:--projects-menu \
     settings_labs:settings_labs:--labs \
+    settings_projects:settings_projects:--projects \
+    settings_projects_scope:settings_projects_scope:--projects-scope \
     right_panel:right_panel:--right-panel \
     thread_details_narrow:thread_details_narrow:--thread-details-narrow \
     thread_details:thread_details:--thread-details \

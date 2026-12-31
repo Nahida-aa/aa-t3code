@@ -10,6 +10,7 @@ pub(crate) mod environments;
 mod general;
 mod maintenance;
 mod primitives;
+mod projects;
 mod providers;
 mod sharing_access;
 
@@ -71,8 +72,9 @@ pub(crate) enum SettingsMenu {
 pub enum SettingsNavSection {
     General,
     Appearance,
-    Environments,
     Providers,
+    Projects,
+    Environments,
     SharingAccess,
     Maintenance,
     Labs,
@@ -86,6 +88,7 @@ impl SettingsNavSection {
             Self::Appearance => "appearance",
             Self::Environments => "connections",
             Self::Providers => "providers",
+            Self::Projects => "projects",
             Self::SharingAccess => "access",
             Self::Maintenance => "maintenance",
             Self::Labs => "labs",
@@ -99,6 +102,7 @@ impl SettingsNavSection {
             Self::Appearance => "Appearance",
             Self::Environments => "Environments",
             Self::Providers => "Providers",
+            Self::Projects => "Projects",
             Self::SharingAccess => "Sharing & access",
             Self::Maintenance => "Maintenance",
             Self::Labs => "Labs",
@@ -112,6 +116,7 @@ impl SettingsNavSection {
             Self::Appearance => &icons::PALETTE,
             Self::Environments => &icons::SERVER,
             Self::Providers => &icons::BOT,
+            Self::Projects => &icons::FOLDER_OPEN,
             Self::SharingAccess => &icons::SHIELD_CHECK,
             Self::Maintenance => &icons::WRENCH,
             Self::Labs => &icons::FLASK_CONICAL,
@@ -129,6 +134,7 @@ impl SettingsNavSection {
             Self::Providers => {
                 "providers agents models codex claude cursor opencode authentication installed"
             }
+            Self::Projects => "projects code checkouts importing actions name icon",
             Self::SharingAccess => {
                 "sharing access clients pairing link approval preview tunnel permissions"
             }
@@ -142,13 +148,14 @@ impl SettingsNavSection {
 }
 
 /// 对齐 v0.1.18 `settingsSearch.ts` `ALL_SETTINGS_NAV_GROUPS`：
-/// Preferences（隐藏标题）→ Connections → More（隐藏标题）。
+/// Preferences（隐藏标题）→ Agents → Code → Connections → More（隐藏标题）。
 pub(crate) const NAV_GROUPS: &[(Option<&str>, &[SettingsNavSection])] = &[
     (
         None,
         &[SettingsNavSection::General, SettingsNavSection::Appearance],
     ),
     (Some("Agents"), &[SettingsNavSection::Providers]),
+    (Some("Code"), &[SettingsNavSection::Projects]),
     (
         Some("Connections"),
         &[
@@ -495,6 +502,9 @@ pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mu
         SettingsNavSection::Providers => {
             body = body.child(providers::view(s, p, overlays));
         }
+        SettingsNavSection::Projects => {
+            body = body.child(projects::view(s, p));
+        }
         SettingsNavSection::SharingAccess => {
             body = body.child(sharing_access::view(s, p, overlays));
         }
@@ -710,21 +720,23 @@ mod tests {
 
     #[test]
     fn settings_nav_matches_t3code_v0_1_18_groups() {
-        assert_eq!(NAV_GROUPS.len(), 4);
+        assert_eq!(NAV_GROUPS.len(), 5);
         assert_eq!(NAV_GROUPS[0].0, None);
         assert_eq!(NAV_GROUPS[1].0, Some("Agents"));
         assert_eq!(NAV_GROUPS[1].1, &[SettingsNavSection::Providers]);
-        assert_eq!(NAV_GROUPS[2].0, Some("Connections"));
+        assert_eq!(NAV_GROUPS[2].0, Some("Code"));
+        assert_eq!(NAV_GROUPS[2].1, &[SettingsNavSection::Projects]);
+        assert_eq!(NAV_GROUPS[3].0, Some("Connections"));
         assert_eq!(
-            NAV_GROUPS[2].1,
+            NAV_GROUPS[3].1,
             &[
                 SettingsNavSection::Environments,
                 SettingsNavSection::SharingAccess
             ]
         );
-        assert_eq!(NAV_GROUPS[3].0, None);
+        assert_eq!(NAV_GROUPS[4].0, None);
         assert_eq!(
-            NAV_GROUPS[3].1,
+            NAV_GROUPS[4].1,
             &[
                 SettingsNavSection::Maintenance,
                 SettingsNavSection::Labs,
@@ -739,6 +751,9 @@ mod tests {
         assert_eq!(SettingsNavSection::Environments.id(), "connections");
         assert_eq!(SettingsNavSection::Providers.id(), "providers");
         assert_eq!(SettingsNavSection::Providers.label(), "Providers");
+        assert_eq!(SettingsNavSection::Projects.id(), "projects");
+        assert_eq!(SettingsNavSection::Projects.label(), "Projects");
+        assert_eq!(SettingsNavSection::Projects.icon().name, "folder_open");
         assert_eq!(SettingsNavSection::SharingAccess.id(), "access");
         assert_eq!(
             SettingsNavSection::SharingAccess.label(),

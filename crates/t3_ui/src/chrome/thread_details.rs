@@ -292,7 +292,8 @@ pub(crate) fn thread_details(
             0.0
         };
         let card_left = viewport_w - right_panel_w - p.right - p.width;
-        let card = PopupList::<AppState>::new(INLINE_KEY, TOGGLE_KEY)
+        // 内联卡按聊天 canvas 的专属 placement 定位，不锚定标题栏按钮。
+        let card = PopupList::<AppState>::new(INLINE_KEY, "")
             .items(items)
             .width(p.width)
             .max_height(p.height)

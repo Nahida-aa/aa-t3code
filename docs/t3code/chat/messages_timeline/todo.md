@@ -9,7 +9,8 @@
 - [x] 术语与分层确认：chat 内消息滚动区 = `timeline`（时间线），
       thread = 会话实体；本目录覆盖 `MessagesTimeline` 主时间线。
 - [x] 首层纯逻辑派生 `t3_shared::timeline`：`TimelineRowKind` 11 类、
-      `derive_timeline_rows`（排序、去重、streaming、连续用户消息分组标记）、
+      `derive_timeline_rows`（沿用服务端 `position` 顺序、对重复/空
+      `source_item_id` 追加 `-N` 后缀去重、streaming、连续用户消息分组标记）、
       稳定 `turn-item-{id}` dom_key（视图与 proof 共用）。
 - [x] 分类渲染首层 `chat/timeline.rs`：用户右对齐气泡、助手无卡片正文（rune-kit Markdown）、
       过程卡片、计划高亮卡、系统提示居中、错误 destructive 语义、`Streaming…`；
@@ -18,7 +19,8 @@
 - [x] 左侧轮次导航 `chat/timeline_minimap.rs` + `t3_shared::timeline` 纯几何逻辑；
       跳转限定在 `timeline` 视口内。
 - [x] proof 覆盖：`--scene timeline-demo` 全部 11 类行标签、顺序、minimap 位置与标记；
-      `--minimap-hover` / `--minimap-preview` 交互断言。
+      `--minimap-hover` / `--minimap-preview` 交互断言（悬停展开条宽、
+      预览气泡；注意不含点击跳转的 `TIMELINE_MINIMAP_TARGET_OFFSET` 与键盘导航）。
 
 ## 待对齐
 
@@ -36,7 +38,9 @@
       `continuesWorkLog` / `historyEndOrdinal`。
 - [ ] 行状态稳定复用：`computeStableMessagesTimelineRows` / `sameRowsInput`
       / `useTimelineRows` 缓存，流式更新不重建整行；`toolCallVisibility`
-      过滤与 Labs `foldBackgroundUpdates`。
+      过滤与 Labs `foldBackgroundUpdates`（`toolCallVisibility` 已在
+      `t3_shared::prefs` 与 Settings/Chat 接线并持久化，但
+      `chat::mod::chat_view` 派生行时未读取，时间线仍全量展示）。
 - [ ] `deriveRevertTurnCountByUserMessageId`、`timelineRowHistoryEndOrdinal`、
       `turnDetail` / `nextTurnDetailAnnouncement` 无障碍播报。
 

@@ -71,11 +71,14 @@ UI 上通常不显示「时间线」标题；无障碍/测试里出现过 `aria-
 
 本客户端当前对应：`t3_shared::timeline::TimelineRowKind` 共 11 类
 （`UserMessage` / `AssistantMessage` / `Reasoning` / `ProposedPlan` / `TodoList` /
-`FileChange` / `CommandExecution` / `Notification` / `SystemNotice` / `Error` / `Other`），
-`derive_timeline_rows(&[ProjectedTurnItem])` 按 `position` 排序、按 `source_item_id` 去重、
+`FileChange` / `CommandExecution` / `Notification` / `SystemNotice` / `Error` / `Other`）。
+注意这 11 类直接枚举 `TurnItem`，**不是**上游 `TimelineEntry` 8 种与
+`MessagesTimelineRowContent` 19 种中的任何一层：当前没有中间投影层，
+`derive_timeline_rows(&[ProjectedTurnItem])` 一对一映射为行，沿用服务端
+`position` 顺序，对重复或空的 `source_item_id` 追加 `-N` 后缀去重，
 标记 `streaming` 与连续用户消息 `grouped_with_previous`/`grouped_with_next`，
 `TimelineRow::dom_key()` 统一为 `turn-item-{id}`（剥掉 id 自带前缀）。
-与上游 19 种 `MessagesTimelineRow` 的差距见 `todo.md`。
+与上游两层模型的差距见 `todo.md`。
 
 ## 2. 行组件与视觉细节（上游）
 
@@ -120,7 +123,8 @@ UI 上通常不显示「时间线」标题；无障碍/测试里出现过 `aria-
 
 本客户端目前使用 Rune `ScrollSpec::stick_bottom()` 跟随新消息，
 minimap 跳转走 `tx.scroll_into_view_in("timeline", dom_key)`；
-尚无 released/anchoring 状态机、位置记忆与回退。
+`TIMELINE_MINIMAP_TARGET_OFFSET = 24` 仅在 `t3_shared::timeline` 定义为常量，
+跳转调用未施加该偏移。尚无 released/anchoring 状态机、位置记忆与回退。
 
 ## 4. 与上游尚未对齐的清单
 

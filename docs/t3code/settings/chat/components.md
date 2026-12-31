@@ -13,7 +13,7 @@
 
 | 上游段（行号） | 标题 | 设置项 id |
 | --- | --- | --- |
-| `subsection("composer")` (`:1364`) | Composer | `composer-rich-text`、`send-shortcut`、`resize-image-attachments`、`skills-in-slash-menu`（Advanced） |
+| `subsection("composer")` (`:1364`) | Composer | `composer-rich-text`、`send-shortcut`、`resize-image-attachments`、`skills-in-slash-menu`（`AdvancedSettings` 折叠行，与前三行同属一张 `SettingsGroup` 卡片，非独立卡片） |
 | `Follow-ups` (`:1480`) | Follow-ups | `follow-up-behavior` |
 | `Subagents and side chats` (`:1525`) | Subagents and side chats | `side-thread-open-target` |
 | `subsection("file-links")` (`:1590`) | File links | `file-link-open-target` |

@@ -4,7 +4,7 @@ use rune::{El, Tx};
 use rune_kit::{ControlSize, Select, SelectAppearance, SelectOption, Switch};
 
 use crate::app::{AppState, persist_ui};
-use crate::settings::{SettingsSection, folded_settings_section, settings_row_with_reset};
+use crate::settings::{SettingsSection, advanced_settings_row, settings_row_with_reset};
 use crate::theme::{self, Palette};
 use t3_shared::chat_settings::send_shortcut_options;
 
@@ -73,7 +73,7 @@ fn toggle_show_skills_in_slash_menu(s: &mut AppState) {
 pub(super) fn section(s: &AppState, p: Palette) -> El {
     let defaults = defaults();
     let chat = &s.chat_prefs;
-    let rows = vec![
+    let mut rows = vec![
         settings_row_with_reset(
             "settings-chat-composer-rich-text",
             "Rich text composer",
@@ -151,30 +151,18 @@ pub(super) fn section(s: &AppState, p: Palette) -> El {
     } else {
         None
     };
-    let advanced = folded_settings_section(
+    // 上游 AdvancedSettings 是 Composer 的 SettingsGroup 末行，与前三行同属一张卡片。
+    rows.push(advanced_settings_row(
         "settings-chat-composer-advanced",
         "Advanced",
-        if chat.show_skills_in_slash_menu == defaults.show_skills_in_slash_menu {
-            ""
-        } else {
-            "Show skills in slash menu"
-        },
         p,
         |s: &mut AppState, _: &mut Tx| {
             s.chat_advanced_open = !s.chat_advanced_open;
         },
-        None,
         advanced_body,
-    );
+    ));
 
-    // 上游 AdvancedSettings 位于 SettingsSection 下方独立渲染（不在 SettingsGroup 内）。
-    let main = SettingsSection::new("settings-chat-composer-section", "Composer")
+    SettingsSection::new("settings-chat-composer-section", "Composer")
         .rows(rows)
-        .build(&theme::kit(&p));
-    rune::col()
-        .key("settings-chat-composer-part")
-        .w_full()
-        .gap(10.0)
-        .child(main)
-        .child(advanced)
+        .build(&theme::kit(&p))
 }

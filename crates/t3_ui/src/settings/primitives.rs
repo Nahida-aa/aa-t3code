@@ -366,6 +366,49 @@ pub fn action_button<S: 'static>(
     styled_action_button(key, label, 12.0, p.card, p, handler)
 }
 
+/// t3code `AdvancedSettings`（`AdvancedSettings.tsx:38`）：与同段设置行共享
+/// 同一个 `SettingsGroup` 卡片，作为卡片末行附着（`rounded-b-xl`，展开时圆角归零），
+/// 不是独立卡片。折叠触发器 `min-h-10 px-3 sm:px-4`、12pt chevron、12pt/500 muted 标题。
+pub fn advanced_settings_row<S: 'static>(
+    key: &'static str,
+    title: &str,
+    p: Palette,
+    on_toggle: impl Fn(&mut S, &mut Tx) + 'static,
+    body: Option<El>,
+) -> El {
+    let open = body.is_some();
+    let chevron = icon(&icons::CHEVRON_RIGHT_1, 14.0)
+        .color(p.muted)
+        .rotate(if open {
+            std::f32::consts::FRAC_PI_2
+        } else {
+            0.0
+        });
+    let header = row()
+        .key(format!("{key}-header"))
+        .w_full()
+        .min_h(40.0)
+        .px(16.0)
+        .gap(6.0)
+        .items_center()
+        .role("button")
+        .label(title.to_owned())
+        .on_press(on_toggle)
+        .child(chevron)
+        .child(
+            text(title.to_owned())
+                .font(theme::ui_font(GROUP_HEADING, false))
+                .color(p.muted)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        );
+    let mut group = col().key(key).w_full().child(header);
+    if let Some(body) = body {
+        group = group.child(el().w_full().h(1.0).fill(p.border)).child(body);
+    }
+    group
+}
+
 /// t3code `FoldedSettingsSection`：`SettingsGroup divided={false}`，折叠行 `min-h-11 px-3 sm:px-4`
 /// 内 chevron 16px + 14px 中等标题 + 摘要，展开内容以 `border-t border-border/50` 分隔。
 pub fn folded_settings_section<S: 'static>(

@@ -1410,6 +1410,22 @@ def main() -> int:
         ):
             check(row in by_key, f"Chat 缺少设置行 {row}")
         check("settings-chat-composer-advanced-header" in by_key, "Chat Advanced 折叠行缺失")
+        composer_group = by_key.get("settings-chat-composer-section-group")
+        advanced_header = by_key.get("settings-chat-composer-advanced-header")
+        skills_row = by_key.get("settings-chat-skills-in-slash-menu")
+        if composer_group and advanced_header and skills_row:
+            cx, cy, cw, ch = composer_group["rect"]
+            ax, ay, aw, ah = advanced_header["rect"]
+            sx, sy, sw, sh = skills_row["rect"]
+            check(
+                abs(ax - cx) < 0.01
+                and abs(aw - cw) < 0.01
+                and ay >= cy
+                and ay + ah <= cy + ch + 0.01
+                and sy >= ay + ah
+                and sy + sh <= cy + ch + 0.01,
+                "Chat Advanced 折叠行应与 Composer 同处一张卡片，而非独立卡片",
+            )
         for label, value in (
             ("settings-chat-send-shortcut", "Enter"),
             ("settings-chat-follow-up-behavior", "Steer"),

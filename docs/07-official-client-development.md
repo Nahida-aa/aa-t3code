@@ -1371,3 +1371,10 @@
       展开按钮，Map 详情默认展开路线列表；`AddEnvironmentDialog` 支持
       `Add route` 模式把新配对插入目标环境。各纯逻辑补单测，proof 增加
       `--environments` 与 `--env-map-env-details` 路线断言。
+
+- [x] Settings → Chat Composer 的 Advanced 折叠对齐（2026-12-31）：上游
+      `AdvancedSettings.tsx:38` 是 `SettingsSection` 内 `SettingsGroup` 的末行
+      （`rounded-b-xl`，`min-h-10`、12pt chevron、12pt/500 muted `Advanced`），
+      与前三行共享一张卡片。新增 `settings::advanced_settings_row` 并替换
+      原先误用的独立卡片 `folded_settings_section`；展开行分割线统一用 `p.border`。
+      `--settings-chat` proof 增加 Advanced / skills 行位于 Composer 卡片矩形内的断言。

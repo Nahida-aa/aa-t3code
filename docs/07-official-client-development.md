@@ -972,3 +972,12 @@
         消除 8 参数函数与 `*_with_*` 家族。
       - 导航枚举 `SettingsSection` 更名为 `SettingsNavSection`，避免与构建器同名；
         同步更新全部 17 处调用点与导入。
+
+- [x] `SettingsSection::build` 改接收 `&Kit`（2026-12-31）：
+      - 对齐 `rune-kit` 的 `.build(&k)` 约定：标题/说明/图标/分隔线与选中色统一读取
+        `theme::kit(&p)` 的语义 token（`text_base` / `text_muted` / `icon_muted` /
+        `border_strong` / `border_muted` / `layer_01` / `bg_accent`），
+        新增 `kit_selection_color` 并在 `theme::kit_tests` / `primitives::tests` 中
+        断言与 `Palette` 路径色值等价。
+      - `settings_group` 同步改为 `&Kit`；17 处 `SettingsSection` 与 4 处
+        `settings_group` 调用点迁移至 `&crate::theme::kit(&p)`。

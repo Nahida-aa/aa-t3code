@@ -238,7 +238,11 @@ pub(crate) fn view(
         .key("provider-account-section")
         .w_full()
         .gap(10.0)
-        .child(settings_group("provider-account-group", vec![row_el], p))
+        .child(settings_group(
+            "provider-account-group",
+            vec![row_el],
+            &crate::theme::kit(&p),
+        ))
 }
 
 #[cfg(test)]

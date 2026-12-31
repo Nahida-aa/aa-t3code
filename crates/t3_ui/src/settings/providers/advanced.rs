@@ -91,7 +91,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 p,
             ),
         ])
-    .build(p)
+    .build(&crate::theme::kit(&p))
     .key("providers-advanced")
 }
 

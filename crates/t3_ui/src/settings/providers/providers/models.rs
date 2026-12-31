@@ -818,7 +818,11 @@ pub(crate) fn view(s: &AppState, item: &crate::settings::providers::ProviderRow,
         .w_full()
         .gap(10.0)
         .child(header)
-        .child(settings_group("provider-models-group", vec![body], p))
+        .child(settings_group(
+            "provider-models-group",
+            vec![body],
+            &crate::theme::kit(&p),
+        ))
 }
 
 #[cfg(test)]

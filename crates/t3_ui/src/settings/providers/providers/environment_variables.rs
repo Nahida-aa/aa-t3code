@@ -379,7 +379,11 @@ pub(crate) fn view(s: &AppState, item: &crate::settings::providers::ProviderRow,
         .w_full()
         .gap(10.0)
         .child(title)
-        .child(settings_group("provider-environment-group", vec![body], p))
+        .child(settings_group(
+            "provider-environment-group",
+            vec![body],
+            &crate::theme::kit(&p),
+        ))
 }
 
 #[cfg(test)]

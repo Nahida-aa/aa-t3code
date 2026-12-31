@@ -58,7 +58,7 @@ pub(crate) fn section(s: &AppState, p: Palette) -> El {
             Some(control),
             p,
         )])
-        .build(p)
+        .build(&crate::theme::kit(&p))
 }
 
 /// t3code `LocalEnvironmentSetting` 的确认弹窗（`AlertDialog`）：

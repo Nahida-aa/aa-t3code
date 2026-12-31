@@ -24,5 +24,5 @@ pub(crate) fn view(s: &AppState, p: Palette, _overlays: &mut Vec<El>) -> El {
             None,
             p,
         )])
-        .build(p)
+        .build(&crate::theme::kit(&p))
 }

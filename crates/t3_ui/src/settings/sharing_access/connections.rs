@@ -61,7 +61,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
             None,
             p,
         )])
-        .build(p)
+        .build(&crate::theme::kit(&p))
 }
 
 /// `More actions for this machine` 的 `MenuPopup`，复用环境的 Rename 对话框。

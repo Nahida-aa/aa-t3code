@@ -377,7 +377,7 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
             EnvironmentsView::Map => vec![map::view(s, p)],
             EnvironmentsView::List => rows,
         })
-        .build(p);
+        .build(&crate::theme::kit(&p));
     let mut sections = vec![env_section];
 
     // t3code `LoadBalancingSettings`：组件在 `t3_ui`，宿主只负责环境数据与持久化回调。

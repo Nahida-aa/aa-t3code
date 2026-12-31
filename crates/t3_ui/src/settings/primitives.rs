@@ -8,6 +8,7 @@ use rune::tok::type_;
 use rune::{Color, El, Icon, TextStyle, Tx, col, el, icon, row, text};
 
 use crate::theme::{self, Palette};
+use rune_kit::Kit;
 
 use aa_ui_rune::icons;
 
@@ -20,6 +21,11 @@ pub const GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
 
 pub fn selection_color(p: Palette) -> Color {
     p.action.alpha(0.45)
+}
+
+/// 与 `selection_color` 等价的 `Kit` 语义 token 版本，供 `build(&k)` 使用。
+pub fn kit_selection_color(k: &Kit) -> Color {
+    k.c.bg_accent.alpha(0.45)
 }
 
 /// t3code `EnvironmentRow` 的通用行壳：
@@ -65,16 +71,16 @@ pub fn environment_row_shell(
 
 /// t3code `SettingsGroup`：`rounded-xl border border-border/60 bg-card/40`，
 /// 行间用 1px `border-border/50` 分隔，而不是每张卡片独立描边。
-pub fn settings_group(key: &str, rows: Vec<El>, p: Palette) -> El {
+pub fn settings_group(key: &str, rows: Vec<El>, k: &Kit) -> El {
     let mut group = col()
         .key(key)
         .w_full()
         .radius(12.0)
-        .border(1.0, p.input)
-        .fill(p.card);
+        .border(1.0, k.c.border_strong)
+        .fill(k.c.layer_01);
     for (idx, item) in rows.into_iter().enumerate() {
         if idx > 0 {
-            group = group.child(el().w_full().h(1.0).fill(p.divider));
+            group = group.child(el().w_full().h(1.0).fill(k.c.border_muted));
         }
         group = group.child(item);
     }
@@ -136,17 +142,18 @@ impl SettingsSection {
         self
     }
 
-    pub fn build(self, p: Palette) -> El {
+    pub fn build(self, k: &Kit) -> El {
+        let sel = kit_selection_color(k);
         let mut heading = row().gap(8.0).items_center();
         if let Some(icon) = self.icon {
-            heading = heading.child(rune::icon(icon, 16.0).color(p.icon_muted));
+            heading = heading.child(rune::icon(icon, 16.0).color(k.c.icon_muted));
         }
         heading = heading.child(
             text(self.title)
                 .font(theme::ui_font(SECTION_TITLE, false))
-                .color(p.fg)
+                .color(k.c.text_base)
                 .selectable(true)
-                .selection_color(selection_color(p)),
+                .selection_color(sel),
         );
         let mut header = row()
             .key(format!("{}-header", self.key))
@@ -168,13 +175,13 @@ impl SettingsSection {
             section = section.child(
                 text(description)
                     .font(theme::ui_font(type_::LABEL, false))
-                    .color(p.muted)
+                    .color(k.c.text_muted)
                     .wrap()
                     .selectable(true)
-                    .selection_color(selection_color(p)),
+                    .selection_color(sel),
             );
         }
-        section.child(settings_group(&format!("{}-group", self.key), self.rows, p))
+        section.child(settings_group(&format!("{}-group", self.key), self.rows, k))
     }
 }
 
@@ -563,4 +570,19 @@ fn interval_stepper_button<S: 'static>(
                 .font(theme::ui_font(type_::BODY, false))
                 .color(if dimmed { p.muted.alpha(0.45) } else { p.fg }),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::{AppearanceMode, Theme, ThemeId};
+
+    #[test]
+    fn kit_selection_color_matches_palette_selection_color() {
+        for mode in [AppearanceMode::Dark, AppearanceMode::Light] {
+            let theme = Theme::from_prefs(ThemeId::T3Code, mode, 100, true);
+            let k = theme::kit(&theme.palette);
+            assert_eq!(kit_selection_color(&k), selection_color(theme.palette));
+        }
+    }
 }

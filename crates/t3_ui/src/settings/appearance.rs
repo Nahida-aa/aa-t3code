@@ -244,7 +244,7 @@ pub(crate) fn view(s: &AppState, p: Palette, resolved_appearance: theme::Appeara
             ),
             custom_row("appearance-theme-picker", theme_cards),
         ])
-        .build(p);
+        .build(&crate::theme::kit(&p));
 
     let contrast = settings_row(
         "appearance-contrast-row",
@@ -379,7 +379,7 @@ pub(crate) fn view(s: &AppState, p: Palette, resolved_appearance: theme::Appeara
                 p,
             ),
         ])
-    .build(p);
+    .build(&crate::theme::kit(&p));
 
     let typography_section = SettingsSection::new("appearance-typography-section", "Typography")
     .rows(vec![
@@ -499,7 +499,7 @@ pub(crate) fn view(s: &AppState, p: Palette, resolved_appearance: theme::Appeara
                 p,
             ),
         ])
-    .build(p);
+    .build(&crate::theme::kit(&p));
 
     settings_page_container(
         "appearance-page",

@@ -519,7 +519,7 @@ pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mu
                                 p,
                             ),
                         ])
-                        .build(p),
+                        .build(&crate::theme::kit(&p)),
                 ),
             ));
         }
@@ -542,7 +542,7 @@ pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mu
                                 p,
                             ),
                         ])
-                        .build(p),
+                        .build(&crate::theme::kit(&p)),
                 ),
             ));
         }

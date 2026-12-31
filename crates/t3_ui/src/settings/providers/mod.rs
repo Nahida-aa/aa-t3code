@@ -134,7 +134,7 @@ pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
                 SettingsSection::new("providers-section", "Providers")
                     .header_action(provider_refresh_action(s, p))
                     .rows(vec![panes])
-                    .build(p),
+                    .build(&crate::theme::kit(&p)),
             )
             .child(advanced::view(s, p)),
     )
@@ -495,7 +495,7 @@ fn provider_detail(s: &AppState, item: &ProviderRow, p: Palette, overlays: &mut 
         .child(settings_group(
             &format!("provider-meta-{}", item.instance_id),
             meta_rows,
-            p,
+            &crate::theme::kit(&p),
         ))
         .child(authentication::view(s, item, provider, p))
         .child(environment_variables::view(s, item, p))

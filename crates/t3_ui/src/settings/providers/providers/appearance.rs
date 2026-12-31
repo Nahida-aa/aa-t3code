@@ -235,7 +235,7 @@ pub(crate) fn view(s: &AppState, item: &ProviderRow, p: Palette, overlays: &mut 
             Some(name_control),
             p,
         )])
-        .build(p)
+        .build(&crate::theme::kit(&p))
 }
 
 #[cfg(test)]

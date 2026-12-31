@@ -89,5 +89,5 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
     SettingsSection::new("access-settings-section", "Settings")
         .description("A change applies to every environment that is connected and allows it.")
         .rows(rows)
-        .build(p)
+        .build(&crate::theme::kit(&p))
 }

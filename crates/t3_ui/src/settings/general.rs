@@ -134,7 +134,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 p,
             ),
         ])
-        .build(p);
+        .build(&crate::theme::kit(&p));
 
     let display_section = SettingsSection::new("general-display-section", "Display")
     .rows(vec![
@@ -172,7 +172,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 p,
             ),
         ])
-    .build(p);
+    .build(&crate::theme::kit(&p));
 
     settings_page_container(
         "general-page",

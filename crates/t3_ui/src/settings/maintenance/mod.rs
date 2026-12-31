@@ -61,7 +61,7 @@ pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<rune::El>) -> El
                 p,
             ),
         ])
-    .build(p);
+    .build(&crate::theme::kit(&p));
 
     let background = SettingsSection::new("maintenance-background-section", "Background")
     .rows(vec![
@@ -89,7 +89,7 @@ pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<rune::El>) -> El
                 p,
             ),
         ])
-    .build(p);
+    .build(&crate::theme::kit(&p));
 
     let diagnostics = SettingsSection::new("maintenance-section", "Diagnostics")
         .rows(vec![
@@ -134,7 +134,7 @@ pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<rune::El>) -> El
                 p,
             ),
         ])
-        .build(p);
+        .build(&crate::theme::kit(&p));
 
     settings_page_container(
         "maintenance-page",

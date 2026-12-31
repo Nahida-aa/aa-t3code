@@ -540,6 +540,11 @@ mod kit_tests {
         assert_eq!(light_kit.c.text_base, light.palette.fg);
         assert_eq!(dark_kit.c.layer_01, dark.palette.card);
         assert_eq!(light_kit.c.hover, light.palette.hover);
+        assert_eq!(dark_kit.c.text_muted, dark.palette.muted);
+        assert_eq!(dark_kit.c.icon_muted, dark.palette.icon_muted);
+        assert_eq!(dark_kit.c.border_strong, dark.palette.input);
+        assert_eq!(dark_kit.c.border_muted, dark.palette.border);
+        assert_eq!(dark_kit.c.bg_accent, dark.palette.accent);
         assert_eq!(dark_kit.radius.md, 8.0);
     }
 }

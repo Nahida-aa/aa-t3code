@@ -90,6 +90,7 @@ proof_cases := " \
     local_env_toggle:local_env_toggle:--local-env-toggle \
     local_env_cancel:local_env_cancel:--local-env-cancel \
     sharing_access:sharing_access:--sharing-access \
+    sharing_access_machine_menu:sharing_access_machine_menu:--sharing-access-machine-menu \
     selection:selection:--selection \
     selection_drag:selection_drag:--selection-drag \
     appearance:appearance:--appearance \

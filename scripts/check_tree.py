@@ -36,6 +36,7 @@ def main() -> int:
     if env_map_env_details or env_map_client_details or env_map_zoom:
         settings_nav = True
     sharing_access = "--sharing-access" in sys.argv[1:]
+    sharing_access_machine_menu = "--sharing-access-machine-menu" in sys.argv[1:]
     selection = "--selection" in sys.argv[1:]
     selection_drag = "--selection-drag" in sys.argv[1:]
     local_env_confirm = "--local-env-confirm" in sys.argv[1:]
@@ -362,6 +363,7 @@ def main() -> int:
         or env_map_client_details
         or env_map_zoom
         or sharing_access
+        or sharing_access_machine_menu
         or selection
         or selection_drag
         or local_env_confirm
@@ -808,6 +810,14 @@ def main() -> int:
                 <= content["rect"][0] + content["rect"][2] + 0.01,
                 f"Sharing & access 页面宽度/位置异常: {access_page['rect']} vs {content['rect']}",
             )
+    if sharing_access_machine_menu:
+        check("access-machine-menu-content" in by_key, "Sharing & access 机器菜单未打开")
+        check("access-machine-menu-option-rename" in by_key, "机器菜单缺少 Rename…")
+        check(
+            "access-machine-menu-option-pin" in by_key
+            or "access-machine-menu-option-unpin" in by_key,
+            "机器菜单缺少 Pin/Unpin",
+        )
     off_description = "Turned off. Agents only run in remote environments."
     on_description = "Run agents on this computer. Turn off to use T3 Code only with remote environments."
     confirm_title_off = "Turn off local environment?"
@@ -1375,6 +1385,7 @@ def main() -> int:
             (env_view_toggle, " + Map/List 切换"),
             (env_map_help, " + Map 帮助气泡"),
             (sharing_access, " + Sharing & access"),
+            (sharing_access_machine_menu, " + Sharing & access machine 菜单"),
             (selection, " + 双击选词"),
             (selection_drag, " + 划词拖选"),
             (local_env_confirm, " + 本地环境确认弹窗"),

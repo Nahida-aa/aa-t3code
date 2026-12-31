@@ -981,3 +981,13 @@
         断言与 `Palette` 路径色值等价。
       - `settings_group` 同步改为 `&Kit`；17 处 `SettingsSection` 与 4 处
         `settings_group` 调用点迁移至 `&crate::theme::kit(&p)`。
+
+- [x] 对齐 `More actions for this machine` 并收敛菜单状态（2026-12-31）：
+      - `connections.rs` 的 `more_actions_button` 对齐 `ConnectionsSettings.tsx:1203-1213`
+        的 `ghost-muted` `size="icon-xs"` 按钮 + 14pt `EllipsisIcon`（`icons::ELLIPSIS_1`），
+        菜单项对齐 `Pin`/`Unpin` + `Rename…`，使用 `PopupItem::leading` 图标。
+      - Rune 无组件局部状态（`Cx<S>` 为 `PhantomData`、`Tx` 为空句柄），菜单状态须放
+        根 `AppState`；将原先分散的 `env_routes_open` 与 `access_machine_menu_open`
+        收敛为 `settings::SettingsMenu` 枚举 + `AppState.settings_menu` 单字段
+        （与 `rune_kit::SelectState` 的存放方式一致）。
+      - 新增 `sharing_access_machine_menu` proof 场景与 `check_tree.py` 断言。

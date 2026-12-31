@@ -175,7 +175,6 @@ pub struct AppState {
     pub(crate) env_map_zoom: Option<f32>,
     pub(crate) env_add_open: bool,
     /// Sharing & access 单环境区块的 `More actions for this machine` 菜单锚点。
-    pub(crate) access_machine_menu_open: Option<String>,
     pub(crate) env_host: TextEdit,
     pub(crate) env_pairing_code: TextEdit,
     pub(crate) env_error: String,
@@ -184,7 +183,7 @@ pub struct AppState {
     pub(crate) env_load_balancing_open: bool,
     pub(crate) env_lb_selects: std::collections::HashMap<String, rune_kit::SelectState>,
     pub(crate) env_pr_routing_open: bool,
-    pub(crate) env_routes_open: Option<(String, String)>,
+    pub(crate) settings_menu: Option<crate::settings::SettingsMenu>,
     /// rune-kit `Select` 的打开/高亮状态由组件自身持有。
     pub(crate) language_select: rune_kit::SelectState,
     pub(crate) time_format_select: rune_kit::SelectState,
@@ -465,7 +464,6 @@ fn state_from_prefs(
         env_map_help_open: false,
         env_map_zoom: None,
         env_add_open: false,
-        access_machine_menu_open: None,
         env_host: TextEdit::default(),
         env_pairing_code: TextEdit::default(),
         env_error: String::new(),
@@ -474,7 +472,7 @@ fn state_from_prefs(
         env_load_balancing_open: false,
         env_lb_selects: std::collections::HashMap::new(),
         env_pr_routing_open: false,
-        env_routes_open: None,
+        settings_menu: None,
         language_select: rune_kit::SelectState::default(),
         time_format_select: rune_kit::SelectState::default(),
         maintenance_background_profile_select: rune_kit::SelectState::default(),

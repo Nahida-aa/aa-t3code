@@ -151,12 +151,18 @@ pub(crate) fn environment_row(data: EnvironmentRowData<'_>, p: Palette) -> El {
                     .role("button")
                     .label("More actions")
                     .on_press(move |s: &mut AppState, _: &mut Tx| {
-                        s.env_routes_open =
-                            if s.env_routes_open.as_ref().map(|(id, _)| id) == Some(&env_id_more) {
+                        use crate::settings::SettingsMenu;
+                        s.settings_menu = match &s.settings_menu {
+                            Some(SettingsMenu::EnvironmentMore { env_id, .. })
+                                if env_id == &env_id_more =>
+                            {
                                 None
-                            } else {
-                                Some((env_id_more.clone(), more_anchor.clone()))
-                            };
+                            }
+                            _ => Some(SettingsMenu::EnvironmentMore {
+                                env_id: env_id_more.clone(),
+                                anchor: more_anchor.clone(),
+                            }),
+                        };
                     })
                     .child(icon(&icons::ELLIPSIS_1, 14.0).color(p.icon_muted)),
             );
@@ -175,7 +181,9 @@ pub(crate) fn environment_row(data: EnvironmentRowData<'_>, p: Palette) -> El {
 
 /// t3code `EnvironmentRow` 的 `MenuPopup`：Rename / Routes / Remove from this device。
 pub(crate) fn env_more_menu(s: &AppState, p: Palette, layer: &mut Vec<El>) {
-    let Some((env_id, anchor)) = s.env_routes_open.clone() else {
+    let Some(crate::settings::SettingsMenu::EnvironmentMore { env_id, anchor }) =
+        s.settings_menu.clone()
+    else {
         return;
     };
     let label = s
@@ -205,9 +213,9 @@ pub(crate) fn env_more_menu(s: &AppState, p: Palette, layer: &mut Vec<El>) {
                 s.env_catalog.remove_target(&env_id);
                 persist_env_catalog(s);
             }
-            s.env_routes_open = None;
+            s.settings_menu = None;
         })
-        .on_close(|s: &mut AppState| s.env_routes_open = None)
+        .on_close(|s: &mut AppState| s.settings_menu = None)
         .build(&crate::theme::kit(&p), layer);
 }
 

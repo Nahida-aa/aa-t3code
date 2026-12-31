@@ -56,6 +56,16 @@ pub(crate) const NAV_GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
 /// t3code `SettingsSidebarNav`: `w-60` = 15rem = 240pt。
 pub const SETTINGS_NAV_W: f32 = 240.0;
 
+/// 设置页弹出菜单的 UI 状态（对齐 `rune-kit::SelectState` 的存放方式：
+/// 组件自有状态由独立类型承载，实例存放在根 `AppState`，由视图纯函数读写）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum SettingsMenu {
+    /// Environments 列表的 `More actions` 菜单。
+    EnvironmentMore { env_id: String, anchor: String },
+    /// Sharing & access 单环境区块的 `More actions for this machine` 菜单。
+    MachineMore { anchor: String },
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsNavSection {
     General,

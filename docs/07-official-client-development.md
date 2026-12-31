@@ -1109,3 +1109,15 @@
         Map/List/Load balancing/Sharing & access 迁移到 entry 视图。
       - 未完成（后续阶段）：多环境 supervisor 与 `EnvironmentConnectionPhase` 接入列表
         复合副标题、Routes/Permissions 展开、移除确认弹窗、剩余能力门控组件。
+
+- [x] 补充 Settings → Providers 的对照文档（2026-12-31）：
+      `docs/t3code/settings/providers/{components,capabilities,data-model,todo}.md`，
+      按 t3code 源码梳理 `/settings/providers` 的路由/环境访问判定、Providers 双栏与
+      列表行/详情 header/advisory/program actions、Account/Launch settings/Appearance/
+      Models/Advanced、ProviderSettingsForm（driver schema + secret source）、
+      ProviderEnvironmentSection 草稿与 secret ref、ProviderAuth/Install/Codex ChatGPT
+      全交互、AddProviderInstanceDialog 两页 wizard 与 ACP/Codex 分支，记录 auth scopes/
+      RPC 契约/能力标记/managed policy/失败语义，以及 `ServerProvider`/`ProviderInstanceConfig`/
+      `ServerSettingsPatch`/`ServerSettings`/模型偏好/纯逻辑（status/models/环境变量/route/
+      codex）数据模型；对照当前 Rust 实现列出模型与组件缺口、分阶段实施顺序、测试/proof
+      门槛与待确认设计点（多环境 scope、平台桥、ACP/Codex/Usage 范围、managed policy）。

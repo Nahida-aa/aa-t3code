@@ -123,9 +123,11 @@ root
 - 交互：每条 `timeline-minimap-mark-{idx}` 为 `role("button")`，
   `.label(mark_label(item))` 取用户正文前 80 字 + 助手正文前 120 字；
   轨道上下为 `timeline-minimap-prev` / `timeline-minimap-next`（`CHEVRON_UP` / `CHEVRON_DOWN`，
-  对齐上游 `TimelineMinimapNavigationButton`）。点击设置 `s.timeline_minimap_active`
+  16pt `p.fg.alpha(0.9)`，禁用时 `0.25`），对齐上游 `NAVIGATION_PLACEMENT`：
+  箭头中心位于条左侧 +4pt（`left-1 -translate-x-1/2`），与轨道两端各距 6pt，
+  和非选中条左缘对齐；`hit_width >= 14` 时才显示。点击设置 `s.timeline_minimap_active`
   并 `tx.scroll_into_view_in("timeline", 目标行 dom_key)`；标记条 key 为
-  `timeline-minimap-bar-{idx}`，激活条 `p.muted.alpha(0.85)`，其余 `0.32`。
+  `timeline-minimap-bar-{idx}`。
 
 ## 5. `composer`（`chat/composer.rs`）
 
@@ -166,6 +168,7 @@ root
   复用同一 Projects 菜单（动态 anchor）。
 - `--timeline-demo` 场景额外断言 `timeline-minimap-prev` / `next` 为 button，
   点击 `prev` 后 `timeline-minimap-bar-0` 与 `bar-1` 激活态不同，
-  且条宽随距激活项按 24 / 16 / 10 / 8pt 递减、高亮透明度随之递进。
+  且条宽随距激活项按 24 / 16 / 10 / 8pt 递减、高亮透明度随之递进；
+  箭头中心相对条左缘 +4pt、与轨道两端各距 6pt。
 - `--timeline-demo` 场景未选中线程，标题栏当前标题为回退文案 `New Thread`；
   面包屑据此断言无项目段（见 `check_tree.py` 全局断言）。

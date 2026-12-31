@@ -1197,3 +1197,8 @@
 - [x] minimap 高亮随条宽渐进（2026-12-31）：`t3_shared::timeline::timeline_minimap_strip_alpha`
       以宽度比例 0.333..1.0 线性映射上游 `muted/25..muted/60`，`timeline_minimap.rs` 使用该
       透明度替代原先两档二元高亮；单测与 `--timeline-demo` 条宽/透明度递进断言同步。
+
+- [x] 对齐 minimap 上下箭头位置（2026-12-31）：按上游 `TimelineMinimap.tsx:424-428`
+      `NAVIGATION_PLACEMENT`（`left-1 -translate-x-1/2`、`bottom/top-[calc(100%+6px)]`）
+      改为绝对定位，箭头中心在条左缘 +4pt、距轨道两端 6pt，16pt `p.fg/90` 图标；
+      proof 增加对齐与间距断言，`docs/t3code/chat/components.md` 同步。

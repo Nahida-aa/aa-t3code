@@ -1411,6 +1411,21 @@ def main() -> int:
             and by_key["timeline-minimap-prev"]["role"] == "button",
             "时间线 minimap 导航按钮应为 button",
         )
+        rail = by_key.get("timeline-minimap-rail")
+        prev = by_key.get("timeline-minimap-prev")
+        nxt = by_key.get("timeline-minimap-next")
+        if rail and prev and nxt:
+            strip_left = rail["rect"][0]
+            check(
+                abs(prev["rect"][0] + prev["rect"][2] / 2.0 - (strip_left + 4.0)) < 0.5
+                and abs(nxt["rect"][0] + nxt["rect"][2] / 2.0 - (strip_left + 4.0)) < 0.5,
+                "minimap 箭头中心应与条左侧 +4pt 对齐（上游 left-1 -translate-x-1/2）",
+            )
+            check(
+                abs(rail["rect"][1] - (prev["rect"][1] + prev["rect"][3]) - 6.0) < 0.5
+                and abs(nxt["rect"][1] - (rail["rect"][1] + rail["rect"][3]) - 6.0) < 0.5,
+                "minimap 箭头与轨道两端间距应为 6pt",
+            )
         bar0 = by_key.get("timeline-minimap-bar-0")
         bar1 = by_key.get("timeline-minimap-bar-1")
         bar2 = by_key.get("timeline-minimap-bar-2")

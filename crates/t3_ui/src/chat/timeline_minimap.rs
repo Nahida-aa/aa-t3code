@@ -10,7 +10,7 @@
 //!   `TIMELINE_MINIMAP_MIN_ITEMS` 阈值）。
 
 use aa_ui_rune::icons;
-use rune::{El, Icon, Tx, col, el, icon, row};
+use rune::{El, Icon, Tx, el, icon, row};
 
 use crate::app::AppState;
 use crate::theme;
@@ -31,6 +31,9 @@ const NAVIGATION_REACH: f32 = 14.0;
 const MARK_HEIGHT: f32 = 2.0;
 const MARK_HIT_HEIGHT: f32 = 12.0;
 const NAV_BUTTON_SIZE: f32 = 16.0;
+/// 上游 `NAVIGATION_PLACEMENT`：`left-1 -translate-x-1/2` 与轨道两端 6px 间距。
+const NAV_CENTER_LEFT: f32 = 4.0;
+const NAV_GAP: f32 = 6.0;
 
 pub(crate) fn timeline_minimap(
     s: &AppState,
@@ -52,10 +55,11 @@ pub(crate) fn timeline_minimap(
         .and_then(|id| items.iter().position(|item| &item.id == id))
         .unwrap_or(items.len() - 1);
 
+    let rail_h_total = rail_h + MARK_HIT_HEIGHT;
     let mut rail = el()
         .key("timeline-minimap-rail")
         .w(hit_width)
-        .h(rail_h + MARK_HIT_HEIGHT);
+        .h(rail_h_total);
     for (idx, item) in items.iter().enumerate() {
         let top = timeline_minimap_mark_top(idx, items.len(), rail_h);
         let active_distance = idx.abs_diff(active_idx);
@@ -90,36 +94,56 @@ pub(crate) fn timeline_minimap(
     let prev_item = active_idx.checked_sub(1).and_then(|idx| items.get(idx));
     let next_item = items.get(active_idx + 1);
     let show_nav = hit_width >= NAVIGATION_REACH;
+    // 上游 `left-1 -translate-x-1/2`：箭头中心在条左侧 +4pt；
+    // 16pt 按钮左缘比条左侧早 4pt，故容器左移 4pt 避免 overflow 告警。
+    let nav_overhang = NAV_BUTTON_SIZE / 2.0 - NAV_CENTER_LEFT;
+    let stage_left = (hit_left - nav_overhang).max(0.0);
+    let rail_x = hit_left - stage_left;
+    let nav_band = NAV_GAP + NAV_BUTTON_SIZE;
+    let stage_h = if show_nav {
+        rail_h_total + 2.0 * nav_band
+    } else {
+        rail_h_total
+    };
+    let rail_y = if show_nav { nav_band } else { 0.0 };
 
-    let mut stack = col().items_center().gap(4.0);
+    let mut stage = el().w(hit_width + nav_overhang).h(stage_h).child(
+        row()
+            .absolute(rail_x, rail_y)
+            .w(hit_width)
+            .h(rail_h_total)
+            .child(rail),
+    );
     if show_nav {
-        stack = stack.child(nav_button(
-            "timeline-minimap-prev",
-            "Previous turn",
-            &icons::CHEVRON_UP,
-            prev_item,
-            p,
-        ));
-    }
-    stack = stack.child(rail);
-    if show_nav {
-        stack = stack.child(nav_button(
-            "timeline-minimap-next",
-            "Next turn",
-            &icons::CHEVRON_DOWN,
-            next_item,
-            p,
-        ));
+        stage = stage
+            .child(nav_button(
+                "timeline-minimap-prev",
+                "Previous turn",
+                &icons::CHEVRON_UP,
+                prev_item,
+                p,
+                0.0,
+                0.0,
+            ))
+            .child(nav_button(
+                "timeline-minimap-next",
+                "Next turn",
+                &icons::CHEVRON_DOWN,
+                next_item,
+                p,
+                0.0,
+                nav_band + rail_h_total + NAV_GAP,
+            ));
     }
 
     el().key("timeline-minimap").w(gutter_w).h_full().child(
         row()
             .w_full()
             .h_full()
-            .pl(hit_left)
+            .pl(stage_left)
             .items_center()
             .justify_center()
-            .child(stack),
+            .child(stage),
     )
 }
 
@@ -129,20 +153,23 @@ fn nav_button(
     nav_icon: &'static Icon,
     target: Option<&TimelineMinimapItem>,
     p: &theme::Palette,
+    left: f32,
+    top: f32,
 ) -> El {
     let mut el = el()
         .key(key)
-        .w(HIT_STRIP_MAX_WIDTH)
+        .absolute(left, top)
+        .w(NAV_BUTTON_SIZE)
         .h(NAV_BUTTON_SIZE)
         .items_center()
         .justify_center()
         .radius(4.0)
         .role("button")
         .label(label)
-        .child(icon(nav_icon, 12.0).color(if target.is_some() {
-            p.muted
+        .child(icon(nav_icon, 16.0).color(if target.is_some() {
+            p.fg.alpha(0.9)
         } else {
-            p.muted.alpha(0.25)
+            p.fg.alpha(0.25)
         }));
     if let Some(item) = target {
         let item_id = item.id.clone();

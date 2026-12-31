@@ -60,10 +60,13 @@ def main() -> int:
     appearance = "--appearance" in sys.argv[1:]
     appearance_theme = "--appearance-theme" in sys.argv[1:]
     appearance_light = "--appearance-light" in sys.argv[1:]
+    appearance_thread_details = "--appearance-thread-details" in sys.argv[1:]
     general_display = "--general-display" in sys.argv[1:]
     general_select_open = "--general-select-open" in sys.argv[1:]
     timeline_demo = "--timeline-demo" in sys.argv[1:]
     minimap_hover = "--minimap-hover" in sys.argv[1:]
+    minimap_inview = "--minimap-inview" in sys.argv[1:]
+    minimap_nav_hover = "--minimap-nav-hover" in sys.argv[1:]
     provider_demo = "--providers-demo" in sys.argv[1:]
     providers_codex = "--providers-codex" in sys.argv[1:]
     maintenance_demo = "--maintenance-demo" in sys.argv[1:]
@@ -1837,6 +1840,18 @@ def main() -> int:
                 and abs(nxt["rect"][1] - (rail["rect"][1] + rail["rect"][3]) - 6.0) < 0.5,
                 "minimap 箭头与轨道两端间距应为 6pt",
             )
+            check(
+                abs(prev["rect"][2] - 20.0) < 0.5
+                and abs(nxt["rect"][2] - 20.0) < 0.5,
+                "minimap 箭头按钮应为 20pt（上游 size=icon-micro）",
+            )
+            prev_icon = next((e for e in elements if e.get("path", "").endswith("/timeline-minimap-prev/#0")), None)
+            nxt_icon = next((e for e in elements if e.get("path", "").endswith("/timeline-minimap-next/#0")), None)
+            check(
+                prev_icon is not None and nxt_icon is not None
+                and prev_icon.get("opacity") == 0.0 and nxt_icon.get("opacity") == 0.0,
+                "minimap 未悬停时导航箭头图标应隐藏（上游 opacity-0）",
+            )
         bars = [by_key.get(f"timeline-minimap-bar-{i}") for i in range(4)]
         widths = [b["rect"][2] for b in bars if b is not None]
         check(
@@ -1870,6 +1885,55 @@ def main() -> int:
         check(
             len(alphas) >= 2 and len(set(alphas)) >= 2,
             f"悬停 minimap 后高亮应随条宽递进: {alphas}",
+        )
+        # 上游为离散两档底色：激活条 muted/60，其余 muted/25。
+        alpha_set = set(alphas)
+        check(
+            len(alpha_set) == 2 and "#81818199" in alpha_set and "#81818140" in alpha_set,
+            f"minimap 悬停底色应为 muted/60 与 muted/25 两档: {alpha_set}",
+        )
+        preview = by_key.get("timeline-minimap-preview")
+        check(preview is not None, "悬停 minimap 后应显示预览气泡")
+        if preview is not None:
+            check(
+                abs(preview["rect"][2] - 320.0) < 0.5
+                and abs(preview["rect"][0] - (by_key["main"]["rect"][0] + 32.0)) < 0.5,
+                "预览气泡应对齐上游 left-8 w-80（左缘距主列 32pt、宽 320pt）",
+            )
+            check(
+                preview["fill"] == "#111111cc",
+                f"预览气泡应为 dropdown-glass 表面: {preview['fill']}",
+            )
+        prev_icon = next((e for e in elements if e.get("path", "").endswith("/timeline-minimap-prev/#0")), None)
+        check(
+            prev_icon is not None and prev_icon.get("opacity") == 1.0,
+            "悬停轨道时导航箭头图标应淡入可见",
+        )
+    if minimap_inview:
+        bars = [by_key.get(f"timeline-minimap-bar-{i}") for i in range(4)]
+        overlays = [
+            next((e for e in elements if e.get("path", "").startswith(f"{b['path']}/#0")), None)
+            for b in bars if b is not None
+        ]
+        check(
+            len(overlays) >= 2
+            and any(o is not None and o["rect"][2] > 0.5 and o["fill"] == "#f5f5f58c" for o in overlays),
+            f"滚动到可见轮次后应叠加 foreground/55 前景高亮: {[o and (o['rect'][2], o['fill']) for o in overlays]}",
+        )
+    if minimap_nav_hover:
+        prev = by_key.get("timeline-minimap-prev")
+        check(prev is not None, "缺少上轮次导航按钮")
+        if prev is not None:
+            check(
+                prev["fill"] == "#141414ff",
+                f"悬停上轮次按钮应显示 hover 背景（data-pressed）: {prev['fill']}",
+            )
+        prev_icon = next((e for e in elements if e.get("path", "").endswith("/timeline-minimap-prev/#0")), None)
+        nxt_icon = next((e for e in elements if e.get("path", "").endswith("/timeline-minimap-next/#0")), None)
+        check(
+            prev_icon is not None and nxt_icon is not None
+            and prev_icon.get("opacity") == 1.0 and nxt_icon.get("opacity") == 1.0,
+            "悬停导航按钮时上/下箭头均应可见",
         )
     if appearance_theme:
         check("T3 Chat" in texts, "切换主题后未选中 T3 Chat")
@@ -1927,8 +1991,11 @@ def main() -> int:
             (local_env_toggle, " + 关闭本地环境"),
             (local_env_cancel, " + 取消关闭本地环境"),
             (appearance_light, " + Light 外观"),
+            (appearance_thread_details, " + Appearance Thread details 设置项"),
             (timeline_demo, " + 时间线分类与 minimap"),
             (minimap_hover, " + minimap 悬停鱼眼"),
+            (minimap_inview, " + minimap 视口高亮"),
+            (minimap_nav_hover, " + minimap 箭头悬停"),
             (provider_demo, " + Providers 设置"),
             (providers_codex, " + Providers Codex 详情/创建弹窗"),
             (maintenance_demo, " + Maintenance 设置"),

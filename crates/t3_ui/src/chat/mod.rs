@@ -10,7 +10,7 @@ mod composer;
 mod draft_hero;
 pub(crate) mod thread_details;
 mod timeline;
-mod timeline_minimap;
+pub(crate) mod timeline_minimap;
 
 use self::composer::composer;
 use self::timeline::timeline;
@@ -18,15 +18,23 @@ use self::timeline_minimap::timeline_minimap;
 
 const CHAT_PAD: f32 = 12.0;
 
+pub(crate) struct ChatViewport {
+    pub main_width: f32,
+    pub reserved_right: f32,
+    pub main_x: f32,
+    pub titlebar_h: f32,
+    pub viewport_h: f32,
+}
+
 pub(crate) fn chat_view(
     s: &AppState,
-    main_width: f32,
-    reserved_right: f32,
+    vp: ChatViewport,
     theme: &theme::Theme,
+    layer: &mut Vec<El>,
 ) -> El {
     // 上游 `chatCanvasLayout` 的 `liveCardReserve`：内联详情卡占据右侧宽度，
     // 聊天 lane 在剩余区域居中，避免与详情卡重叠。
-    let available = (main_width - reserved_right).max(0.0);
+    let available = (vp.main_width - vp.reserved_right).max(0.0);
     let inner_w = (available - CHAT_PAD * 2.0).max(0.0);
     let lane_max = match s.chat_width.as_str() {
         "wide" => 1024.0,
@@ -37,6 +45,26 @@ pub(crate) fn chat_view(
     let side_gutter = ((inner_w - lane_w) / 2.0).max(0.0);
     let rows = derive_timeline_rows(&s.timeline.items);
     let show_minimap = !rows.is_empty() && side_gutter >= timeline_minimap::PERSISTENT_GUTTER;
+    // 上游 minimap 高度相对时间线视口（不含标题栏与 composer）；
+    // composer 默认约 100pt，按此估算即可，仅用于限制 rail 上限。
+    let timeline_viewport_h = (vp.viewport_h - vp.titlebar_h - 10.0 * 2.0 - 100.0).max(1.0);
+
+    let minimap_el = if show_minimap {
+        timeline_minimap(
+            s,
+            theme,
+            &rows,
+            timeline_minimap::MinimapLayout {
+                gutter_w: side_gutter,
+                timeline_viewport_h,
+                main_x: vp.main_x,
+                titlebar_h: vp.titlebar_h,
+            },
+            layer,
+        )
+    } else {
+        el().w(side_gutter)
+    };
 
     col()
         .key("chat-view")
@@ -58,11 +86,7 @@ pub(crate) fn chat_view(
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .child(if show_minimap {
-                    timeline_minimap(s, theme, &rows, side_gutter)
-                } else {
-                    el().w(side_gutter)
-                })
+                .child(minimap_el)
                 .child(
                     col()
                         .key("chat-width")

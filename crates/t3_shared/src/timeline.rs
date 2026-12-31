@@ -191,16 +191,25 @@ pub fn derive_timeline_minimap_items(rows: &[TimelineRow]) -> Vec<TimelineMinima
 
 /// t3code `TIMELINE_MINIMAP_ITEM_SPACING`：相邻导航标记间距 8pt。
 pub const TIMELINE_MINIMAP_ITEM_SPACING: f32 = 8.0;
-/// 导航条最大高度（t3code 为 `max(4rem, calc(100% - 14.75rem))`，这里取固定上限）。
-pub const TIMELINE_MINIMAP_MAX_HEIGHT: f32 = 360.0;
+/// t3code `TIMELINE_MINIMAP_TARGET_OFFSET`：跳转目标行留出导航箭头的余量。
+pub const TIMELINE_MINIMAP_TARGET_OFFSET: f32 = 24.0;
+/// t3code `TIMELINE_MINIMAP_MIN_MARK_SPACING`：合并 strip 时的最小中心间距 5pt。
+pub const TIMELINE_MINIMAP_MIN_MARK_SPACING: f32 = 5.0;
+/// 上游 `max(4rem, calc(100% - 14.75rem))` 的 4rem 下界（64pt）。
+pub const TIMELINE_MINIMAP_MIN_RAIL_HEIGHT: f32 = 64.0;
+/// 上游 `calc(100% - 14.75rem)` 的视口保留量（236pt）。
+pub const TIMELINE_MINIMAP_VIEWPORT_RESERVE: f32 = 236.0;
 
-/// 对齐 t3code `resolveTimelineMinimapHeightStyle`：`max(1, (n-1)*8)`，并限制最大高度。
-pub fn timeline_minimap_rail_height(item_count: usize) -> f32 {
+/// 对齐 t3code `resolveTimelineMinimapHeightStyle`：`max(1, (n-1)*8)`，
+/// 并按 `max(64, timeline_viewport_h - 236)` 限制上限（上游 `max(4rem, calc(100% - 14.75rem))`）。
+pub fn timeline_minimap_rail_height(item_count: usize, timeline_viewport_h: f32) -> f32 {
     if item_count == 0 {
         return 0.0;
     }
-    (((item_count - 1) as f32) * TIMELINE_MINIMAP_ITEM_SPACING)
-        .clamp(1.0, TIMELINE_MINIMAP_MAX_HEIGHT)
+    let natural = ((item_count - 1) as f32) * TIMELINE_MINIMAP_ITEM_SPACING;
+    let max_height = (timeline_viewport_h - TIMELINE_MINIMAP_VIEWPORT_RESERVE)
+        .max(TIMELINE_MINIMAP_MIN_RAIL_HEIGHT);
+    natural.clamp(1.0, max_height)
 }
 
 /// 对齐 t3code `resolveTimelineMinimapTopPercent`：返回标记在 rail 内的顶部偏移（0..=rail_height）。
@@ -210,6 +219,44 @@ pub fn timeline_minimap_mark_top(index: usize, item_count: usize, rail_height: f
     }
     let clamped = index.min(item_count - 1) as f32;
     clamped / (item_count - 1) as f32 * rail_height
+}
+
+/// 对齐 t3code `resolveTimelineMinimapMarkCount`：rail 高度不足时按 5pt 最小间距合并相邻项。
+pub fn timeline_minimap_mark_count(item_count: usize, rail_height: f32) -> usize {
+    if rail_height <= 0.0 {
+        return item_count;
+    }
+    let capacity = (rail_height / TIMELINE_MINIMAP_MIN_MARK_SPACING).floor() as usize + 1;
+    item_count.min(capacity.max(2))
+}
+
+/// 对齐 t3code `resolveTimelineMinimapMarkIndex`：长会话每条 strip 对应最近的项索引。
+pub fn timeline_minimap_mark_index(
+    item_index: usize,
+    item_count: usize,
+    mark_count: usize,
+) -> usize {
+    if mark_count >= item_count || item_count <= 1 {
+        return item_index;
+    }
+    ((item_index as f32 / (item_count - 1) as f32) * (mark_count - 1) as f32).round() as usize
+}
+
+/// 对齐 t3code `resolveTimelineMinimapCurrentIndex`：从可见行范围二分找第一个可见轮次；
+/// 若可见范围在两个轮次起点之间，取前一个轮次。
+pub fn timeline_minimap_current_index(
+    visible_start: usize,
+    visible_end: usize,
+    row_indices: &[usize],
+) -> Option<usize> {
+    let low = row_indices.partition_point(|&row| row < visible_start);
+    if low < row_indices.len() && row_indices[low] <= visible_end {
+        Some(low)
+    } else if low > 0 {
+        Some(low - 1)
+    } else {
+        None
+    }
 }
 
 /// t3code `TimelineMinimap.tsx` 的 `w-6`（24pt 基础条宽）。
@@ -239,12 +286,34 @@ pub fn timeline_minimap_strip_width(active_distance: usize) -> f32 {
     TIMELINE_MINIMAP_STRIP_WIDTH * timeline_minimap_strip_scale(active_distance)
 }
 
-/// 高亮程度随条宽线性递进：上游激活条 `muted/60`、其余 `muted/25`，
-/// 以最小宽度比例 0.333 为下界、1.0 为上界线性插值，使相邻条平滑过渡。
-pub fn timeline_minimap_strip_alpha(active_distance: usize) -> f32 {
-    let scale = timeline_minimap_strip_scale(active_distance);
-    let t = ((scale - 0.333) / (1.0 - 0.333)).clamp(0.0, 1.0);
-    0.25 + t * (0.60 - 0.25)
+/// 上游底色为离散两档：`data-[in-view=false]` 用 `muted/60`（激活条）或 `muted/25`（其余），
+/// `data-in-view="true"` 再叠加 `foreground/55` 前景高亮。
+pub fn timeline_minimap_strip_alpha(active_distance: usize, in_view: bool) -> f32 {
+    let base: f32 = if active_distance == 0 { 0.60 } else { 0.25 };
+    base.max(if in_view { 0.55 } else { 0.0 })
+}
+
+/// 对齐 t3code `isTimelineMinimapTurnVisible`：轮次从用户行起至下一个用户行前，
+/// 只要与 `[visible_start, visible_end]` 有交集就处于视口内（窗口坐标，单位 pt）。
+pub fn timeline_minimap_turn_in_view(
+    turn_top: f32,
+    next_turn_top: Option<f32>,
+    visible_start: f32,
+    visible_end: f32,
+) -> bool {
+    turn_top <= visible_end && next_turn_top.is_none_or(|next| next > visible_start)
+}
+
+/// 预览气泡正文的纯文本化：折叠空白、截断到上游的 1500 字符上限。
+/// 上游 `resolveTimelineMinimapPreview` 还会去 Markdown markup / 链接目标 / 模型 chip；
+/// Rust 侧暂无 Markdown→HAST 解析，先做空白折叠与长度约束。
+pub fn timeline_minimap_preview_text(text: &str) -> Option<String> {
+    let compact: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if compact.is_empty() {
+        None
+    } else {
+        Some(compact.chars().take(1500).collect())
+    }
 }
 
 fn is_streaming(item: &TurnItem) -> bool {
@@ -482,14 +551,38 @@ mod tests {
 
     #[test]
     fn minimap_rail_height_and_mark_positions_follow_spacing() {
-        assert_eq!(timeline_minimap_rail_height(0), 0.0);
-        assert_eq!(timeline_minimap_rail_height(1), 1.0);
-        assert_eq!(timeline_minimap_rail_height(2), 8.0);
-        assert_eq!(timeline_minimap_rail_height(10), 72.0);
+        let viewport_h = 1000.0;
+        assert_eq!(timeline_minimap_rail_height(0, viewport_h), 0.0);
+        assert_eq!(timeline_minimap_rail_height(1, viewport_h), 1.0);
+        assert_eq!(timeline_minimap_rail_height(2, viewport_h), 8.0);
+        assert_eq!(timeline_minimap_rail_height(10, viewport_h), 72.0);
+        // 上游动态上限 max(64, timeline_h - 236)。
+        assert_eq!(timeline_minimap_rail_height(100, viewport_h), 764.0);
+        assert_eq!(timeline_minimap_rail_height(100, 200.0), 64.0);
         assert_eq!(timeline_minimap_mark_top(0, 1, 1.0), 0.0);
         assert_eq!(timeline_minimap_mark_top(0, 3, 16.0), 0.0);
         assert_eq!(timeline_minimap_mark_top(1, 3, 16.0), 8.0);
         assert_eq!(timeline_minimap_mark_top(2, 3, 16.0), 16.0);
+    }
+
+    #[test]
+    fn minimap_merges_marks_when_rail_is_short() {
+        assert_eq!(timeline_minimap_mark_count(40, 0.0), 40);
+        assert_eq!(timeline_minimap_mark_count(40, 64.0), 13);
+        assert_eq!(timeline_minimap_mark_count(2, 64.0), 2);
+        assert_eq!(timeline_minimap_mark_index(0, 40, 14), 0);
+        assert_eq!(timeline_minimap_mark_index(39, 40, 14), 13);
+        assert_eq!(timeline_minimap_mark_index(20, 40, 40), 20);
+    }
+
+    #[test]
+    fn minimap_current_index_from_visible_range() {
+        let rows = [0, 4, 9, 15];
+        assert_eq!(timeline_minimap_current_index(0, 3, &rows), Some(0));
+        assert_eq!(timeline_minimap_current_index(5, 8, &rows), Some(1));
+        assert_eq!(timeline_minimap_current_index(10, 14, &rows), Some(2));
+        assert_eq!(timeline_minimap_current_index(16, 20, &rows), Some(3));
+        assert_eq!(timeline_minimap_current_index(0, 0, &[]), None);
     }
 
     #[test]
@@ -501,14 +594,13 @@ mod tests {
     }
 
     #[test]
-    fn minimap_strip_alpha_ramps_with_width() {
-        let alphas: Vec<f32> = (0..5).map(timeline_minimap_strip_alpha).collect();
-        assert!((alphas[0] - 0.60).abs() < 0.001);
-        assert!((alphas[1] - 0.425).abs() < 0.001);
-        assert!((alphas[2] - 0.294).abs() < 0.001);
-        assert!((alphas[3] - 0.25).abs() < 0.001);
-        assert!(alphas[0] > alphas[1] && alphas[1] > alphas[2] && alphas[2] > alphas[3]);
-        assert_eq!(alphas[3], alphas[4]);
+    fn minimap_strip_alpha_uses_discrete_tiers_and_in_view_overlay() {
+        assert!((timeline_minimap_strip_alpha(0, false) - 0.60).abs() < 0.001);
+        assert!((timeline_minimap_strip_alpha(1, false) - 0.25).abs() < 0.001);
+        assert!((timeline_minimap_strip_alpha(3, false) - 0.25).abs() < 0.001);
+        assert!((timeline_minimap_strip_alpha(0, true) - 0.60).abs() < 0.001);
+        assert!((timeline_minimap_strip_alpha(1, true) - 0.55).abs() < 0.001);
+        assert!(timeline_minimap_strip_alpha(1, true) > timeline_minimap_strip_alpha(1, false));
     }
 
     #[test]
@@ -517,5 +609,14 @@ mod tests {
         assert!(
             (TIMELINE_MINIMAP_IDLE_STRIP_WIDTH - timeline_minimap_strip_width(3)).abs() < 0.001
         );
+    }
+
+    #[test]
+    fn minimap_preview_text_folds_whitespace_and_drops_empty() {
+        assert_eq!(
+            timeline_minimap_preview_text("  hello\n\n  world  ").as_deref(),
+            Some("hello world")
+        );
+        assert_eq!(timeline_minimap_preview_text(" \n\t "), None);
     }
 }

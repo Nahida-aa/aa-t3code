@@ -102,10 +102,13 @@ root
 
 对齐上游 `TimelineMinimap.tsx` 与 `MessagesTimeline.logic.ts`：
 
-- 纯逻辑：`derive_timeline_minimap_items`、`timeline_minimap_rail_height`、
-  `timeline_minimap_mark_top`，间距 `TIMELINE_MINIMAP_ITEM_SPACING = 8.0`、
-  最大轨道高 `TIMELINE_MINIMAP_MAX_HEIGHT = 360.0`（均在 `t3_shared`）。
-- 显示条件：`items.len() >= MIN_ITEMS`（`2.0`，上游 `TIMELINE_MINIMAP_MIN_ITEMS`）
+- 纯逻辑（均在 `t3_shared::timeline`）：`derive_timeline_minimap_items`、
+  `timeline_minimap_rail_height(item_count, timeline_viewport_h)`（动态上限
+  `max(64, timeline_viewport_h - 236)`，对齐 `max(4rem, calc(100% - 14.75rem))`）、
+  `timeline_minimap_mark_top`、`timeline_minimap_mark_count` / `timeline_minimap_mark_index`
+  （5pt 最小间距合并 strip）、`timeline_minimap_current_index`、`timeline_minimap_turn_in_view`、
+  `timeline_minimap_strip_width` / `timeline_minimap_strip_alpha`、`timeline_minimap_preview_text`。
+- 显示条件：`items.len() >= MIN_ITEMS`（`2`，上游 `TIMELINE_MINIMAP_MIN_ITEMS`）
   且 `side_gutter >= PERSISTENT_GUTTER`（`48.0`，上游 `TIMELINE_MINIMAP_PERSISTENT_GUTTER`，
   见 `MessagesTimeline.logic.ts:347`）。
 - 几何：命中区 `hit_left = 32.0`（`TIMELINE_MINIMAP_HIT_STRIP_LEFT`）、
@@ -115,66 +118,52 @@ root
 - 默认态与悬停态（对齐 `TimelineMinimap.tsx:358-376`、`MessagesTimeline.logic.ts:432-447`）：
   未悬停时 `activeIndex = null` → `activeDistance = null`，所有条落到
   `scale-x-[0.333]` 的最小宽度 7.992pt（`TIMELINE_MINIMAP_IDLE_STRIP_WIDTH`）
-  与 `muted/25`，无高亮；`active_idx` 仅用于 prev/next 导航的当前轮次。
-  鱼眼只在指针悬停轨道时生效：`on_hover_change` 清空 `s.timeline_minimap_hover`，
+  与 `muted/25`，无高亮；`current_idx` 由 `in_view` 首个可见轮次、点击轮次或最后一轮决定。
+  鱼眼只在指针悬停轨道时生效：`on_hover_change` 清空 `s.minimap.hover`，
   `on_pointer_move_local` 按 `resolveTimelineMinimapIndexFromPointer` 的进度四舍五入
-  换算出悬停索引，再以该索引为中心逐级展开（纯逻辑在
-  `t3_shared::timeline::timeline_minimap_strip_width`：24 / 16.008 / 10.008 / 7.992pt），
-  并按 `timeline_minimap_strip_alpha` 随条宽比例线性递进（0.60 / 0.425 / 0.294 / 0.25）。
-  上游 `after:bg-foreground/55` 的 in-view 高亮依赖视口滚动位置追踪，尚待接入。
+  换算出悬停索引，再以该索引为中心逐级展开（24 / 16.008 / 10.008 / 7.992pt）。
+  底色为离散两档（`muted/60` 激活、`muted/25` 其余），视口内轮次再叠加
+  `foreground/55` 前景高亮（`data-in-view`）。
+- 悬停预览气泡（`TimelineMinimap.tsx:394-417`）：绘制在 `layer` 上避免被 gutter 裁切，
+  `pin(main_x + 32, bubble_top)`、`w(320)`、`radius(12)`、`p(12)`、
+  `surface_overlay/0.8` + `backdrop_blur(12)` + `border(1, p.border/0.65)` + `shadow`；
+  用户正文 14pt/500 单行截断，助手正文 14pt/400 最多 3 行，文本经
+  `timeline_minimap_preview_text` 折叠空白。
 - 交互：每条 `timeline-minimap-mark-{idx}` 为 `role("button")`，
   `.label(mark_label(item))` 取用户正文前 80 字 + 助手正文前 120 字；
-  轨道上下为 `timeline-minimap-prev` / `timeline-minimap-next`（`CHEVRON_UP` / `CHEVRON_DOWN`，
-  16pt `p.fg.alpha(0.9)`，禁用时 `0.25`），对齐上游 `NAVIGATION_PLACEMENT`：
-  箭头中心位于条左侧 +4pt（`left-1 -translate-x-1/2`），与轨道两端各距 6pt，
-  和非选中条左缘对齐；`hit_width >= 14` 时才显示。点击设置 `s.timeline_minimap_active`
+  轨道上下为 `timeline-minimap-prev` / `timeline-minimap-next`（`CHEVRON_UP` / `CHEVRON_DOWN`），
+  20pt 按钮配 12pt icon、默认图标 `opacity(0)`，轨道或箭头悬停时淡入，
+  当前悬停箭头且可用时填充 `p.hover`；箭头中心位于条左侧 +4pt
+  （`left-1 -translate-x-1/2`），与轨道两端各距 6pt。点击设置 `s.timeline_minimap_active`
   并 `tx.scroll_into_view_in("timeline", 目标行 dom_key)`；标记条 key 为
   `timeline-minimap-bar-{idx}`。
+- in-view 追踪：`observe_turn_visibility` 通过 `on_layout_tx` 记录每个用户行矩形，
+  `observe_timeline_scroll` 记录滚动视口矩形与偏移；`timeline_minimap_turn_in_view`
+  按轮次跨越到下一个用户行的区间与视口相交判定，避免 `on_intersection` 在
+  headless 下不触发的问题。
 
 ### 4.1 与上游尚未对齐的样式细节
 
-逐项对照 `TimelineMinimap.tsx` / `MessagesTimeline.tsx` / `MessagesTimeline.logic.ts` 的差异，按观感影响排序：
+逐项对照 `TimelineMinimap.tsx` / `MessagesTimeline.tsx` / `MessagesTimeline.logic.ts` 的**剩余**差异：
 
-1. **悬停预览气泡**（`TimelineMinimap.tsx:394-417`）：上游悬停时按 `activeTopPercent`
-   在 `left: 32px`（`left-8`）、宽 `320px`（`w-80`）处显示 `dropdown-glass` 气泡：
-   `rounded-xl p-3`、`shadow-xl shadow-black/25`、`text-popover-foreground`；
-   内容为 `text-sm font-medium leading-5` 的用户正文单行截断，及可选的
-   `mt-1 line-clamp-3 max-h-60px text-muted-foreground text-sm leading-5` 助手正文。
-   本地无气泡，只把文案拼进 `.label()` 的无障碍标签（`mark_label`）；
-   `t3_shared::timeline::TimelineMinimapItem` 的 `user_text` / `assistant_text` 已备好数据。
-2. **导航箭头显隐与交互态**（`TimelineMinimap.tsx:424-427, 475-510`、`button.tsx:26-27, 66-67`）：
-   上游 painted 箭头默认 `opacity-0`，仅 `hoveredControl` 或 `focus` 时淡入
-   （`transition-opacity duration-150`）；hover 且未禁用时 `data-pressed` 触发
-   `ghost-muted` 的 `bg-accent` + `text-foreground`；`focus-visible` 有 `ring-2 ring-inset ring-ring`。
-   上游按钮为 `size-5`（20pt）配 `size-3`（12pt）chevron，禁用色来自 `disabled` 态。
-   本地箭头常驻可见、无 hover 背景/前景切换与 focus ring，按钮 16pt 配 16pt icon，
-   禁用色直接画 `fg/0.25`。
-3. **in-view 前景高亮与颜色档位**（`TimelineMinimap.tsx:368`、`MessagesTimeline.tsx:1103-1123`）：
-   上游每条底色为离散两档（`muted/60` 激活、`muted/25` 其余），另叠一层
-   `after:bg-foreground/55`，当该轮在滚动视口内时 `data-in-view="true"` 点亮；
-   长会话多条共用 strip 时任一条可见即点亮，仅 `transform`/`opacity` 做 150ms 过渡。
-   本地只有单层 `p.muted.alpha(alpha)`，用 `timeline_minimap_strip_alpha` 线性插值
-   （0.60 / 0.425 / 0.294 / 0.25）模拟渐进高亮，无 in-view 叠加与过渡动画。
-4. **轨道高度动态上限与 strip 合并**（`MessagesTimeline.logic.ts:346, 413-430`）：
-   上游高度为 `min(naturalHeight, max(4rem, calc(100% - 14.75rem)))`（相对时间线视口），
-   rail 高度不足时 `resolveTimelineMinimapMarkCount` 以 5pt 最小间距把相邻项合并到同一 strip，
-   指针与键盘仍解析单项。本地 `TIMELINE_MINIMAP_MAX_HEIGHT = 360.0` 为固定常数，
-   无合并逻辑，轮次多时标记间距会被压缩至 2pt 以下。
-5. **当前轮次追踪与滚动偏移**（`MessagesTimeline.logic.ts:343, 495-512`、`MessagesTimeline.tsx:1126-1139`）：
-   上游 `TIMELINE_MINIMAP_TARGET_OFFSET = 24` 为跳转留导航箭头余量，
-   `currentIndex` 由可见行范围二分算出并驱动 prev/next 可用态与 `step()`。
-   本地 `active_idx` 仅来自点击或默认最后一项，不随滚动更新。
-6. **非持久 gutter 的精细指针模式**（`TimelineMinimap.tsx:204, 328-330, 340-345`）：
+1. **过渡动画与 focus 环**（`TimelineMinimap.tsx:328-330, 340-345, 368, 494-495`）：
+   上游箭头显隐、strip 的 `scale-x`/`opacity` 与非持久 gutter 淡入均为 150ms CSS 过渡；
+   轨道 focus 有 `ring-2 ring-inset ring-ring/70`，箭头 `focus-visible` 有 `ring-2 ring-inset ring-ring`。
+   本地为即时切换，无过渡动画与 focus ring。
+2. **非持久 gutter 的精细指针模式**（`TimelineMinimap.tsx:204, 328-330`）：
    上游窄 gutter 时 minimap 隐藏，仅 `[@media(pointer:fine)]` 下显示，
-   且 `hoveredControl === null && focus === null` 时 `opacity-0`（150ms 淡入淡出）；
-   轨道 focus 有 `ring-2 ring-inset ring-ring/70`。本地只在 `side_gutter >= 48` 时渲染，
-   无悬停淡入档位与 focus ring。
-7. **绘制/命中分层与文本处理**（`TimelineMinimap.tsx:104-121, 198-233, 315-324`、
+   且 `hoveredControl === null && focus === null` 时 `opacity-0`。
+   本地只在 `side_gutter >= 48` 时渲染，无悬停淡入档位。
+3. **跳转目标偏移与键盘导航**（`MessagesTimeline.logic.ts:343`、`TimelineMinimap.tsx:250-299`）：
+   上游 `TIMELINE_MINIMAP_TARGET_OFFSET = 24` 为跳转留导航箭头余量，
+   轨道支持 ArrowUp/ArrowDown/Home/End/Escape 与 `step()`。
+   本地跳转未加 24pt 偏移，仅支持指针点击与按钮导航。
+4. **绘制/命中分层与文本处理**（`TimelineMinimap.tsx:104-121, 198-233, 315-324`、
    `timelineMinimapItems.ts:260-313`）：上游把命中区 `createPortal` 进 `scrollNode`、
    绘制层留在滚动容器外，避免 macOS 滚动回弹连带拖动；命中按钮用
    `before:-inset-y-1` 上下各扩 4pt，并支持 `passThrough` 拖拽穿透与 `onMouseButtonsReleased`
    释放兜底。预览文本经 `resolveTimelineMinimapPreview` 去 Markdown markup、链接目标与 chip 还原；
-   本地为单层绘制、固定 12pt 命中区、`mark_label` 直接截取原始文本前 80/120 字。
+   本地为单层绘制、固定 12pt 命中区、`timeline_minimap_preview_text` 仅折叠空白与截断。
 
 ## 5. `composer`（`chat/composer.rs`）
 

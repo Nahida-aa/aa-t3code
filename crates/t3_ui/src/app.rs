@@ -26,6 +26,7 @@ use t3_contracts::settings::ClientSettings;
 use t3_contracts::{ProjectedTurnItem, ServerConfig, ShellStreamItem, TurnItem};
 use t3_protocol::ws_url;
 
+use crate::chat::timeline_minimap::MinimapState;
 use crate::prefs::{self, UiPrefs};
 use crate::settings;
 use crate::settings::{ConnectLaunch, EnvironmentsView, ServerInfo, SettingsNavSection};
@@ -99,8 +100,8 @@ pub struct AppState {
     pub(crate) timeline: TimelineState,
     /// 时间线 minimap 当前高亮的轮次（稳定行 key；缺省为最后一轮）。
     pub(crate) timeline_minimap_active: Option<String>,
-    /// 时间线 minimap 指针悬停的标记索引（仅悬停时启用 fisheye 变宽）。
-    pub(crate) timeline_minimap_hover: Option<usize>,
+    /// 时间线 minimap 交互状态（悬停、可见轮次、滚动位置）。
+    pub(crate) minimap: MinimapState,
     pub(crate) composer: TextEdit,
     pub(crate) sidebar_search: TextEdit,
     pub(crate) sidebar_open: bool,
@@ -988,6 +989,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     } else {
         0.0
     };
+    let main_x = sidebar_w;
     let main_w = (viewport_w - sidebar_w - right_panel_w).max(0.0);
     row()
         .key("root")
@@ -1007,7 +1009,18 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 .min_w(0.0)
                 .fill(t.bg)
                 .child(crate::chrome::titlebar::titlebar(s, cx, &theme))
-                .child(crate::chat::chat_view(s, main_w, inline_reserve, &theme)),
+                .child(crate::chat::chat_view(
+                    s,
+                    crate::chat::ChatViewport {
+                        main_width: main_w,
+                        reserved_right: inline_reserve,
+                        main_x,
+                        titlebar_h: TITLEBAR_H,
+                        viewport_h,
+                    },
+                    &theme,
+                    &mut layer,
+                )),
         )
         .child(if s.right_panel_open {
             crate::chrome::right_panel::right_panel(s, &theme)
@@ -1087,7 +1100,7 @@ fn scene_timeline_demo(s: &mut AppState) {
     });
     s.selected_thread = Some("demo-thread".into());
     s.timeline_minimap_active = None;
-    s.timeline_minimap_hover = None;
+    s.minimap = MinimapState::default();
     let mut items = Vec::new();
     let mut position = 0u64;
     {

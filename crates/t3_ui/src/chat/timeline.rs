@@ -12,7 +12,9 @@ use crate::theme;
 use rune::tok::type_;
 use rune::{Color, El, col, row, text};
 use rune_kit::{Kit, Markdown};
-use t3_shared::timeline::{TimelineRow, TimelineRowKind};
+use t3_shared::timeline::{TimelineRow, TimelineRowKind, derive_timeline_minimap_items};
+
+use super::timeline_minimap::{observe_timeline_scroll, observe_turn_visibility};
 
 const USER_BUBBLE_MAX_W: f32 = 560.0;
 
@@ -28,10 +30,17 @@ pub(crate) fn timeline(s: &AppState, theme: &theme::Theme, rows: &[TimelineRow])
     if rows.is_empty() {
         return col_el.child(draft_hero(s, theme));
     }
-    for row in rows {
-        col_el = col_el.child(row_el(row, theme, &kit));
+    let minimap_items = derive_timeline_minimap_items(rows);
+    for (row_index, row) in rows.iter().enumerate() {
+        let item_index = minimap_items
+            .iter()
+            .position(|item| item.row_index == row_index);
+        col_el = col_el.child(observe_turn_visibility(
+            row_el(row, theme, &kit),
+            item_index,
+        ));
     }
-    col_el.scroll(rune::ScrollSpec::stick_bottom())
+    observe_timeline_scroll(col_el.scroll(rune::ScrollSpec::stick_bottom()))
 }
 
 /// 上游 `MessagesTimeline.tsx:2196-2218` 的行底间距：`message && groupedWithNext` 用 `pb-1`，

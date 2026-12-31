@@ -23,8 +23,7 @@ pub(crate) fn timeline(theme: &theme::Theme, rows: &[TimelineRow]) -> El {
         .grow(1.0)
         .min_h(0.0)
         .px(4.0)
-        .py(4.0)
-        .gap(10.0);
+        .py(4.0);
     if rows.is_empty() {
         return col_el.child(
             text("选择一个线程，时间线将在 subscribeThread 快照到达后显示")
@@ -35,9 +34,17 @@ pub(crate) fn timeline(theme: &theme::Theme, rows: &[TimelineRow]) -> El {
     for row in rows {
         col_el = col_el.child(row_el(row, theme, &kit));
     }
-    col_el.scroll(rune::ScrollSpec {
-        stick_bottom: false,
-    })
+    col_el.scroll(rune::ScrollSpec::stick_bottom())
+}
+
+/// 上游 `MessagesTimeline.tsx:2196-2218` 的行底间距：`message && groupedWithNext` 用 `pb-1`，
+/// 普通用户消息用 `pb-4`，其余工作项/助手行用 `pb-2`。
+fn row_bottom_pad(timeline_row: &TimelineRow) -> f32 {
+    match timeline_row.kind {
+        TimelineRowKind::UserMessage if timeline_row.grouped_with_next => 4.0,
+        TimelineRowKind::UserMessage => 16.0,
+        _ => 8.0,
+    }
 }
 
 fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
@@ -45,22 +52,27 @@ fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
     let p = &theme.palette;
     let key = timeline_row.dom_key();
     let md = timeline_row.markdown();
-    match timeline_row.kind {
+    let pad_bottom = row_bottom_pad(timeline_row);
+    let inner = match timeline_row.kind {
         TimelineRowKind::UserMessage => {
-            // 用户消息：右对齐气泡（连续用户消息用更紧凑的圆角？当前先保持统一）。
-            row().key(key).w_full().justify_end().child(
+            // 连续用户消息收紧圆角（上游 `TimelineUserMessageRow.tsx:829-830`）。
+            let radius = if timeline_row.grouped_with_previous || timeline_row.grouped_with_next {
+                6.0
+            } else {
+                14.0
+            };
+            row().w_full().justify_end().child(
                 col()
                     .max_w(USER_BUBBLE_MAX_W)
                     .px(14.0)
                     .py(10.0)
-                    .radius(14.0)
+                    .radius(radius)
                     .fill(p.card)
                     .gap(4.0)
                     .child(content_el(&md, kit, t.text_secondary)),
             )
         }
         TimelineRowKind::AssistantMessage => col()
-            .key(key)
             .w_full()
             .gap(4.0)
             .child(row_header(timeline_row, t.text_secondary, t.indicator))
@@ -68,7 +80,6 @@ fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
         TimelineRowKind::Reasoning => {
             // 思考过程是过程类工作项：低对比度紧凑卡片。
             col()
-                .key(key)
                 .w_full()
                 .px(10.0)
                 .py(7.0)
@@ -79,7 +90,6 @@ fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
                 .child(content_el(&md, kit, t.text_secondary))
         }
         TimelineRowKind::ProposedPlan => col()
-            .key(key)
             .w_full()
             .px(12.0)
             .py(9.0)
@@ -92,7 +102,6 @@ fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
         TimelineRowKind::TodoList
         | TimelineRowKind::FileChange
         | TimelineRowKind::CommandExecution => col()
-            .key(key)
             .w_full()
             .px(10.0)
             .py(7.0)
@@ -102,7 +111,6 @@ fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
             .child(row_header(timeline_row, t.text_secondary, t.indicator))
             .child(content_el(&md, kit, t.text_secondary)),
         TimelineRowKind::Notification => col()
-            .key(key)
             .w_full()
             .px(12.0)
             .py(8.0)
@@ -112,7 +120,7 @@ fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
             .gap(3.0)
             .child(row_header(timeline_row, t.text_secondary, t.indicator))
             .child(content_el(&md, kit, t.text_secondary)),
-        TimelineRowKind::SystemNotice => row().key(key).w_full().justify_center().child(
+        TimelineRowKind::SystemNotice => row().w_full().justify_center().child(
             label_text(
                 if md.trim().is_empty() {
                     timeline_row.label().to_owned()
@@ -124,7 +132,6 @@ fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
             .wrap(),
         ),
         TimelineRowKind::Error => col()
-            .key(key)
             .w_full()
             .px(12.0)
             .py(8.0)
@@ -135,7 +142,6 @@ fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
             .child(row_header(timeline_row, p.destructive, p.destructive))
             .child(content_el(&md, kit, t.text_secondary)),
         TimelineRowKind::Other => col()
-            .key(key)
             .w_full()
             .px(10.0)
             .py(7.0)
@@ -144,7 +150,8 @@ fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
             .gap(3.0)
             .child(row_header(timeline_row, t.text_secondary, t.indicator))
             .child(content_el(&md, kit, t.text_secondary)),
-    }
+    };
+    row().key(key).w_full().pb(pad_bottom).child(inner)
 }
 
 fn row_header(timeline_row: &TimelineRow, label_color: Color, streaming_color: Color) -> El {

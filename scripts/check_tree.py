@@ -1388,6 +1388,21 @@ def main() -> int:
         check(minimap is not None, "时间线缺少左侧 minimap")
         check("timeline-minimap-mark-0" in by_key and "timeline-minimap-mark-1" in by_key,
               "时间线 minimap 标记数量与用户轮次不一致")
+        check("timeline-minimap-prev" in by_key and "timeline-minimap-next" in by_key,
+              "时间线 minimap 缺少上/下轮次导航按钮")
+        check(
+            by_key["timeline-minimap-next"]["role"] == "button"
+            and by_key["timeline-minimap-prev"]["role"] == "button",
+            "时间线 minimap 导航按钮应为 button",
+        )
+        bar0 = by_key.get("timeline-minimap-bar-0")
+        bar1 = by_key.get("timeline-minimap-bar-1")
+        check(
+            bar0 is not None
+            and bar1 is not None
+            and bar0.get("fill") != bar1.get("fill"),
+            "点击 Previous turn 后激活轮次应切换为首轮",
+        )
         if minimap is not None and timeline_el is not None:
             check(minimap["rect"][0] < timeline_el["rect"][0],
                   "时间线 minimap 未位于聊天 lane 左侧 gutter")

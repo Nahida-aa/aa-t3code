@@ -129,8 +129,8 @@ fn publish_environment(rows: &[EnvironmentDraftRow]) -> Result<Vec<Value>, Strin
     Ok(entries)
 }
 
-pub(super) fn sync_drafts(s: &mut AppState) {
-    let Some(selected) = super::resolved_selected_provider(s) else {
+pub(crate) fn sync_drafts(s: &mut AppState) {
+    let Some(selected) = super::super::resolved_selected_provider(s) else {
         s.provider_env_for = None;
         s.provider_env_rows.clear();
         s.provider_env_dirty = false;
@@ -262,7 +262,7 @@ fn env_row(s: &AppState, index: usize, p: Palette, k: &rune_kit::Kit) -> El {
         )
 }
 
-pub(super) fn view(s: &AppState, item: &crate::settings::providers::ProviderRow, p: Palette) -> El {
+pub(crate) fn view(s: &AppState, item: &crate::settings::providers::ProviderRow, p: Palette) -> El {
     let k = theme::kit(&p);
     let save_id = item.instance_id.clone();
     let save_driver = item.driver.clone();

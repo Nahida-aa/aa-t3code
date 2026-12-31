@@ -5,13 +5,12 @@
 //! 新增 provider、登录/安装、模型偏好编辑等后续接入。
 
 mod advanced;
-mod environment;
 #[allow(clippy::module_inception)] // 按约定保留 providers/providers 子模块布局
 mod providers;
 
-use self::providers::{add_provider, appearance, authentication, models};
+use self::providers::{add_provider, appearance, authentication, environment_variables, models};
 
-pub(crate) use environment::EnvironmentDraftRow;
+pub(crate) use self::providers::environment_variables::EnvironmentDraftRow;
 
 use rune::tok::type_;
 use rune::{Color, El, TextEdit, Tx, col, el, icon, row, text};
@@ -223,11 +222,11 @@ pub(crate) fn select_provider_instance(s: &mut AppState, instance_id: &str) {
     s.selected_provider_instance = Some(instance_id.to_owned());
     sync_provider_display_name(s);
     sync_provider_auth_subscription(s);
-    environment::sync_drafts(s);
+    environment_variables::sync_drafts(s);
 }
 
 pub(crate) fn sync_provider_environment(s: &mut AppState) {
-    environment::sync_drafts(s);
+    environment_variables::sync_drafts(s);
 }
 
 /// 当前 Providers 详情选中项变化时切换 `provider.auth.subscribe` 流。
@@ -499,7 +498,7 @@ fn provider_detail(s: &AppState, item: &ProviderRow, p: Palette, overlays: &mut 
             p,
         ))
         .child(authentication::view(s, item, provider, p))
-        .child(environment::view(s, item, p))
+        .child(environment_variables::view(s, item, p))
         .child(appearance::view(s, item, p, overlays))
         .child(models::view(s, item, p));
     detail

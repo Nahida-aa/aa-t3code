@@ -100,9 +100,12 @@ fn choose_project_empty(p: Palette) -> El {
                 .font(theme::ui_font(type_::BODY, false))
                 .color(p.muted),
         )
-        .child(action_button(
+        .child(action_button_with_glyph(
             "projects-add-button",
             "Add project",
+            12.0,
+            p.card,
+            Some(&icons::FOLDER_PLUS),
             p,
             |s: &mut AppState, _: &mut Tx| {
                 s.projects_menu_open = true;

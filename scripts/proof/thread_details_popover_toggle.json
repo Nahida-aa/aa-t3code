@@ -1,0 +1,5 @@
+[
+  {"t": 0.50, "type": "wait", "key": "shell-ready", "wait_s": 30.0},
+  {"t": 1.00, "type": "tap", "key": "titlebar-thread-details-toggle"},
+  {"t": 1.50, "type": "tap", "key": "titlebar-thread-details-toggle"}
+]

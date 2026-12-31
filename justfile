@@ -88,6 +88,8 @@ proof_cases := " \
     thread_details_items:thread_details_items:--thread-details-items \
     thread_details_inline:thread_details_inline:--thread-details-inline:1400x760 \
     thread_details_inline_toggle:thread_details_inline_toggle:--thread-details-inline-toggle:1400x760 \
+    thread_details_inline_reopen:thread_details_inline_reopen:--thread-details-inline-reopen:1400x760 \
+    thread_details_popover_toggle:thread_details_popover_toggle:--thread-details-popover-toggle \
     environments:environments:--environments \
     environments_menu:environments_menu:--environments-menu \
     env_view_toggle:env_view_toggle:--env-view-toggle \
@@ -189,7 +191,7 @@ prove base="":
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/maintenance_background_dialog.json" "--maintenance-background-demo"
-    @echo "proof: head.png + tree.json + 49 条 --script 断言全部通过"
+    @echo "proof: head.png + tree.json + 51 条 --script 断言全部通过"
     if [ -n "{{base}}" ]; then \
         git show "{{base}}:apps/desktop/src/main.rs" > /dev/null; \
         echo "base={{base}} (compare manually with head.png)"; \

@@ -34,6 +34,8 @@ def main() -> int:
     thread_details_items = "--thread-details-items" in sys.argv[1:]
     thread_details_inline = "--thread-details-inline" in sys.argv[1:]
     thread_details_inline_toggle = "--thread-details-inline-toggle" in sys.argv[1:]
+    thread_details_inline_reopen = "--thread-details-inline-reopen" in sys.argv[1:]
+    thread_details_popover_toggle = "--thread-details-popover-toggle" in sys.argv[1:]
     environments = "--environments" in sys.argv[1:]
     environments_load_balancing = "--environments-load-balancing" in sys.argv[1:]
     environments_menu = "--environments-menu" in sys.argv[1:]
@@ -208,12 +210,41 @@ def main() -> int:
             "thread-details-popover-content" not in by_key,
             "宽屏下不应同时显示 popover 线程详情",
         )
+        if toggle:
+            check(
+                toggle.get("fill") != "#00000000",
+                "宽屏内联打开时切换按钮未显示 pressed 态",
+            )
     if thread_details_inline_toggle:
         check(
             "thread-details-inline-surface" not in by_key
             and "thread-details-popover-content" not in by_key,
             "点击切换按钮后内联线程详情未关闭",
         )
+        toggle = by_key.get("titlebar-thread-details-toggle")
+        if toggle:
+            check(
+                toggle.get("fill") == "#00000000",
+                "内联详情关闭后切换按钮仍显示 pressed 态",
+            )
+    if thread_details_inline_reopen:
+        check(
+            "thread-details-inline-surface" in by_key
+            and "thread-details-popover-content" not in by_key,
+            "宽屏下再次点击切换按钮未重新打开内联线程详情",
+        )
+    if thread_details_popover_toggle:
+        check(
+            "thread-details-inline-surface" not in by_key
+            and "thread-details-popover-content" not in by_key,
+            "窄屏下再次点击切换按钮未关闭 popover 线程详情",
+        )
+        toggle = by_key.get("titlebar-thread-details-toggle")
+        if toggle:
+            check(
+                toggle.get("fill") == "#00000000",
+                "popover 关闭后切换按钮仍显示 pressed 态",
+            )
     if right_panel:
         check("right-panel" in by_key, "点击切换后未显示右面板")
         check("right-panel-divider" in by_key, "右面板缺少 1px 分割线")
@@ -1621,6 +1652,8 @@ def main() -> int:
             (thread_details_narrow, " + 窄屏线程详情默认关闭"),
             (thread_details_inline, " + 宽屏线程详情内联自动打开/外部点击不关闭"),
             (thread_details_inline_toggle, " + 宽屏线程详情按钮关闭"),
+            (thread_details_inline_reopen, " + 宽屏线程详情按钮重开"),
+            (thread_details_popover_toggle, " + 窄屏线程详情按钮二次关闭"),
             (environments, " + Environments 交互"),
             (environments_load_balancing, " + Load balancing 交互"),
             (environments_menu, " + Environments 菜单"),

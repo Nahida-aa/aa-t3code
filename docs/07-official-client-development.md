@@ -1279,3 +1279,12 @@
       只写不读；`Reset to default` 对齐上游 `RESET_THREAD_DETAILS_ITEMS` 清空可见性/顺序覆盖；
       popover 宽度对齐上游 `280+16=296pt`，PR/Issue 行补上 repository/scope/tracker；
       同步 `.agents/repo-map.md` 与 proof 宽度断言。
+
+- [x] 线程详情切换按钮双向切换与 pressed 态（2026-12-31）：上游 `PanelLayoutControls.tsx:67-95`
+      与 `useRightPanelActions.ts:292-306` 在两种呈现下都支持点击按钮切换：
+      内联模式通过 `Toggle pressed={onPressedChange}` 关闭/打开，popover 模式通过
+      `PopoverTrigger` 打开/关闭；`index.css:1730` 规定 pressed 与 hover 共用
+      `--toolbar-control-hover`。唯一构造器 `sidebar_icon_button` 改为
+      `chrome::SidebarIconButton::build(..., active, handler)` 接入 `.pressed(active)`，
+      pressed 底色对齐 `st.hover`。新增 `--thread-details-inline-reopen` 与
+      `--thread-details-popover-toggle` proof 场景及 pressed 态断言，共 51 条。

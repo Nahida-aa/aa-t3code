@@ -753,7 +753,7 @@ mod tests {
         assert_eq!(SettingsNavSection::Providers.label(), "Providers");
         assert_eq!(SettingsNavSection::Projects.id(), "projects");
         assert_eq!(SettingsNavSection::Projects.label(), "Projects");
-        assert_eq!(SettingsNavSection::Projects.icon().name, "folder_open");
+        assert_eq!(SettingsNavSection::Projects.icon().name, "folder-open");
         assert_eq!(SettingsNavSection::SharingAccess.id(), "access");
         assert_eq!(
             SettingsNavSection::SharingAccess.label(),

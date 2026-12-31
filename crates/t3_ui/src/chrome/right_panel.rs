@@ -7,7 +7,7 @@ use rune::{Drag, El, Phase, Tx, col, el, row, text};
 
 use crate::app::{AppState, TITLEBAR_H, persist_ui};
 
-use super::{caption_buttons, sidebar_icon_button};
+use super::caption_buttons;
 
 /// 与 `sidebar-toggle` 共用 `sidebar_icon_button`，保证尺寸/配色永不漂移。
 pub(crate) fn right_panel_toggle(s: &AppState, theme: &theme::Theme) -> El {
@@ -16,15 +16,15 @@ pub(crate) fn right_panel_toggle(s: &AppState, theme: &theme::Theme) -> El {
     } else {
         &icons::THREADS_SIDEBAR_RIGHT_CLOSED
     };
-    sidebar_icon_button(
-        "right-panel-toggle",
+    super::SidebarIconButton {
+        key: "right-panel-toggle",
         glyph,
-        "切换右面板",
-        "切换右面板",
-        theme.sidebar,
-        &theme.palette,
-        |s, _| s.right_panel_open = !s.right_panel_open,
-    )
+        label: "切换右面板",
+        help: "切换右面板",
+    }
+    .build(theme.sidebar, &theme.palette, false, |s, _| {
+        s.right_panel_open = !s.right_panel_open;
+    })
 }
 
 /// aacode `RightSidebar`：展开后右侧切换按钮与右侧窗口按钮移入面板 header，

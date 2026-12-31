@@ -11,36 +11,45 @@ use rune::{El, Tx, el, row};
 
 use crate::app::{AppState, ProjectRow, TITLEBAR_H, persist_ui};
 
-/// 面板切换与侧边栏 utility 的纯图标按钮，统一用 `rune_kit::IconButton` 绘制：
+/// 面板切换与侧边栏 utility 图标按钮的唯一构造器描述，统一用 `rune_kit::IconButton` 绘制：
 /// `ControlSize::Large` 为 28×28、16pt glyph，圆角对齐侧边栏 6pt，配色走侧边栏色板。
-pub(crate) fn sidebar_icon_button(
-    key: &'static str,
-    glyph: &'static rune::Icon,
-    label: &'static str,
-    help: &'static str,
-    st: theme::SidebarStyle,
-    palette: &theme::Palette,
-    handler: impl Fn(&mut AppState, &mut Tx) + 'static,
-) -> El {
-    let mut k = theme::kit(palette);
-    // 对齐 t3code 侧边栏按钮的 6pt 圆角；Large 档本身是 28×28 / 16pt glyph。
-    k.radius.md = 6.0;
-    let mut skin = rune_kit::ButtonSkin::for_variant(&k, rune_kit::ButtonVariant::Ghost);
-    skin.fill = rune::Color::TRANSPARENT;
-    skin.hover = st.hover;
-    skin.pressed = st.active;
-    skin.ink = st.muted;
-    skin.icon = st.muted;
-    skin.disabled_opacity = 0.4;
-    rune_kit::IconButton::new(glyph)
-        .variant(rune_kit::IconButtonVariant::Ghost)
-        .control_size(rune_kit::ControlSize::Large)
-        .label(label)
-        .help(help)
-        .skin(skin)
-        .on_press(handler)
-        .build(&k)
-        .key(key)
+pub(crate) struct SidebarIconButton {
+    pub(crate) key: &'static str,
+    pub(crate) glyph: &'static rune::Icon,
+    pub(crate) label: &'static str,
+    pub(crate) help: &'static str,
+}
+
+impl SidebarIconButton {
+    pub(crate) fn build(
+        self,
+        st: theme::SidebarStyle,
+        palette: &theme::Palette,
+        active: bool,
+        handler: impl Fn(&mut AppState, &mut Tx) + 'static,
+    ) -> El {
+        let mut k = theme::kit(palette);
+        // 对齐 t3code 侧边栏按钮的 6pt 圆角；Large 档本身是 28×28 / 16pt glyph。
+        k.radius.md = 6.0;
+        let mut skin = rune_kit::ButtonSkin::for_variant(&k, rune_kit::ButtonVariant::Ghost);
+        skin.fill = rune::Color::TRANSPARENT;
+        skin.hover = st.hover;
+        // 上游 `index.css:1730`：Toggle 的 `data-pressed` 与 hover 共用 `--toolbar-control-hover`。
+        skin.pressed = st.hover;
+        skin.ink = st.muted;
+        skin.icon = st.muted;
+        skin.disabled_opacity = 0.4;
+        rune_kit::IconButton::new(self.glyph)
+            .variant(rune_kit::IconButtonVariant::Ghost)
+            .control_size(rune_kit::ControlSize::Large)
+            .label(self.label)
+            .help(self.help)
+            .skin(skin)
+            .pressed(active)
+            .on_press(handler)
+            .build(&k)
+            .key(self.key)
+    }
 }
 
 /// 窗口按钮统一入口：sidebar header、titlebar、右面板 header 共用同一套配色与布局。
@@ -91,30 +100,30 @@ pub(crate) fn sidebar_control_overlay(s: &AppState, theme: &theme::Theme) -> El 
         bar = bar.children(left_controls).child(el().w(2.0));
     }
     let open = s.sidebar_open;
-    bar.child(sidebar_icon_button(
-        "sidebar-toggle",
-        if open {
-            &icons::THREADS_SIDEBAR_LEFT_OPEN
-        } else {
-            &icons::THREADS_SIDEBAR_LEFT_CLOSED
-        },
-        if open {
-            "折叠侧边栏"
-        } else {
-            "展开侧边栏"
-        },
-        if open {
-            "折叠侧边栏"
-        } else {
-            "展开侧边栏"
-        },
-        st,
-        &theme.palette,
-        |s, _| {
+    bar.child(
+        SidebarIconButton {
+            key: "sidebar-toggle",
+            glyph: if open {
+                &icons::THREADS_SIDEBAR_LEFT_OPEN
+            } else {
+                &icons::THREADS_SIDEBAR_LEFT_CLOSED
+            },
+            label: if open {
+                "折叠侧边栏"
+            } else {
+                "展开侧边栏"
+            },
+            help: if open {
+                "折叠侧边栏"
+            } else {
+                "展开侧边栏"
+            },
+        }
+        .build(st, &theme.palette, false, |s, _| {
             s.sidebar_open = !s.sidebar_open;
             persist_ui(s);
-        },
-    ))
+        }),
+    )
 }
 
 /// 按项目 id 查项目行，取不到时用线程携带的项目名兜底，保证图标与项目列表一致。

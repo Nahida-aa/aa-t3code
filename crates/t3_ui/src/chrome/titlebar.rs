@@ -7,11 +7,11 @@ use rune::{Cx, El, row, text};
 
 use crate::app::{AppState, TITLEBAR_H};
 
+use super::SidebarIconButton;
 use super::caption_buttons;
 use super::project_tile_for;
 use super::right_panel::right_panel_toggle;
 use super::sidebar_control_width;
-use super::sidebar_icon_button;
 
 /// 上游 `WorkspaceBreadcrumbText` 用 `text-sm font-medium`（14pt / 500）。
 fn breadcrumb_font() -> TextStyle {
@@ -94,15 +94,19 @@ fn thread_breadcrumb(s: &AppState, theme: &theme::Theme) -> El {
 
 /// 上游 `PanelLayoutControls` 的线程详情切换按钮（`SquareMenuIcon`，16pt）。
 /// 复用面板切换按钮的唯一构造器 `sidebar_icon_button`，与 `right-panel-toggle` 同源。
-fn thread_details_toggle(cx: &Cx<AppState>, theme: &theme::Theme) -> El {
+fn thread_details_toggle(s: &AppState, cx: &Cx<AppState>, theme: &theme::Theme) -> El {
     let (viewport_w, viewport_h) = cx.window_size();
-    sidebar_icon_button(
-        "titlebar-thread-details-toggle",
-        &aa_ui_rune::icons::SQUARE_MENU,
-        "切换线程详情",
-        "Toggle thread details panel",
+    let inline = crate::chat::thread_details_card::is_inline_mode(s, viewport_w, viewport_h);
+    SidebarIconButton {
+        key: "titlebar-thread-details-toggle",
+        glyph: &aa_ui_rune::icons::SQUARE_MENU,
+        label: "切换线程详情",
+        help: "Toggle thread details panel",
+    }
+    .build(
         theme.sidebar,
         &theme.palette,
+        crate::chat::thread_details_card::is_open(s, inline),
         move |s, _| {
             crate::chat::thread_details_card::toggle_open(
                 s,
@@ -119,7 +123,7 @@ pub(crate) fn titlebar(s: &AppState, cx: &Cx<AppState>, theme: &theme::Theme) ->
     // 右面板关闭时标题栏右侧为 [线程详情][右面板切换][右侧窗口按钮]；展开时移入右面板 header。
     let mut trailing = Vec::new();
     if !s.right_panel_open {
-        trailing.push(thread_details_toggle(cx, theme));
+        trailing.push(thread_details_toggle(s, cx, theme));
         trailing.push(right_panel_toggle(s, theme));
         trailing.extend(caption_buttons(s, theme, true));
     }

@@ -11,7 +11,7 @@
 | 概念 | 唯一入口 | 使用点 |
 | --- | --- | --- |
 | 项目图标 | `t3_ui::project_tile::project_tile_named` / `project_tile_for`（颜色与 monogram 算法在 `t3_shared::project`） | Projects 按钮、Projects 菜单、侧边栏线程行 |
-| 面板切换按钮 | `sidebar_icon_button`（内部 `rune_kit::IconButton`，Ghost Large + 6pt 圆角/侧边栏 skin） | `sidebar-toggle`、`right-panel-toggle`、`titlebar-thread-details-toggle` |
+| 面板切换按钮 | `chrome::SidebarIconButton::build`（内部 `rune_kit::IconButton`，Ghost Large + 6pt 圆角/侧边栏 skin，`pressed` 态与 hover 同底色） | `sidebar-toggle`、`right-panel-toggle`、`titlebar-thread-details-toggle`、`sidebar-settings` |
 | 窗口三按钮 | `caption_buttons`（内部 `aa_ui_rune::window_buttons::caption_buttons`） | `sidebar-control` overlay（左侧）、titlebar、右面板 header（右侧） |
 | 设置区块标题行 | `t3_ui::settings::settings_section_with_title_action` | Environments 的 Map / List 两种视图 |
 | 设置操作按钮 | `t3_ui::settings::styled_action_button`（`action_button` / `env_action_button`） | SettingsRow 操作、Environments 行内按钮 |
@@ -45,8 +45,10 @@
   静态常量（`generic_close` → `GENERIC_CLOSE`、`chevron-down-1` → `CHEVRON_DOWN_1`），
   `Icon.name` 为文件 stem、`Icon.view` 从根 `<svg viewBox>` 或 `width` 解析；新增/删除 SVG
   无需手改图标清单，应用端直接使用生成常量名。
-- t3code 图标来自 `lucide-react v0.564.0` 的 `__iconNode`（`apps/web` 同款）；aacode 图标同样在
-  根资产目录，颜色统一为 `currentColor`。
+- t3code 图标来自 `lucide-react v0.564.0` 的 `__iconNode`（`apps/web` 同款），文件名用
+  kebab-case（如 `folder-open.svg` / `folder-plus.svg`），根级 `fill="none" stroke="currentColor"`；
+  aacode 的实心变体同样放根资产目录，但按 Lucide 命名加 `_filled` 后缀（如
+  `folder_open_filled.svg` → `icons::FOLDER_OPEN_FILLED`），两者不再共用同一文件名。
 - Rune `Icon.body` 都是完整的独立 SVG 文档（含根 `<svg>`、`xmlns`、`viewBox`），可直接预览；
   Lucide 图标的 `fill="none" stroke="currentColor" stroke-width="2" ...` 直接写在根 `<svg>` 上，
   不额外包一层 `<g>`。

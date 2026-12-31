@@ -26,6 +26,8 @@ def main() -> int:
     draft_hero_project_picker = "--draft-hero-project-picker" in sys.argv[1:]
     composer_send_enabled = "--composer-send-enabled" in sys.argv[1:]
     composer_model_picker = "--composer-model-picker" in sys.argv[1:]
+    composer_voice = "--composer-voice" in sys.argv[1:]
+    settings_voice = "--settings-voice" in sys.argv[1:]
     projects_menu = "--projects-menu" in sys.argv[1:]
     labs = "--labs" in sys.argv[1:]
     projects = "--projects" in sys.argv[1:]
@@ -612,6 +614,11 @@ def main() -> int:
             "Composer 缺少上游模型选择器按钮",
         )
         check(
+            by_key.get("composer-voice", {}).get("label") == "Start voice input"
+            and by_key["composer-voice"].get("role") == "button",
+            "Composer 缺少上游 Start voice input 按钮",
+        )
+        check(
             composer is not None
             and abs(composer["rect"][3] - 54.0) < 0.5
             and abs(composer.get("textStyle", {}).get("lineHeight", 0.0) - 22.75) < 0.1,
@@ -686,6 +693,7 @@ def main() -> int:
         or maintenance_demo
         or maintenance_background_demo
         or settings_chat
+        or settings_voice
         or settings_close
         or projects
         or projects_scope
@@ -979,6 +987,22 @@ def main() -> int:
             any(k.startswith("composer-model-picker-menu-option-") for k in by_key),
             "模型选择器弹层缺少模型选项",
         )
+    if composer_voice:
+        check(
+            "composer-voice-notice" in by_key
+            and any("invalid_command" in e.get("text", "") for e in elements),
+            "转写失败时应显示上游 ComposerSpeechNotice 错误行与 missing-model 原因",
+        )
+        check(
+            by_key.get("composer-voice", {}).get("label") == "Start voice input",
+            "失败后 voice 按钮应回到可重试的 Start voice input 状态",
+        )
+    if settings_voice:
+        check("settings-voice-page" in by_key, "缺少 Settings → Voice 页面")
+        check("voice-transcription-section" in by_key, "Voice 页缺少 Transcription 区块")
+        check("read-aloud-section" in by_key, "Voice 页缺少 Read aloud 区块")
+        check("settings-voice-language" in by_key, "Voice 页缺少 Language 选择器")
+        check("settings-voice-translate" in by_key, "Voice 页缺少 Translate to English 开关")
     if composer_send_enabled:
         check("composer" in by_key, "composer 输入框不存在")
         check("send" in by_key and by_key["send"]["role"] == "button", "缺少 Send 按钮")

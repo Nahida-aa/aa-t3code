@@ -1,10 +1,10 @@
 //! Composer 底部控件行（对齐上游 `ChatComposer.tsx` 的 `data-chat-composer-footer`）：
-//! 左侧 attach 按钮（paperclip），右侧模型选择器与主操作按钮。
+//! 左侧 attach 按钮（paperclip），右侧语音输入、模型选择器与主操作按钮。
 //!
-//! 上游的 voice 按钮以浏览器 `navigator.mediaDevices.getUserMedia` + `AudioWorkletNode`
-//! 为可用前提（`useEnvironmentSpeechInput.ts:776`）；Rune 原生端没有该能力，因此不渲染
-//! 永久禁用的死按钮。`ComposerStashBadge` 位于 composer 上方且仅在 `stashQueue.length > 0`
-//! 时出现（`ComposerStashBadge.tsx:11`），待 stash 队列投影接入后再补。
+//! 语音采集由 `rune::media::AudioInputStream` 提供，转写走 server `/api/voice/transcribe`；
+//! 上游浏览器端同样只负责 PCM 采集（`getUserMedia` + `AudioWorkletNode`），ASR 在 server/cloud。
+//! `ComposerStashBadge` 位于 composer 上方且仅在 `stashQueue.length > 0` 时出现
+//! （`ComposerStashBadge.tsx:11`），待 stash 队列投影接入后再补。
 
 use aa_ui_rune::icons;
 use rune::{Align, Cursor, El, Side, TextStyle, Tx, icon, row, text};
@@ -17,7 +17,7 @@ use crate::app::AppState;
 use crate::settings::send_settings_update;
 use crate::theme;
 
-use super::primary_action;
+use super::{primary_action, voice::voice_button};
 
 const CONTROL_H: f32 = 28.0;
 const ATTACH_ICON: f32 = 16.0;
@@ -120,6 +120,7 @@ pub(super) fn composer_footer(s: &AppState, theme: &theme::Theme) -> El {
                 .items_center()
                 .justify_end()
                 .gap(8.0)
+                .child(voice_button(s, p))
                 .child(model_button(s, p))
                 .child(primary_action(s, theme)),
         )

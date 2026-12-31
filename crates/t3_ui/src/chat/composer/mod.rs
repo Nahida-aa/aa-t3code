@@ -3,6 +3,7 @@
 
 mod footer;
 mod prompt_editor;
+pub(crate) mod voice;
 
 use aa_ui_rune::icons;
 use rune::{Cursor, El, Mods, Tx, col, icon, row};
@@ -35,7 +36,11 @@ pub(crate) fn composer(s: &AppState, theme: &theme::Theme, layer: &mut Vec<El>) 
         .child(prompt_editor(s, theme))
         .child(composer_footer(s, theme));
 
-    col().key("composer-dock").w_full().pb(6.0).child(surface)
+    let mut dock = col().key("composer-dock").w_full().pb(6.0);
+    if let Some(notice) = voice::voice_notice(s, p) {
+        dock = dock.child(notice);
+    }
+    dock.child(surface)
 }
 
 /// 上游 `ComposerPrimaryActions` 的发送按钮：`h-8 w-8 rounded-full`、

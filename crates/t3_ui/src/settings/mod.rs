@@ -15,6 +15,7 @@ mod projects;
 mod providers;
 pub mod scoped_settings;
 mod sharing_access;
+mod voice;
 
 pub(crate) use self::providers::{
     EnvironmentDraftRow, parse_refreshed_providers, sync_provider_auth_subscription,
@@ -79,6 +80,7 @@ pub enum SettingsNavSection {
     Projects,
     Environments,
     SharingAccess,
+    Voice,
     Maintenance,
     Labs,
     About,
@@ -94,6 +96,7 @@ impl SettingsNavSection {
             Self::Providers => "providers",
             Self::Projects => "projects",
             Self::SharingAccess => "access",
+            Self::Voice => "voice",
             Self::Maintenance => "maintenance",
             Self::Labs => "labs",
             Self::About => "about",
@@ -109,6 +112,7 @@ impl SettingsNavSection {
             Self::Providers => "Providers",
             Self::Projects => "Projects",
             Self::SharingAccess => "Sharing & access",
+            Self::Voice => "Voice",
             Self::Maintenance => "Maintenance",
             Self::Labs => "Labs",
             Self::About => "About",
@@ -124,6 +128,7 @@ impl SettingsNavSection {
             Self::Providers => &icons::BOT,
             Self::Projects => &icons::FOLDER_OPEN,
             Self::SharingAccess => &icons::SHIELD_CHECK,
+            Self::Voice => &icons::MIC,
             Self::Maintenance => &icons::WRENCH,
             Self::Labs => &icons::FLASK_CONICAL,
             Self::About => &icons::INFO_1,
@@ -145,6 +150,7 @@ impl SettingsNavSection {
             Self::SharingAccess => {
                 "sharing access clients pairing link approval preview tunnel permissions"
             }
+            Self::Voice => voice::SEARCH_TERMS,
             Self::Maintenance => {
                 "diagnostics maintenance status version platform protocol socket hostname cwd workspace client"
             }
@@ -163,6 +169,7 @@ pub(crate) const NAV_GROUPS: &[(Option<&str>, &[SettingsNavSection])] = &[
             SettingsNavSection::General,
             SettingsNavSection::Appearance,
             SettingsNavSection::Chat,
+            SettingsNavSection::Voice,
         ],
     ),
     (Some("Agents"), &[SettingsNavSection::Providers]),
@@ -592,6 +599,9 @@ pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mu
         SettingsNavSection::Chat => {
             body = body.child(chat::view(s, p));
         }
+        SettingsNavSection::Voice => {
+            body = body.child(voice::view(s, p));
+        }
         SettingsNavSection::Environments => {
             body = body.child(environments::view(s, p, overlays));
         }
@@ -727,6 +737,7 @@ pub fn build_dialog(s: &AppState, theme: &theme::Theme, layer: &mut Vec<El>) {
     env_more_menu(s, p, layer);
     display_select_menu(s, p, layer);
     chat::chat_select_menu(s, p, layer);
+    voice::voice_select_menu(s, p, layer);
     if s.settings_thread_details_menu_open {
         use rune::{Align, Side, Tx};
         use rune_kit::PopupList;
@@ -857,9 +868,14 @@ mod tests {
             &[
                 SettingsNavSection::General,
                 SettingsNavSection::Appearance,
-                SettingsNavSection::Chat
+                SettingsNavSection::Chat,
+                SettingsNavSection::Voice
             ]
         );
+        assert_eq!(SettingsNavSection::Voice.id(), "voice");
+        assert_eq!(SettingsNavSection::Voice.label(), "Voice");
+        assert_eq!(SettingsNavSection::Voice.icon().name, "mic");
+        assert!(section_matches(SettingsNavSection::Voice, "transcription"));
         assert_eq!(SettingsNavSection::Chat.id(), "chat");
         assert_eq!(SettingsNavSection::Chat.label(), "Chat");
         assert_eq!(SettingsNavSection::Chat.icon().name, "message-square-text");

@@ -6,7 +6,7 @@ use t3_shared::timeline::derive_timeline_rows;
 
 use crate::app::AppState;
 
-mod composer;
+pub(crate) mod composer;
 mod draft_hero;
 pub(crate) mod thread_details;
 mod timeline;

@@ -1510,8 +1510,6 @@
       `server.updateSettings` 的 `textGenerationModelSelection` patch）+ 发送按钮。
       `t3_shared::chat_settings` 补 `composer_model_label` / `composer_model_options` 与单测；
       `check_tree.py --new-thread` 补欢迎标题与 composer 不重叠且垂直居中断言。
-      上游 voice 按钮要求浏览器 `navigator.mediaDevices.getUserMedia` + `AudioWorkletNode`
-      （`useEnvironmentSpeechInput.ts:776`），Rune 原生端无此能力故不渲染永久禁用死按钮；
       `ComposerStashBadge` 仅在 `stashQueue.length > 0` 时出现，待 stash 队列投影后补。
 
 - [x] 按上游 `ThreadDetailsPanel.tsx` / `ThreadDetailsBlocks.tsx` 重构线程详情内容
@@ -1546,3 +1544,22 @@
       `Submit message` a11y 断言改用 `settings_modes` 门控，避免模态 dialog 的
       a11y modal mask 裁剪背景会话造成误报（`settings_min_width.json` 下拉 key
       同步为 `typography-interface-font-size-*`）。
+
+- [x] Composer voice 按钮与 Settings → Voice（2027-01-01）：
+      核实最新 Rune（`5f6a44b`）已含 `rune::media` / `rune-media-av` 的 `AudioInputStream`
+      与 `Recorder`（Linux 运行时 dlopen PulseAudio/PipeWire + ALSA fallback，macOS/Windows/Web
+      各有后端），且 `rune-speech` 只做 TTS、浏览器端上游也只做 PCM 采集
+      （`getUserMedia` + `AudioWorkletNode`），ASR 在 server/cloud
+      （`/api/voice/transcribe`、Apple Speech、OpenRouter）。据此新增
+      `t3_client::voice`：`GET /api/voice/status` 与 `POST /api/voice/transcribe`
+      （`u32 LE (metadata_len | 0x80000000)` + options JSON + s16le PCM）及纯函数编码单测；
+      `t3_ui::chat::composer::voice` 用 `AudioInputStream` 16 kHz mono `on_samples` 采集，
+      headless 退回 `open_silent`，停止后后台线程上传、mpsc 回传结果，对齐
+      `ComposerSpeechButton` 的 `Start voice input` / `Stop voice input` / `Transcribing…`
+      / `ComposerSpeechNotice` 错误行，转写成功插入 composer；
+      `t3_shared::prefs::VoicePrefs`（`UiPrefs.voice`）持久化识别选项并真实随请求上传。
+      Settings → Voice（`settings/voice/{mod,transcription,read_aloud}.rs`）接入
+      `SettingsNavSection::Voice`（Preferences 组），Transcription 显示真实
+      `/api/voice/status` 并接线 Language / Translate to English / Silence filtering /
+      Remove filler words；Read aloud 为显式占位（本客户端尚未启用 `rune/speech` TTS）。
+      同步 `justfile` 与 `check_tree.py` 的 `composer_voice` / `settings_voice` proof。

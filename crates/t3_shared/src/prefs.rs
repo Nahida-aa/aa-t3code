@@ -64,6 +64,54 @@ pub struct UiPrefs {
     pub thread_details: ThreadDetailsPrefs,
     /// Settings → Chat 的客户端设置（对齐上游 `ClientSettingsSchema` 的 Chat 字段）。
     pub chat: ChatSettingsPrefs,
+    /// Settings → Voice 的转写偏好（对齐 `SpeechTranscriptionOptions`）。
+    #[serde(default)]
+    pub voice: VoicePrefs,
+}
+
+/// `DEFAULT_CLIENT_SETTINGS` 中随每次 `/api/voice/transcribe` 上传的识别选项。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct VoicePrefs {
+    pub speech_language: String,
+    pub speech_translate_to_english: bool,
+    pub speech_remove_filler_words: bool,
+    pub speech_silence_filtering: bool,
+}
+
+impl Default for VoicePrefs {
+    fn default() -> Self {
+        Self {
+            speech_language: "auto".to_owned(),
+            speech_translate_to_english: false,
+            speech_remove_filler_words: true,
+            speech_silence_filtering: true,
+        }
+    }
+}
+
+impl VoicePrefs {
+    /// 与 `SpeechLanguage` 的合法值域对齐（常见语言 + `auto`）。
+    pub const LANGUAGES: &'static [(&'static str, &'static str)] = &[
+        ("auto", "Auto-detect"),
+        ("en", "English"),
+        ("zh", "Chinese"),
+        ("ja", "Japanese"),
+        ("ko", "Korean"),
+        ("es", "Spanish"),
+        ("fr", "French"),
+        ("de", "German"),
+    ];
+
+    pub fn validated(mut self) -> Self {
+        if !Self::LANGUAGES
+            .iter()
+            .any(|(code, _)| *code == self.speech_language)
+        {
+            self.speech_language = "auto".to_owned();
+        }
+        self
+    }
 }
 
 /// 上游 `ClientSettingsSchema` 中 Settings → Chat 的字段（客户端本地持久化，
@@ -174,6 +222,7 @@ impl Default for UiPrefs {
             timestamp_format: "locale".to_owned(),
             thread_details: ThreadDetailsPrefs::default(),
             chat: ChatSettingsPrefs::default(),
+            voice: VoicePrefs::default(),
         }
     }
 }
@@ -255,6 +304,7 @@ impl UiPrefs {
             },
             thread_details: self.thread_details.validated(),
             chat: self.chat.validated(),
+            voice: self.voice.validated(),
             ..self
         }
     }

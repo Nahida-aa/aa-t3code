@@ -26,6 +26,7 @@ use t3_contracts::settings::ClientSettings;
 use t3_contracts::{ProjectedTurnItem, ServerConfig, ShellStreamItem, TurnItem};
 use t3_protocol::ws_url;
 
+use crate::chat::composer::voice::{VoiceState, drain_voice_results, request_status};
 use crate::chat::timeline_minimap::MinimapState;
 use crate::prefs::{self, UiPrefs};
 use crate::settings;
@@ -92,6 +93,10 @@ pub(crate) struct ThreadRow {
 pub struct AppState {
     pub(crate) host: Box<dyn UiHost>,
     pub(crate) server_url: String,
+    /// 上游 `httpBaseUrl`：供语音 `/api/voice/*` 等 HTTP 端点复用。
+    pub(crate) http_origin: String,
+    /// 启动凭据（dev token / bootstrap credential），供已认证的 HTTP 端点使用。
+    pub(crate) credential: String,
     pub(crate) status: String,
     pub(crate) shell: ShellState,
     pub(crate) projects: Vec<ProjectRow>,
@@ -107,6 +112,10 @@ pub struct AppState {
     pub(crate) composer_model_picker_open: bool,
     /// 乐观显示的已选模型名，等待 server config 快照同步后由配置接管。
     pub(crate) composer_model_override: Option<String>,
+    /// Composer 语音输入状态机（`ComposerSpeechButton` / `/api/voice/transcribe`）。
+    pub(crate) voice: VoiceState,
+    /// Settings → Voice 的转写偏好（随每次 `/api/voice/transcribe` 上传）。
+    pub(crate) voice_prefs: t3_shared::prefs::VoicePrefs,
     pub(crate) sidebar_search: TextEdit,
     pub(crate) sidebar_open: bool,
     /// 已展开的侧边栏货架（默认只有 Working；Snoozed / Settled 对齐上游默认折叠）。
@@ -229,6 +238,7 @@ pub struct AppState {
     pub(crate) chat_file_link_open_target_select: rune_kit::SelectState,
     pub(crate) chat_tool_call_visibility_select: rune_kit::SelectState,
     pub(crate) chat_screen_reader_announcements_select: rune_kit::SelectState,
+    pub(crate) voice_language_select: rune_kit::SelectState,
     pub(crate) typography_interface_size_select: rune_kit::SelectState,
     pub(crate) typography_prompt_size_select: rune_kit::SelectState,
     pub(crate) typography_code_size_select: rune_kit::SelectState,
@@ -269,6 +279,14 @@ impl AppState {
             self.appearance_contrast,
             system_dark,
         )
+    }
+
+    /// 已连接环境且持有 token 时返回 `(httpBaseUrl, credential)`。
+    pub(crate) fn http_credentials(&self) -> Option<(String, String)> {
+        if self.http_origin.is_empty() || self.credential.is_empty() {
+            return None;
+        }
+        Some((self.http_origin.clone(), self.credential.clone()))
     }
 }
 
@@ -420,6 +438,11 @@ fn state_from_prefs(
     handle: Option<SupervisorHandle>,
     launch: Option<ConnectLaunch>,
 ) -> AppState {
+    let (http_origin, credential) = match launch.as_ref() {
+        Some(ConnectLaunch::Ticket { http_origin, .. }) => (http_origin.clone(), String::new()),
+        Some(ConnectLaunch::Token { http_origin, token }) => (http_origin.clone(), token.clone()),
+        None => (String::new(), String::new()),
+    };
     let (settings_open, settings_section, settings_search, server_info) = settings::default_state();
     let env_catalog = if rune::is_headless() {
         ConnectionCatalogDocument::default()
@@ -434,6 +457,8 @@ fn state_from_prefs(
     AppState {
         host,
         server_url,
+        http_origin,
+        credential,
         status,
         shell: ShellState::new(),
         projects: Vec::new(),
@@ -445,6 +470,8 @@ fn state_from_prefs(
         composer: TextEdit::default(),
         composer_model_picker_open: false,
         composer_model_override: None,
+        voice: VoiceState::default(),
+        voice_prefs: prefs.voice.clone(),
         sidebar_search: TextEdit::default(),
         sidebar_open: prefs.sidebar_open,
         expanded_shelves: vec![t3_shared::thread_status::SidebarSection::Working],
@@ -553,6 +580,7 @@ fn state_from_prefs(
         chat_file_link_open_target_select: rune_kit::SelectState::default(),
         chat_tool_call_visibility_select: rune_kit::SelectState::default(),
         chat_screen_reader_announcements_select: rune_kit::SelectState::default(),
+        voice_language_select: rune_kit::SelectState::default(),
         chat_advanced_open: false,
         chat_advanced_hover: false,
         typography_advanced_open: false,
@@ -615,6 +643,7 @@ pub(crate) fn persist_ui(s: &AppState) {
         timestamp_format: s.timestamp_format.clone(),
         thread_details: s.thread_details_prefs.clone(),
         chat: s.chat_prefs.clone(),
+        voice: s.voice_prefs.clone(),
     });
 }
 
@@ -827,6 +856,7 @@ fn drain_environment_pool(s: &mut AppState) -> bool {
 
 pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
+    changed |= drain_voice_results(s, tx);
     sync_environment_pool(s);
     changed |= drain_environment_pool(s);
     let Some(rx) = s.rx.take() else {
@@ -923,12 +953,15 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
     }
     s.rx = Some(rx);
     changed |= update_sidebar_clocks(s, now_ms());
+    if s.settings_open && s.settings_section == crate::settings::SettingsNavSection::Voice {
+        request_status(s);
+    }
     if s.settings_open && s.settings_section == crate::settings::SettingsNavSection::Providers {
         changed |= crate::settings::sync_provider_display_name(s);
         crate::settings::sync_provider_auth_subscription(s);
         crate::settings::sync_provider_environment(s);
     }
-    if s.rx.is_some() || s.env_pool_rx.is_some() {
+    if s.rx.is_some() || s.env_pool_rx.is_some() || s.voice.rx.is_some() {
         tx.wake_after(std::time::Duration::from_millis(POLL_MS));
     }
     changed

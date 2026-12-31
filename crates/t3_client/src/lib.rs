@@ -19,6 +19,7 @@ pub mod sidebar;
 pub mod state;
 pub mod supervisor;
 pub mod timeline;
+pub mod voice;
 
 pub use auth::{
     AuthError, SessionCredentials, discover_origin, fetch_http_shell_snapshot, mint_ws_ticket,

@@ -130,8 +130,11 @@ root
 - 悬停预览气泡（`TimelineMinimap.tsx:394-417`）：绘制在 `layer` 上避免被 gutter 裁切，
   `pin(main_x + 32, bubble_top)`、`w(320)`、`radius(12)`、`p(12)`、
   `surface_overlay/0.8` + `backdrop_blur(12)` + `border(1, p.border/0.65)` + `shadow`；
-  用户正文 14pt/500 单行截断，助手正文 14pt/400 最多 3 行，文本经
-  `timeline_minimap_preview_text` 折叠空白。
+  气泡为 `block` 垂直布局：用户正文 14pt/500 单行截断在上，助手正文
+  14pt/400 最多 3 行在下（有助手正文时按 63pt 高居中，单行时按 41.5pt 高居中，
+  对齐 `-translate-y-1/2`）；两行文本经 `timeline_minimap_preview_text` 去常见
+  Markdown markup（强调、行内代码、链接目标、标题/引用前缀、围栏标记）、折叠空白
+  并截断到 1500 字。
 - 交互：每条 `timeline-minimap-mark-{idx}` 为 `role("button")`，
   `.label(mark_label(item))` 取用户正文前 80 字 + 助手正文前 120 字；
   轨道上下为 `timeline-minimap-prev` / `timeline-minimap-next`（`CHEVRON_UP` / `CHEVRON_DOWN`），
@@ -165,8 +168,9 @@ root
    `timelineMinimapItems.ts:260-313`）：上游把命中区 `createPortal` 进 `scrollNode`、
    绘制层留在滚动容器外，避免 macOS 滚动回弹连带拖动；命中按钮用
    `before:-inset-y-1` 上下各扩 4pt，并支持 `passThrough` 拖拽穿透与 `onMouseButtonsReleased`
-   释放兜底。预览文本经 `resolveTimelineMinimapPreview` 去 Markdown markup、链接目标与 chip 还原；
-   本地为单层绘制、固定 12pt 命中区、`timeline_minimap_preview_text` 仅折叠空白与截断。
+   释放兜底。预览文本经 `resolveTimelineMinimapPreview` 用 Markdown HAST 还原纯文本与
+   chip/引用/composer 上下文；本地为单层绘制、固定 12pt 命中区，`timeline_minimap_preview_text`
+   已覆盖常见 Markdown 语法与空白折叠，但尚未解析 HAST/chip/citation 等结构化节点。
 
 ## 5. `composer`（`chat/composer.rs`）
 
@@ -210,5 +214,7 @@ root
   箭头中心相对条左缘 +4pt、与轨道两端各距 6pt。
 - `--minimap-hover`（`scripts/proof/minimap_hover.json`）移动指针到 `timeline-minimap-rail`，
   断言悬停时鱼眼从最小宽度展开到 24pt 激活条且高亮随条宽递进。
+- `--minimap-preview`（`scripts/proof/minimap_preview.json`）悬停首个条条，断言预览气泡
+  两行垂直排列且同 x、第一行是用户提问、第二行是去 Markdown 的助手回复。
 - `--timeline-demo` 场景未选中线程，标题栏当前标题为回退文案 `New Thread`；
   面包屑据此断言无项目段（见 `check_tree.py` 全局断言）。

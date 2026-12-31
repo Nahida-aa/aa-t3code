@@ -304,16 +304,78 @@ pub fn timeline_minimap_turn_in_view(
     turn_top <= visible_end && next_turn_top.is_none_or(|next| next > visible_start)
 }
 
-/// 预览气泡正文的纯文本化：折叠空白、截断到上游的 1500 字符上限。
-/// 上游 `resolveTimelineMinimapPreview` 还会去 Markdown markup / 链接目标 / 模型 chip；
-/// Rust 侧暂无 Markdown→HAST 解析，先做空白折叠与长度约束。
+/// 预览气泡正文的纯文本化：去常见 Markdown markup、折叠空白、截断到上游的 1500 字符上限。
+/// 对齐上游 `timelineMinimapItems.ts` 的 `markdownMinimapPreview` / `markdownPlainText`
+/// 常见情形（强调、行内代码、链接目标、标题/引用前缀、围栏标记）；完整 HAST/chip 还原
+/// 需 Markdown 解析器，暂未接入。
 pub fn timeline_minimap_preview_text(text: &str) -> Option<String> {
-    let compact: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut out = String::with_capacity(text.len());
+    let mut in_fence = false;
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_fence = !in_fence;
+            continue;
+        }
+        let line = trimmed
+            .trim_start_matches(['>', '#', '-', '*'])
+            .trim_start();
+        if in_fence {
+            out.push_str(line);
+        } else {
+            out.push_str(&strip_inline_markdown(line));
+        }
+        out.push(' ');
+    }
+    let compact: String = out.split_whitespace().collect::<Vec<_>>().join(" ");
     if compact.is_empty() {
         None
     } else {
         Some(compact.chars().take(1500).collect())
     }
+}
+
+fn strip_inline_markdown(line: &str) -> String {
+    let chars: Vec<char> = line.chars().collect();
+    let mut out = String::with_capacity(line.len());
+    let mut i = 0;
+    while i < chars.len() {
+        // 链接/图片 `[label](target)` → `label`（图片 alt 同理）。
+        if chars[i] == '!' && chars.get(i + 1) == Some(&'[') {
+            i += 1;
+        }
+        if chars[i] == '[' {
+            let link = (i + 1..chars.len())
+                .find(|&j| chars[j] == ']')
+                .filter(|&close| chars.get(close + 1) == Some(&'('))
+                .and_then(|close| {
+                    (close + 2..chars.len())
+                        .find(|&j| chars[j] == ')')
+                        .map(|end| (close, end))
+                });
+            if let Some((close, end)) = link {
+                out.extend(&chars[i + 1..close]);
+                i = end + 1;
+                continue;
+            }
+        }
+        // 行内代码 `` `code` `` → `code`；强调 `**text**` / `__text__` / `*text*` → `text`。
+        let marker = matches!(chars[i], '`' | '*' | '_').then_some(chars[i]);
+        if let Some(m) = marker {
+            let width = usize::from(chars.get(i + 1) == Some(&m)) + 1;
+            let close_start = i + width;
+            let close = (close_start..chars.len())
+                .find(|&j| chars[j] == m && (width == 1 || chars.get(j + 1) == Some(&m)));
+            if let Some(end) = close {
+                out.extend(&chars[close_start..end]);
+                i = end + width;
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
 }
 
 fn is_streaming(item: &TurnItem) -> bool {
@@ -612,10 +674,23 @@ mod tests {
     }
 
     #[test]
-    fn minimap_preview_text_folds_whitespace_and_drops_empty() {
+    fn minimap_preview_text_strips_markdown_and_folds_whitespace() {
         assert_eq!(
             timeline_minimap_preview_text("  hello\n\n  world  ").as_deref(),
             Some("hello world")
+        );
+        assert_eq!(
+            timeline_minimap_preview_text("先看 **timeline** 的行分类，再补测试。").as_deref(),
+            Some("先看 timeline 的行分类，再补测试。")
+        );
+        assert_eq!(
+            timeline_minimap_preview_text("见 [docs](https://example.com) 与 `cargo check`")
+                .as_deref(),
+            Some("见 docs 与 cargo check")
+        );
+        assert_eq!(
+            timeline_minimap_preview_text("# Title\n> *quoted*").as_deref(),
+            Some("Title quoted")
         );
         assert_eq!(timeline_minimap_preview_text(" \n\t "), None);
     }

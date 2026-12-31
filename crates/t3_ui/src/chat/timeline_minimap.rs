@@ -13,7 +13,7 @@
 //!   `TIMELINE_MINIMAP_MIN_ITEMS` 阈值）。
 
 use aa_ui_rune::icons;
-use rune::{Color, El, Icon, PointerEvent, ScrollPos, TextStyle, Tx, el, icon, row, text};
+use rune::{Color, El, Icon, PointerEvent, ScrollPos, TextStyle, Tx, col, el, icon, row, text};
 use t3_shared::timeline::{
     TimelineMinimapItem, TimelineRow, derive_timeline_minimap_items, timeline_minimap_mark_count,
     timeline_minimap_mark_index, timeline_minimap_mark_top, timeline_minimap_preview_text,
@@ -48,8 +48,9 @@ const PREVIEW_RADIUS: f32 = 12.0;
 const PREVIEW_PADDING: f32 = 12.0;
 const PREVIEW_GLASS_BLUR: f32 = 12.0;
 const PREVIEW_GLASS_OPACITY: f32 = 0.8;
-/// 气泡单行时约 41.5pt 高，上游 `-translate-y-1/2` 按自身高度居中。
-const PREVIEW_HALF_HEIGHT: f32 = 20.75;
+/// 上游 `-translate-y-1/2` 按气泡自身高度居中：单行约 41.5pt、双行约 63pt。
+const PREVIEW_HALF_HEIGHT_ONE_LINE: f32 = 20.75;
+const PREVIEW_HALF_HEIGHT_TWO_LINE: f32 = 31.5;
 /// 上游 `chat-view` 的 `px(12)`：painted 层从主列左缘起算，需抵消 gutter 的左侧内边距。
 const CHAT_PAD: f32 = 12.0;
 
@@ -282,9 +283,16 @@ pub(crate) fn timeline_minimap(
             .and_then(timeline_minimap_preview_text);
         let top_percent = timeline_minimap_mark_top(hover_idx, item_count, 1.0);
         // 上游 `top: activeTopPercent%` 相对 rail 高度，气泡中心 `-translate-y-1/2`。
-        let bubble_top = titlebar_h + (timeline_viewport_h - rail_h) / 2.0 + rail_h * top_percent
-            - PREVIEW_HALF_HEIGHT;
-        let bubble = el()
+        let bubble_center =
+            titlebar_h + (timeline_viewport_h - rail_h) / 2.0 + rail_h * top_percent;
+        let bubble_top = bubble_center
+            - if assistant_text.is_some() {
+                PREVIEW_HALF_HEIGHT_TWO_LINE
+            } else {
+                PREVIEW_HALF_HEIGHT_ONE_LINE
+            };
+        // 上游是 `block` 垂直布局：用户正文在上（单行截断），助手正文在下（最多 3 行）。
+        let bubble = col()
             .key("timeline-minimap-preview")
             .pin(Some(main_x + PREVIEW_LEFT), Some(bubble_top), None, None)
             .w(PREVIEW_WIDTH)

@@ -65,6 +65,7 @@ def main() -> int:
     general_select_open = "--general-select-open" in sys.argv[1:]
     timeline_demo = "--timeline-demo" in sys.argv[1:]
     minimap_hover = "--minimap-hover" in sys.argv[1:]
+    minimap_preview = "--minimap-preview" in sys.argv[1:]
     minimap_inview = "--minimap-inview" in sys.argv[1:]
     minimap_nav_hover = "--minimap-nav-hover" in sys.argv[1:]
     provider_demo = "--providers-demo" in sys.argv[1:]
@@ -1964,6 +1965,28 @@ def main() -> int:
                 preview["fill"] == "#111111cc",
                 f"预览气泡应为 dropdown-glass 表面: {preview['fill']}",
             )
+    if minimap_preview:
+        preview = by_key.get("timeline-minimap-preview")
+        check(preview is not None, "悬停首轮次后应显示预览气泡")
+        if preview is not None:
+            preview_lines = [
+                e for e in elements
+                if e.get("path", "").startswith(f"{preview['path']}/#")
+                and e.get("text")
+            ]
+            check(
+                len(preview_lines) == 2
+                and preview_lines[0]["rect"][1] + preview_lines[0]["rect"][3]
+                    <= preview_lines[1]["rect"][1] + 0.5
+                and abs(preview_lines[0]["rect"][0] - preview_lines[1]["rect"][0]) < 0.5,
+                "预览气泡应垂直排列用户正文与助手正文（上游 block 布局）",
+            )
+            check(
+                "帮我检查 timeline" in preview_lines[0]["text"]
+                and "先看 timeline 的行分类" in preview_lines[1]["text"]
+                and "**" not in preview_lines[1]["text"],
+                f"预览气泡应显示用户提问与去 Markdown 的助手回复: {[l['text'] for l in preview_lines]}",
+            )
         prev_icon = next((e for e in elements if e.get("path", "").endswith("/timeline-minimap-prev/#0")), None)
         check(
             prev_icon is not None and prev_icon.get("opacity") == 1.0,
@@ -2054,6 +2077,7 @@ def main() -> int:
             (appearance_thread_details, " + Appearance Thread details 设置项"),
             (timeline_demo, " + 时间线分类与 minimap"),
             (minimap_hover, " + minimap 悬停鱼眼"),
+            (minimap_preview, " + minimap 悬停预览内容"),
             (minimap_inview, " + minimap 视口高亮"),
             (minimap_nav_hover, " + minimap 箭头悬停"),
             (provider_demo, " + Providers 设置"),

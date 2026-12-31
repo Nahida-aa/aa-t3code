@@ -38,9 +38,10 @@
 - [ ] **minimap 剩余样式与交互细节**（明细见 `components.md` §4.1）：
       150ms 过渡与 focus ring、非持久 gutter 的精细指针淡入档位、
       `TIMELINE_MINIMAP_TARGET_OFFSET = 24` 跳转余量与键盘导航、
-      绘制/命中分层与 `resolveTimelineMinimapPreview` 的 Markdown 纯文本化。
-      悬停预览气泡、箭头 hover 显隐与 `data-pressed`、离散颜色档与 `data-in-view` 前景高亮、
-      轨道高度动态上限与 strip 合并、滚动可见轮次驱动的 `currentIndex` 已实现。
+      绘制/命中分层与 `resolveTimelineMinimapPreview` 的完整 HAST/chip/citation 还原。
+      悬停预览气泡（垂直用户/助手两行、常见 Markdown 纯文本化）、箭头 hover 显隐与
+      `data-pressed`、离散颜色档与 `data-in-view` 前景高亮、轨道高度动态上限与 strip 合并、
+      滚动可见轮次驱动的 `currentIndex` 已实现。
 - [ ] **分享/访客/只读会话**：`GuestShareControls`、`ChatGptSharingControl`、
       `ReadOnlyThreadTimeline`、`ReadOnlyComposerBar`、`LinkedThreadPage` / `SideThreadPane`。
 - [ ] **MCP / 画布 / 语音 / 自动化**：`McpAppFrame`、`McpSignIn*`、

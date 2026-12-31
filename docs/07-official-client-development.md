@@ -1444,3 +1444,22 @@
       的 `runId` / `phase` 投影接入后再补。补 `check_tree.py` 的卡片圆角、32pt 圆形按钮、
       英文占位/无文字 Send 与可发送底色断言，以及 `t3_shared` / `t3_client` / `t3_ui`
       多项单测。
+
+- [x] Appearance 对齐上游 `Color scheme` / `Themes` 双 `<h3>` 标题（2027-01-01）：
+      上游 `AppearanceSettingsPanel.tsx:161` 为 `variant="plain" hideTitle` 的单个 section，
+      内部 `ThemeSettings.tsx:881,890` 以两个并列的 16pt/600 `<h3>` 呈现 `Color scheme` 与
+      `Themes`（对应 `settingsSearch.ts:379,387` 两个搜索项）。此前 Rust 侧误加外层
+      `Colors & themes` 大标题并把两者降为 `settings_row` label（含多余 description/status），
+      现移除大标题与两行 label，改为 `appearance-color-scheme-heading` 与
+      `appearance-themes-heading` 两个 `SECTION_TITLE` 同级子标题；
+      `color_scheme::section` 由 `themes::section` 组合。同步 `check_tree.py` 的标题断言与
+      `docs/t3code/settings/appearance/components.md`。
+
+- [x] 线程详情分层：`card.rs` / `panel.rd`（2027-01-01）：按上游 `ThreadDetailsCard.tsx` 与
+      `ThreadDetailsPanel.tsx` 拆成容器与内容两层。`t3_shared::thread_details` 新增
+      `ThreadDetailsDensity` 与 `resolve_card_density`（对齐 `threadDetailsCardLayout.ts`
+      的 full/compact/essential 三档判定）并补单测；`chat/thread_details/card.rs` 负责
+      密度计算、玻璃卡片/滚动、内联 `<aside>` 与 popover 双形态及 popover 高度
+      `container.height - 52`；`chat/thread_details/panel.rd` 负责按密度注入区块、
+      `Choose what to show` 菜单与持久化。`chat/mod.rs` 与 `thread_details/mod.rs`
+      统一接线，`app.rs` / `chrome/titlebar.rs` 指向新模块。

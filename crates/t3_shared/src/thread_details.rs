@@ -597,6 +597,27 @@ pub struct UsageBar {
     pub tick_percent: Option<i64>,
 }
 
+/// 上游 `ThreadDetailsCard` 的三档密度：`full` / `compact` / `essential`。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ThreadDetailsDensity {
+    #[default]
+    Full,
+    Compact,
+    Essential,
+}
+
+/// 对齐上游 `threadDetailsCardLayout.ts:6-13` 的 `resolveThreadDetailsCardDensity`。
+pub fn resolve_card_density(height: f32, content_heights: (f32, f32)) -> ThreadDetailsDensity {
+    let (full, compact) = content_heights;
+    if full == 0.0 || full <= height {
+        ThreadDetailsDensity::Full
+    } else if compact == 0.0 || compact <= height {
+        ThreadDetailsDensity::Compact
+    } else {
+        ThreadDetailsDensity::Essential
+    }
+}
+
 /// 线程详情项可见性/顺序的持久化模型（并入 `UiPrefs`）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -641,6 +662,30 @@ mod tests {
         assert_eq!(placement.width, 280.0);
         assert_eq!(placement.y, 12.0);
         assert_eq!(placement.height, 676.0);
+    }
+
+    #[test]
+    fn card_density_follows_upstream_measurement_thresholds() {
+        assert_eq!(
+            resolve_card_density(400.0, (0.0, 0.0)),
+            ThreadDetailsDensity::Full
+        );
+        assert_eq!(
+            resolve_card_density(400.0, (400.0, 200.0)),
+            ThreadDetailsDensity::Full
+        );
+        assert_eq!(
+            resolve_card_density(400.0, (401.0, 200.0)),
+            ThreadDetailsDensity::Compact
+        );
+        assert_eq!(
+            resolve_card_density(400.0, (401.0, 400.0)),
+            ThreadDetailsDensity::Compact
+        );
+        assert_eq!(
+            resolve_card_density(400.0, (401.0, 401.0)),
+            ThreadDetailsDensity::Essential
+        );
     }
 
     #[test]

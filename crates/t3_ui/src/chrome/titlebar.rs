@@ -96,7 +96,7 @@ fn thread_breadcrumb(s: &AppState, theme: &theme::Theme) -> El {
 /// 复用面板切换按钮的唯一构造器 `sidebar_icon_button`，与 `right-panel-toggle` 同源。
 fn thread_details_toggle(s: &AppState, cx: &Cx<AppState>, theme: &theme::Theme) -> El {
     let (viewport_w, viewport_h) = cx.window_size();
-    let inline = crate::chat::thread_details_card::is_inline_mode(s, viewport_w, viewport_h);
+    let inline = crate::chat::thread_details::is_inline_mode(s, viewport_w, viewport_h);
     SidebarIconButton {
         key: "titlebar-thread-details-toggle",
         glyph: &aa_ui_rune::icons::SQUARE_MENU,
@@ -106,11 +106,11 @@ fn thread_details_toggle(s: &AppState, cx: &Cx<AppState>, theme: &theme::Theme) 
     .build(
         theme.sidebar,
         &theme.palette,
-        crate::chat::thread_details_card::is_open(s, inline),
+        crate::chat::thread_details::is_open(s, inline),
         move |s, _| {
-            crate::chat::thread_details_card::toggle_open(
+            crate::chat::thread_details::toggle_open(
                 s,
-                crate::chat::thread_details_card::is_inline_mode(s, viewport_w, viewport_h),
+                crate::chat::thread_details::is_inline_mode(s, viewport_w, viewport_h),
             )
         },
     )

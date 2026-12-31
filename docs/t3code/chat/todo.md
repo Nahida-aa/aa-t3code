@@ -35,8 +35,14 @@
 - [ ] **消息行交互与富展示**：上游 `MessagesTimeline.tsx` 含工作项折叠/展开、
       Markdown 文件/线程/引用 chip、代码块复制、diff/终端/命令输出面板、
       消息操作菜单、选中工具栏、流式停止与复制快照。
-- [ ] **滚动定位偏移与 minimap 悬停预览**：`TIMELINE_MINIMAP_TARGET_OFFSET = 24`、
-      指针 hover 预览气泡（鱼眼变宽与渐进高亮已实现）、`data-in-view` 前景高亮与精细指针模式限制。
+- [ ] **minimap 剩余样式与交互细节**（明细见 `components.md` §4.1）：
+      指针悬停预览气泡（`dropdown-glass`、`w-80`、`rounded-xl p-3`、用户正文单行 + 助手 3 行）、
+      导航箭头 hover/focus 显隐与 `data-pressed` 态（上游 20pt 按钮 / 12pt icon）、
+      `data-in-view` 的 `foreground/55` 前景高亮与离散颜色档、`TIMELINE_MINIMAP_TARGET_OFFSET = 24`
+      与滚动可见范围驱动的 `currentIndex`、轨道高度动态上限与 strip 合并
+      （`resolveTimelineMinimapMarkCount`）、非持久 gutter 的精细指针淡入档位与 focus ring、
+      绘制/命中分层与 `resolveTimelineMinimapPreview` 的 Markdown 纯文本化。
+      鱼眼变宽与渐进高亮已实现。
 - [ ] **分享/访客/只读会话**：`GuestShareControls`、`ChatGptSharingControl`、
       `ReadOnlyThreadTimeline`、`ReadOnlyComposerBar`、`LinkedThreadPage` / `SideThreadPane`。
 - [ ] **MCP / 画布 / 语音 / 自动化**：`McpAppFrame`、`McpSignIn*`、

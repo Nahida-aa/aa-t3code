@@ -4,7 +4,18 @@
 //! - 每个逻辑写操作固定一个 `commandId`，server 按 receipt 去重；
 //! - 重连只恢复订阅，不自动重放 mutation；只有显式重试才复用同一个 `commandId`。
 
+use serde::Serialize;
 use serde_json::{Value, json};
+
+use t3_contracts::provider::{ProviderInstanceMutation, ServerProviderUpdateInput};
+use t3_contracts::provider_setup::{
+    ChatGptHandoffInput, ChatGptImportProfileInput, ChatGptReconnectProfileInput,
+    ProviderAuthCancelInput, ProviderAuthCompleteInput, ProviderAuthRemoveMethodInput,
+    ProviderAuthRespondInput, ProviderAuthStartInput, ProviderInstallCancelInput,
+    ProviderSetupInput,
+};
+use t3_contracts::secret_reference::SecretReference;
+use t3_contracts::server_settings::ServerSettingsPatch;
 
 pub const DISPATCH_COMMAND: &str = "orchestration.dispatchCommand";
 /// 更新 server settings / provider instance（对齐 t3code `WS_METHODS.serverUpdateSettings`）。
@@ -15,6 +26,97 @@ pub const PROVIDER_AUTH_SUBSCRIBE: &str = "provider.auth.subscribe";
 pub const START_PROVIDER_AUTH: &str = "provider.auth.start";
 pub const LOGOUT_PROVIDER_AUTH: &str = "provider.auth.logout";
 pub const CANCEL_PROVIDER_AUTH: &str = "provider.auth.cancel";
+pub const PROVIDER_AUTH_RESPOND: &str = "provider.auth.respond";
+pub const PROVIDER_AUTH_COMPLETE: &str = "provider.auth.complete";
+pub const PROVIDER_AUTH_REMOVE_METHOD: &str = "provider.auth.removeMethod";
+pub const PROVIDER_INSTALL_SUBSCRIBE: &str = "provider.install.subscribe";
+pub const PROVIDER_INSTALL_START: &str = "provider.install.start";
+pub const PROVIDER_INSTALL_CANCEL: &str = "provider.install.cancel";
+pub const PROVIDER_INSTALL_REMOVE: &str = "provider.install.remove";
+pub const SERVER_UPDATE_PROVIDER: &str = "server.updateProvider";
+pub const SERVER_CHECK_SECRET_SOURCE: &str = "server.checkSecretSource";
+pub const PROVIDER_CHATGPT_RECONNECT_PROFILE: &str = "provider.chatgpt.reconnect-profile";
+pub const PROVIDER_CHATGPT_IMPORT_PROFILE: &str = "provider.chatgpt.import-profile";
+pub const PROVIDER_CHATGPT_HANDOFF_SUBSCRIBE: &str = "provider.chatgpt.handoff.subscribe";
+pub const SERVER_SEARCH_ACP_REGISTRY: &str = "server.searchAcpRegistry";
+pub const SERVER_PREPARE_ACP_REGISTRY_AGENT: &str = "server.prepareAcpRegistryAgent";
+pub const SERVER_UNINSTALL_ACP_REGISTRY_MANAGED_BINARY: &str =
+    "server.uninstallAcpRegistryManagedBinary";
+pub const SERVER_ACCEPT_ACP_REGISTRY_URL_AUTH: &str = "server.acceptAcpRegistryUrlAuth";
+pub const SERVER_LIST_ACP_REGISTRY_SESSIONS: &str = "server.listAcpRegistrySessions";
+pub const SERVER_IMPORT_ACP_REGISTRY_SESSION: &str = "server.importAcpRegistrySession";
+pub const SERVER_DELETE_ACP_REGISTRY_SESSION: &str = "server.deleteAcpRegistrySession";
+pub const SERVER_LIST_ACP_REGISTRY_PROVIDERS: &str = "server.listAcpRegistryProviders";
+pub const SERVER_SET_ACP_REGISTRY_PROVIDER: &str = "server.setAcpRegistryProvider";
+pub const SERVER_DISABLE_ACP_REGISTRY_PROVIDER: &str = "server.disableAcpRegistryProvider";
+pub const SERVER_LOGOUT_ACP_REGISTRY: &str = "server.logoutAcpRegistry";
+
+fn to_payload<T: Serialize>(value: &T) -> Value {
+    serde_json::to_value(value).expect("serialize RPC payload")
+}
+
+/// `server.updateSettings` 载荷；`mutation` 用于单实例创建/更新/移除，避免整 map 覆盖。
+pub fn update_settings_payload(
+    patch: &ServerSettingsPatch,
+    mutation: Option<&ProviderInstanceMutation>,
+) -> Value {
+    let mut payload = serde_json::Map::new();
+    payload.insert("patch".into(), to_payload(patch));
+    if let Some(mutation) = mutation {
+        payload.insert("providerInstanceMutation".into(), to_payload(mutation));
+    }
+    Value::Object(payload)
+}
+
+pub fn provider_setup_payload(instance_id: &str) -> Value {
+    to_payload(&ProviderSetupInput {
+        instance_id: instance_id.to_owned(),
+    })
+}
+
+pub fn provider_update_payload(input: &ServerProviderUpdateInput) -> Value {
+    to_payload(input)
+}
+
+pub fn provider_auth_start_payload(input: &ProviderAuthStartInput) -> Value {
+    to_payload(input)
+}
+
+pub fn provider_auth_respond_payload(input: &ProviderAuthRespondInput) -> Value {
+    to_payload(input)
+}
+
+pub fn provider_auth_complete_payload(input: &ProviderAuthCompleteInput) -> Value {
+    to_payload(input)
+}
+
+pub fn provider_auth_remove_method_payload(input: &ProviderAuthRemoveMethodInput) -> Value {
+    to_payload(input)
+}
+
+pub fn provider_auth_cancel_payload(input: &ProviderAuthCancelInput) -> Value {
+    to_payload(input)
+}
+
+pub fn provider_install_cancel_payload(input: &ProviderInstallCancelInput) -> Value {
+    to_payload(input)
+}
+
+pub fn chatgpt_reconnect_profile_payload(input: &ChatGptReconnectProfileInput) -> Value {
+    to_payload(input)
+}
+
+pub fn chatgpt_import_profile_payload(input: &ChatGptImportProfileInput) -> Value {
+    to_payload(input)
+}
+
+pub fn chatgpt_handoff_payload(input: &ChatGptHandoffInput) -> Value {
+    to_payload(input)
+}
+
+pub fn check_secret_source_payload(source: &SecretReference) -> Value {
+    json!({ "source": source })
+}
 
 /// 生成一个 UUID v4 风格的 `commandId`（无需额外依赖）。
 pub fn new_command_id() -> String {
@@ -99,5 +201,83 @@ mod tests {
         assert_eq!(payload["creationSource"], "web");
         assert_eq!(payload["attachments"], json!([]));
         assert_eq!(payload["dispatchMode"]["type"], "start_immediately");
+    }
+
+    #[test]
+    fn update_settings_payload_includes_typed_patch_and_mutation() {
+        let patch = ServerSettingsPatch {
+            auto_update_providers: Some(true),
+            ..Default::default()
+        };
+        let mutation = ProviderInstanceMutation::Remove {
+            instance_id: "work".into(),
+        };
+        let payload = update_settings_payload(&patch, Some(&mutation));
+        assert_eq!(payload["patch"]["autoUpdateProviders"], true);
+        assert_eq!(payload["providerInstanceMutation"]["operation"], "remove");
+        assert_eq!(payload["providerInstanceMutation"]["instanceId"], "work");
+        let without = update_settings_payload(&patch, None);
+        assert!(without.get("providerInstanceMutation").is_none());
+    }
+
+    #[test]
+    fn provider_payloads_match_upstream_shapes() {
+        assert_eq!(
+            provider_setup_payload("codex"),
+            json!({ "instanceId": "codex" })
+        );
+        let update = provider_update_payload(&ServerProviderUpdateInput {
+            provider: "codex".into(),
+            target_version: Some("0.60.0".into()),
+            instance_id: Some("work".into()),
+        });
+        assert_eq!(
+            update,
+            json!({
+                "provider": "codex",
+                "targetVersion": "0.60.0",
+                "instanceId": "work"
+            })
+        );
+        assert_eq!(
+            check_secret_source_payload(&SecretReference::new("vault", "op://k")),
+            json!({ "source": { "provider": "vault", "reference": "op://k" } })
+        );
+        let cancel = provider_auth_cancel_payload(&ProviderAuthCancelInput {
+            instance_id: "codex".into(),
+            flow_id: "flow-1".into(),
+        });
+        assert_eq!(cancel["flowId"], "flow-1");
+        let install_cancel = provider_install_cancel_payload(&ProviderInstallCancelInput {
+            instance_id: "codex".into(),
+            operation_id: "op-1".into(),
+        });
+        assert_eq!(install_cancel["operationId"], "op-1");
+    }
+
+    #[test]
+    fn rpc_method_constants_match_upstream_names() {
+        assert_eq!(PROVIDER_AUTH_RESPOND, "provider.auth.respond");
+        assert_eq!(PROVIDER_AUTH_COMPLETE, "provider.auth.complete");
+        assert_eq!(PROVIDER_AUTH_REMOVE_METHOD, "provider.auth.removeMethod");
+        assert_eq!(PROVIDER_INSTALL_SUBSCRIBE, "provider.install.subscribe");
+        assert_eq!(PROVIDER_INSTALL_START, "provider.install.start");
+        assert_eq!(PROVIDER_INSTALL_CANCEL, "provider.install.cancel");
+        assert_eq!(PROVIDER_INSTALL_REMOVE, "provider.install.remove");
+        assert_eq!(SERVER_UPDATE_PROVIDER, "server.updateProvider");
+        assert_eq!(SERVER_CHECK_SECRET_SOURCE, "server.checkSecretSource");
+        assert_eq!(
+            PROVIDER_CHATGPT_RECONNECT_PROFILE,
+            "provider.chatgpt.reconnect-profile"
+        );
+        assert_eq!(
+            PROVIDER_CHATGPT_IMPORT_PROFILE,
+            "provider.chatgpt.import-profile"
+        );
+        assert_eq!(
+            PROVIDER_CHATGPT_HANDOFF_SUBSCRIBE,
+            "provider.chatgpt.handoff.subscribe"
+        );
+        assert_eq!(SERVER_SEARCH_ACP_REGISTRY, "server.searchAcpRegistry");
     }
 }

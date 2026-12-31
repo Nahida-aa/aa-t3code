@@ -7,8 +7,11 @@
 
 pub mod background_activity;
 pub mod environment;
+pub mod managed_policy;
+pub mod model;
 pub mod provider;
 pub mod provider_setup;
+pub mod secret_reference;
 pub mod server_settings;
 pub mod settings;
 

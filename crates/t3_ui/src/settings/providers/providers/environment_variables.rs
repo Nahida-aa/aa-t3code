@@ -2,11 +2,15 @@
 //! 读取/编辑 instance.environment（name/value/sensitive/secret 引用保留），
 //! 通过 `providerInstanceMutation` upsert 写回。
 
+use std::collections::HashSet;
+
 use rune::tok::type_;
 use rune::{El, TextEdit, Tx, col, row, text, text_input};
 use rune_kit::IconButton;
-use serde_json::Value;
-use t3_contracts::provider::ProviderInstanceConfig;
+use t3_contracts::provider::{
+    ProviderInstanceConfig, ProviderInstanceEnvironmentValue, ProviderInstanceEnvironmentVariable,
+};
+use t3_shared::provider_environment::provider_environment_variable_name;
 
 use super::appearance::persist_instance;
 use crate::app::AppState;
@@ -22,109 +26,95 @@ pub struct EnvironmentDraftRow {
     pub value: TextEdit,
     pub sensitive: bool,
     pub redacted: bool,
-    pub original: Value,
+    pub original_name: Option<String>,
+    pub original: Option<ProviderInstanceEnvironmentVariable>,
 }
 
-pub(super) fn environment_entries(instance: Option<&ProviderInstanceConfig>) -> Vec<Value> {
-    instance
-        .and_then(|instance| instance.extra.get("environment"))
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default()
-}
-
-fn draft_from_entry(entry: &Value) -> Option<EnvironmentDraftRow> {
-    let name = entry.get("name")?.as_str()?.to_owned();
-    let redacted = entry
-        .get("valueRedacted")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
-        || entry.get("secret").is_some();
-    let value = if redacted {
-        String::new()
-    } else {
-        entry
-            .get("value")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned()
+fn draft_from_variable(variable: &ProviderInstanceEnvironmentVariable) -> EnvironmentDraftRow {
+    let redacted = variable.value_redacted == Some(true)
+        || matches!(variable.value, ProviderInstanceEnvironmentValue::Secret(_));
+    let name = variable.name.clone();
+    let stored_value = match &variable.value {
+        ProviderInstanceEnvironmentValue::String(value) if !redacted => value.clone(),
+        _ => String::new(),
     };
     let mut name_edit = TextEdit::default();
     name_edit.insert(&name);
     let mut value_edit = TextEdit::default();
-    value_edit.insert(&value);
-    Some(EnvironmentDraftRow {
+    value_edit.insert(&stored_value);
+    EnvironmentDraftRow {
         name: name_edit,
         value: value_edit,
-        sensitive: entry
-            .get("sensitive")
-            .and_then(Value::as_bool)
-            .unwrap_or(redacted),
+        sensitive: variable.sensitive || redacted,
         redacted,
-        original: entry.clone(),
-    })
+        original_name: Some(variable.name.clone()),
+        original: Some(variable.clone()),
+    }
 }
 
 pub(super) fn drafts_from_instance(
     instance: Option<&ProviderInstanceConfig>,
 ) -> Vec<EnvironmentDraftRow> {
-    environment_entries(instance)
+    instance
+        .and_then(|instance| instance.environment.as_deref())
+        .unwrap_or_default()
         .iter()
-        .filter_map(draft_from_entry)
+        .map(draft_from_variable)
         .collect()
 }
 
 fn instance_with_environment(
     existing: Option<&ProviderInstanceConfig>,
     driver: &str,
-    entries: Vec<Value>,
+    entries: Vec<ProviderInstanceEnvironmentVariable>,
 ) -> ProviderInstanceConfig {
     let mut next = existing
         .cloned()
         .unwrap_or_else(|| ProviderInstanceConfig::new(driver));
-    if entries.is_empty() {
-        next.extra.remove("environment");
-    } else {
-        next.extra
-            .insert("environment".into(), Value::Array(entries));
-    }
+    next.environment = (!entries.is_empty()).then_some(entries);
     next
 }
 
-fn valid_env_name(name: &str) -> bool {
-    let mut chars = name.chars();
-    let Some(first) = chars.next() else {
-        return false;
-    };
-    (first.is_ascii_alphabetic() || first == '_')
-        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-}
-
-fn publish_environment(rows: &[EnvironmentDraftRow]) -> Result<Vec<Value>, String> {
+fn publish_environment(
+    rows: &[EnvironmentDraftRow],
+) -> Result<Vec<ProviderInstanceEnvironmentVariable>, String> {
     let mut entries = Vec::with_capacity(rows.len());
+    let mut seen = HashSet::new();
     for row in rows {
-        let name = row.name.text.trim();
-        if !valid_env_name(name) {
-            return Err("Enter a valid environment variable name (letters, digits, and _).".into());
+        let raw_name = row.name.text.trim();
+        let value_text = row.value.text.as_str();
+        // 全新的空白行直接跳过。
+        if raw_name.is_empty() && value_text.is_empty() && !row.redacted && row.original.is_none() {
+            continue;
         }
-        let value = row.value.text.as_str();
-        let mut entry = if row.redacted && value.is_empty() {
-            let mut preserved = row.original.clone();
-            if let Some(object) = preserved.as_object_mut() {
-                object.insert("name".into(), Value::String(name.to_owned()));
-            }
-            preserved
-        } else {
-            serde_json::json!({
-                "name": name,
-                "value": value,
-                "sensitive": row.sensitive,
-            })
+        let Some(name) = provider_environment_variable_name(raw_name) else {
+            return Err(
+                "Use letters, numbers, and underscores for the name, and don't start with a number."
+                    .into(),
+            );
         };
-        if let Some(object) = entry.as_object_mut() {
-            object.insert("sensitive".into(), Value::Bool(row.sensitive));
+        if !seen.insert(name.clone()) {
+            return Err("This provider already has a variable with that name.".into());
         }
-        entries.push(entry);
+        if row.redacted && value_text.is_empty() {
+            if row.original_name.as_deref() != Some(name.as_str()) {
+                return Err("To rename a saved secret, enter its value again.".into());
+            }
+            let mut preserved = row
+                .original
+                .clone()
+                .ok_or_else(|| "This variable was removed on another device.".to_owned())?;
+            preserved.name = name;
+            preserved.sensitive = true;
+            entries.push(preserved);
+        } else {
+            entries.push(ProviderInstanceEnvironmentVariable {
+                name,
+                value: ProviderInstanceEnvironmentValue::String(value_text.to_owned()),
+                sensitive: row.sensitive,
+                value_redacted: None,
+            });
+        }
     }
     Ok(entries)
 }
@@ -276,7 +266,8 @@ pub(crate) fn view(s: &AppState, item: &crate::settings::providers::ProviderRow,
                 value: TextEdit::default(),
                 sensitive: false,
                 redacted: false,
-                original: Value::Null,
+                original_name: None,
+                original: None,
             });
             s.provider_env_dirty = true;
             s.provider_env_error.clear();
@@ -400,7 +391,8 @@ mod tests {
             value: value_edit,
             sensitive,
             redacted: false,
-            original: Value::Null,
+            original_name: None,
+            original: None,
         }
     }
 
@@ -410,7 +402,13 @@ mod tests {
             "driver": "codex",
             "environment": [
                 { "name": "CODEX_HOME", "value": "/tmp/codex", "sensitive": false },
-                { "name": "OPENAI_API_KEY", "value": "", "sensitive": true, "valueRedacted": true, "secret": { "ref": "vault://key" } }
+                {
+                    "name": "OPENAI_API_KEY",
+                    "value": "",
+                    "sensitive": true,
+                    "valueRedacted": true,
+                    "secret": { "provider": "vault", "reference": "vault://key" }
+                }
             ]
         }))
         .unwrap();
@@ -421,25 +419,47 @@ mod tests {
 
         drafts[0].value = TextEdit::default();
         drafts[0].value.insert("/tmp/codex-2");
-        drafts[1].name.text.clear();
-        drafts[1].name.insert("OPENAI_API_KEY_2");
         let published = publish_environment(&drafts).unwrap();
-        assert_eq!(published[0]["value"], "/tmp/codex-2");
-        assert_eq!(published[1]["name"], "OPENAI_API_KEY_2");
-        assert_eq!(published[1]["secret"]["ref"], "vault://key");
-        assert_eq!(published[1]["sensitive"], true);
+        assert_eq!(published[0].name, "CODEX_HOME");
+        assert_eq!(
+            published[0].value,
+            ProviderInstanceEnvironmentValue::String("/tmp/codex-2".into())
+        );
+        assert_eq!(published[1].name, "OPENAI_API_KEY");
+        assert!(matches!(
+            published[1].value,
+            ProviderInstanceEnvironmentValue::Secret(ref secret)
+                if secret.provider == "vault" && secret.reference == "vault://key"
+        ));
+        assert!(published[1].sensitive);
+
+        // 已保存脱敏 secret 未输入新值不能改名。
+        drafts[1].name = TextEdit::default();
+        drafts[1].name.insert("OPENAI_API_KEY_2");
+        assert!(publish_environment(&drafts).is_err());
     }
 
     #[test]
-    fn rejects_invalid_names_and_round_trips_config_extra() {
+    fn rejects_invalid_names_and_writes_typed_environment_field() {
         assert!(publish_environment(&[draft("", "x", false)]).is_err());
         assert!(publish_environment(&[draft("1BAD", "x", false)]).is_err());
         assert!(publish_environment(&[draft("GOOD_NAME", "x", false)]).is_ok());
+        // 空白新行跳过。
+        assert!(
+            publish_environment(&[draft("  ", "", false)])
+                .unwrap()
+                .is_empty()
+        );
+        // 同名变量报错。
+        assert!(
+            publish_environment(&[draft("SAME", "1", false), draft("SAME", "2", false)]).is_err()
+        );
 
         let instance: ProviderInstanceConfig = serde_json::from_value(serde_json::json!({
             "driver": "codex",
             "enabled": true,
-            "environment": [{ "name": "A", "value": "1", "sensitive": false }]
+            "environment": [{ "name": "A", "value": "1", "sensitive": false }],
+            "futureField": "keep"
         }))
         .unwrap();
         let next = instance_with_environment(
@@ -448,8 +468,15 @@ mod tests {
             publish_environment(&[draft("B", "2", true)]).unwrap(),
         );
         assert_eq!(next.enabled, Some(true));
-        assert_eq!(next.extra["environment"][0]["name"], "B");
+        assert_eq!(
+            next.extra
+                .get("futureField")
+                .and_then(|value| value.as_str()),
+            Some("keep")
+        );
+        assert_eq!(next.environment.as_ref().unwrap()[0].name, "B");
+        assert!(next.environment.as_ref().unwrap()[0].sensitive);
         let cleared = instance_with_environment(Some(&next), "codex", Vec::new());
-        assert!(cleared.extra.get("environment").is_none());
+        assert!(cleared.environment.is_none());
     }
 }

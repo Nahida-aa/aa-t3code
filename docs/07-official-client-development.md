@@ -1139,3 +1139,31 @@
       （无死代码、无假 UI）。新增 `docs/t3code/settings/{appearance,general}/{components,todo}.md`，
       同步 `.agents/repo-map.md`、`docs/08-ui-parity-review-checklist.md`、`docs/README.md`。
       全量 `just prove` 通过（head.png + 35 条 --script 断言）。
+
+- [x] Providers 数据模型/共享纯逻辑/客户端运行时（Phase 1，2026-12-31）：
+      - 契约：新增 `secret_reference.rs`（`SecretReference`、`SettingsSecretValue`、
+        `SecretSourceCheckResult`）、`model.rs`（`ModelCapabilities` / `optionDescriptors` /
+        provider option selection）、`managed_policy.rs`；补齐 `ServerProvider` / `ServerProviderAuth`
+        / `ServerProviderModel`、`ProviderInstanceConfig.environment`（`SecretReference`
+        编解码，解码 secret 强制 sensitive）与 `usageAccess`、`ProviderInstanceMutation`、
+        `ProviderAuthState` / `ProviderAuthInteraction`（5 种）/ `ProviderAuthResponse` /
+        `ProviderInstallState` 及输入，`ServerSettingsSnapshot` 强类型 `projectSettingsOverrides`
+        / `usageLimitSources` / `textGenerators` / `secretProviders` / `textGenerationModelSelection`，
+        `ServerSettingsPatch` / `ServerSettingsUpdatePayload` / `ServerSettingsError` 与
+        `ExecutionEnvironmentCapabilities` 新能力；`ProviderSnapshot` 与 UI 测试按新契约迁移。
+      - 共享纯逻辑：新增 `provider_clients.rs`（内置 driver 定义、图标/标签、settings fields
+        单一数据源）、`provider_environment.rs`（环境变量草稿 seed/reconcile/publish、secret
+        编解码、字段与通用环境合并、managed lock 判定）、`custom_model_editor.rs`（预设/选项
+        编辑/校验/合并、保存收敛）；扩展 `provider.rs`（对齐 `deriveProviderInstanceRows`
+        默认槽位与 target 保留、项目 override enablement/mixed 与 override patch、文本生成
+        provider 规划、状态/版本/advisory/更新状态、sign-in routing、Codex setup mode、
+        managed 拒绝）与 `provider_models.rs`（折叠/held/能力标签/批量隐藏/同组移动/alias
+        收藏归一化/patch builders/乐观 writes 重放/typed settings patch 应用）。
+      - 运行时：`t3_client` 补 `provider.auth.respond/complete/removeMethod`、
+        `provider.install.start/cancel/remove/subscribe`、`server.updateProvider`、
+        `provider.chatgpt.reconnect-profile/import-profile/handoff.subscribe`、ACP registry 与
+        `server.checkSecretSource` 常量与载荷构造；`Supervisor` 增加 install 订阅生命周期与
+        重连恢复；unary 失败将 `ProviderSetupError` / `ServerSettingsError` 转为安全展示文案。
+      - 验证：`just check` 与全量 `just prove` 通过；providers demo 场景补显式 cursor
+        instance 以匹配上游 `deriveProviderInstanceRows` 的默认关闭 driver 规则。
+      下一步按 `docs/t3code/settings/providers/todo.md` §2 逐组件对齐 UI。

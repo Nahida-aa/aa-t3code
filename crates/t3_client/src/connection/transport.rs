@@ -177,7 +177,19 @@ impl Connection {
     ) -> Result<RequestId, ConnectionError> {
         self.request(
             crate::commands::PROVIDER_AUTH_SUBSCRIBE,
-            serde_json::json!({ "instanceId": instance_id }),
+            crate::commands::provider_setup_payload(instance_id),
+            None,
+        )
+    }
+
+    /// 订阅某个 provider 的安装状态（`provider.install.subscribe` 流）。
+    pub fn subscribe_provider_install(
+        &mut self,
+        instance_id: &str,
+    ) -> Result<RequestId, ConnectionError> {
+        self.request(
+            crate::commands::PROVIDER_INSTALL_SUBSCRIBE,
+            crate::commands::provider_setup_payload(instance_id),
             None,
         )
     }
@@ -330,7 +342,9 @@ impl Connection {
                     if p.unary {
                         let result = match exit {
                             t3_protocol::Exit::Success { value } => Ok(value),
-                            t3_protocol::Exit::Failure { cause } => Err(format!("{cause:?}")),
+                            t3_protocol::Exit::Failure { cause } => {
+                                Err(format_failure_cause(&cause))
+                            }
                         };
                         self.event_queue.push_back(ClientEvent::CommandResult {
                             request_id,
@@ -351,7 +365,7 @@ impl Connection {
                                     .push_back(ClientEvent::Cancelled { request_id });
                                 return;
                             }
-                            format!("{cause:?}")
+                            format_failure_cause(&cause)
                         }
                     };
                     if !detail.is_empty() {
@@ -378,6 +392,39 @@ impl Connection {
             FromServer::Pong | FromServer::Request { .. } => {}
         }
     }
+}
+
+/// 把 effect `Cause` 格式化给 UI：优先使用 `ProviderSetupError` / `ServerSettingsError`
+/// 的脱敏文案，避免把 OAuth code / token 或内部结构直接展示出来。
+fn format_failure_cause(cause: &[t3_protocol::Cause]) -> String {
+    for item in cause {
+        let t3_protocol::Cause::Fail { error } = item else {
+            continue;
+        };
+        let tag = error.get("_tag").and_then(Value::as_str);
+        if tag == Some("ServerSettingsError")
+            && let Ok(parsed) = serde_json::from_value::<
+                t3_contracts::server_settings::ServerSettingsError,
+            >(error.clone())
+        {
+            return parsed.message();
+        }
+        if tag == Some("ProviderSetupError")
+            && let Ok(parsed) = serde_json::from_value::<
+                t3_contracts::provider_setup::ProviderSetupError,
+            >(error.clone())
+        {
+            return parsed.message();
+        }
+        if let Some(detail) = error
+            .get("detail")
+            .and_then(Value::as_str)
+            .filter(|detail| !detail.trim().is_empty())
+        {
+            return detail.to_owned();
+        }
+    }
+    format!("{cause:?}")
 }
 
 fn set_read_timeout(
@@ -517,6 +564,83 @@ mod tests {
             }
             other => panic!("expected Raw event, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn provider_install_chunk_is_forwarded_and_parses_typed_state() {
+        use t3_contracts::provider_setup::ProviderInstallState;
+
+        let mut pending = HashMap::new();
+        pending.insert(
+            RequestId::Num(3),
+            Pending {
+                tag: "provider.install.subscribe".into(),
+                thread_id: None,
+                unary: false,
+            },
+        );
+        let mut event_queue = VecDeque::new();
+        let value = serde_json::json!({
+            "driver": "codex",
+            "operationId": "op-1",
+            "phase": "downloading",
+            "downloadedBytes": 10,
+            "totalBytes": 20,
+            "version": "0.60.0",
+            "installedVersion": null,
+            "canRemove": false,
+            "message": null
+        });
+        handle_chunk_values(
+            &mut ChunkState {
+                pending: &pending,
+                event_queue: &mut event_queue,
+            },
+            RequestId::Num(3),
+            vec![value.clone()],
+        );
+        match event_queue.pop_front() {
+            Some(ClientEvent::Raw { tag, value }) => {
+                assert_eq!(tag, "provider.install.subscribe");
+                let state: ProviderInstallState = serde_json::from_value(value).unwrap();
+                assert_eq!(state.phase, "downloading");
+                assert_eq!(state.progress_percent(), Some(50));
+            }
+            other => panic!("expected Raw install event, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn failure_cause_formats_safe_setup_and_settings_messages() {
+        let cause = vec![t3_protocol::Cause::Fail {
+            error: serde_json::json!({
+                "_tag": "ProviderSetupError",
+                "instanceId": "codex",
+                "operation": "auth",
+                "detail": "Sign-in was cancelled."
+            }),
+        }];
+        assert_eq!(format_failure_cause(&cause), "Sign-in was cancelled.");
+
+        let cause = vec![t3_protocol::Cause::Fail {
+            error: serde_json::json!({
+                "_tag": "ServerSettingsError",
+                "settingsPath": "providerInstances.cursor",
+                "operation": "use-disallowed-provider",
+                "providerInstanceId": "cursor",
+                "managedBy": "Example Corp",
+                "providerLabel": "Cursor"
+            }),
+        }];
+        assert_eq!(
+            format_failure_cause(&cause),
+            "Example Corp's policy does not allow the Cursor provider."
+        );
+
+        let cause = vec![t3_protocol::Cause::Die {
+            defect: serde_json::json!("boom"),
+        }];
+        assert!(format_failure_cause(&cause).contains("boom"));
     }
 
     /// 端到端验证：先 `just dev-server`，再 `cargo test -p t3_client --offline -- --ignored`。

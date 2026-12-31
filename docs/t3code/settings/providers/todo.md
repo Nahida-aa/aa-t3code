@@ -11,18 +11,18 @@
 `scripts/proof/{providers_demo,providers_codex}.json` + `scripts/check_tree.py --providers-demo/
 --providers-codex`。
 
-> 结论：**当前处于「单连接 + 简化状态机」阶段**：Provider 列表/双栏详情、Account 基础
-> start/cancel/logout、Launch settings 手动环境变量编辑、Appearance、Models（收藏/隐藏/
-> 排序/批量/自定义增删）、Add provider 简化模态、Advanced（自动更新 + 健康检查间隔）已可用；
-> 与上游相比缺完整的认证交互/安装流程、driver schema 表单与 secret source、Codex 托管登录、
-> ACP registry、模型折叠/编辑器/乐观队列、managed policy、多环境 scope/只读与更新 advisory。
-> 其中安装/认证交互/Codex/模型体验是 Provider 页主体，应优先补契约与运行时，再逐组件对齐。
+> 结论：**§1 数据模型、共享纯逻辑与客户端运行时已补齐；页面仍处于「单连接 + 简化状态机」
+> 阶段**：Provider 列表/双栏详情、Account 基础 start/cancel/logout、Launch settings 环境变量、
+> Appearance、Models（收藏/隐藏/排序/批量/自定义增删）、Add provider 简化模态、Advanced
+> 已可用；与上游相比 UI 侧仍缺完整认证交互/安装流程、driver schema 表单与 secret source、
+> Codex 托管登录、ACP registry、模型折叠/编辑器/乐观队列接入、managed policy 限制、多环境
+> scope/只读与更新 advisory 展示（底层 pure logic/契约已就绪，见 §2 逐组件对齐）。
 
 ## 1. 数据模型与运行时（先做）
 
 ### 1.1 契约（`t3_contracts`）
 
-- [ ] `ServerProvider` 补齐（见 data-model §1）：`badgeLabel`、`iconUrl`、
+- [x] `ServerProvider` 补齐（见 data-model §1）：`badgeLabel`、`iconUrl`、
   `supportsTextGeneration`、`nativeSessions`、`usageLimits`、`updateRequiredModels`、
   `subProviders`、`modelsRetained`、`modelsIncomplete`、`versionAdvisory`、
   `compatibilityAdvisory`、`updateState`、`runtimePaths`、`supportedRuntimeModes`；
@@ -30,72 +30,74 @@
   `endpointUnknown`；`ServerProviderModel` 补 `aliases`、`isLegacy`、`supportsTextGeneration`、
   `supportsAudioInput`，并把 `capabilities` 强类型到 `ModelCapabilities`（含
   `optionDescriptors`）。
-- [ ] `ProviderInstanceConfig` 强类型化：`environment`（`ProviderInstanceEnvironmentVariable`
+- [x] `ProviderInstanceConfig` 强类型化：`environment`（`ProviderInstanceEnvironmentVariable`
   含 `value: String | SecretReference`、`sensitive`、`valueRedacted`，编码/解码兼容）、
   `usageAccess: allowed|denied`、`config: Value`；新增 `ProviderInstanceMutation`
   （create/upsert/remove）与 `default_instance_id_for_driver`。
-- [ ] `ServerSettingsSnapshot` 补 `projectSettingsOverrides`（含 `providerInstances`）、
+- [x] `ServerSettingsSnapshot` 补 `projectSettingsOverrides`（含 `providerInstances`）、
   `usageLimitSources`、`textGenerators`、`secretProviders`；新增 `ServerSettingsPatch` 强类型
   （`setModelFavorites`/`setModelsHidden`/`setProviderModelOrder`/`providerInstances`/
   `projectSettingsOverrides`/`autoUpdateProviders`/`backgroundActivity`/`usageLimitSources`/
   `textGenerators`/`secretProviders`）与 `ServerSettingsError` 语义；UI 不再手拼 JSON。
-- [ ] `ProviderAuthState` 对齐 `providerSetup.ts`：phase 七态、`methods[]`（含 `canRemove`、
+- [x] `ProviderAuthState` 对齐 `providerSetup.ts`：phase 七态、`methods[]`（含 `canRemove`、
   `type`）、`interaction`（browser/deviceCode/terminal/credentials/plaintextStorage）、
   `credentialOwner`；新增 `ProviderAuthResponse`/`ProviderAuthStartInput`/
   `ProviderAuthRespondInput`/`ProviderAuthCompleteInput`/`ProviderAuthRemoveMethodInput`、
   `ProviderInstallState`/`ProviderInstallCancelInput`。
-- [ ] 测试：为每个新契约补 serde round-trip/未知字段保留/缺失字段默认值测试（真实 server
+- [x] 测试：为每个新契约补 serde round-trip/未知字段保留/缺失字段默认值测试（真实 server
   snapshot 样例）。
 
 ### 1.2 运行时（`t3_client`）
 
-- [ ] 命令常量与 unary 调用：`provider.auth.respond`、`provider.auth.complete`、
+- [x] 命令常量与 unary 调用：`provider.auth.respond`、`provider.auth.complete`、
   `provider.auth.removeMethod`、`provider.install.start/cancel/remove`、
   `server.updateProvider`、`provider.chatgpt.reconnect-profile`、
   `provider.chatgpt.import-profile`、ACP registry 系列、`server.checkSecretSource`。
 - [ ] 订阅流：`provider.install.subscribe`（按选中实例重建，类似 `provider.auth.subscribe`）；
   `provider.chatgpt.handoff.subscribe`；把 install state 增量/状态事件转 `ClientEvent`；
   `provider.auth.subscribe` 初始状态与错误处理对齐。
-- [ ] `Supervisor` 在选中 provider 变化/页面关闭时正确释放/重建 auth + install 订阅；
+  （install subscribe 与 Raw 帧转发已接入；handoff 订阅待 Codex 组件阶段补。）
+- [x] `Supervisor` 在选中 provider 变化/页面关闭时正确释放/重建 auth + install 订阅；
   重连恢复订阅、不自动重放写操作；unary 错误（`ProviderSetupError`/`ServerSettingsError`）
   转可展示文案（不含 OAuth code/token）。
-- [ ] 服务端能力解析：`projectProviderInstanceOverrides`、`secretSourceCheck`、
+- [x] 服务端能力解析：`projectProviderInstanceOverrides`、`secretSourceCheck`、
   `usageLimitSources`、`modelCatalogRefresh`、`providerWorkspaceSnapshotsOnDemand`、
   `textGeneratorUpdates`、`projectSettingsOverrides` 等暴露给 UI（依赖
   `docs/t3code/settings/environments` §1.3 的能力结构）。
-- [ ] managed policy 解析（`allowedDrivers`、`instances`、`lockedInstanceFields`）与
+- [x] managed policy 解析（`allowedDrivers`、`instances`、`lockedInstanceFields`）与
   `server.updateSettings` `write-managed-setting`/`use-disallowed-provider` 错误透传。
 - [ ] 测试：mock server 的 subscribe/frame/错误路径单测；真实 dev-server 的 `#[ignore]` e2e
   覆盖 auth start/respond/complete/cancel/logout（可用已有 fake provider 或录制快照）。
+  （已补 subscribe frame / 错误文案 / 载荷单测；e2e 待 auth UI 接入后补。）
 
 ### 1.3 共享纯逻辑（`t3_shared`，先补模型再写 UI）
 
-- [ ] 行派生对齐 `deriveProviderInstanceRows`：内置 driver 顺序/默认槽位
+- [x] 行派生对齐 `deriveProviderInstanceRows`：内置 driver 顺序/默认槽位
   （codex、claudeAgent 始终列出）、默认关闭 driver 集合、`targetInstanceId` 保留、未知
   driver 显式实例保留、`isDefault` 标记；项目 override 生效值与 mixed 状态。
-- [ ] `resolveProviderInstanceEnabled` 完善（grok 固定关闭、config.enabled 双向写回、
+- [x] `resolveProviderInstanceEnabled` 完善（grok 固定关闭、config.enabled 双向写回、
   默认关闭集合）与 `planProviderInstanceUpdate`（关闭 text generation provider 时重置模型
   选择、字段丢弃检测）统一到共享层。
-- [ ] 状态/版本纯逻辑：`providerStatusTone` 全量、`providerVersionState`、
+- [x] 状态/版本纯逻辑：`providerStatusTone` 全量、`providerVersionState`、
   `hasProviderCompatibilityWarning`、`isProviderUpdateActive`、`providerAccountStatus`
   （含 discovering/checking/多环境文案）、`installedProviderVersion`。
-- [ ] 模型列表补齐：`fold_provider_models`（>25 折到 20 + favorite/custom/kept）、`held` 参数、
+- [x] 模型列表补齐：`fold_provider_models`（>25 折到 20 + favorite/custom/kept）、`held` 参数、
   `describe_model_capabilities`（Fast mode / No reasoning）、`providerModelLists` 的乐观
   `writes` 重放与 alias favorite 归一化、`hideModelsPatch`/`orderModelsPatch`/
   `favoriteModelPatch`、`supports_custom_models` driver 判定、`custom_model_slug_problem`
   与上游对齐、自定义模型选项编辑（`CustomModelEditor` 数据校验/合并）。
-- [ ] 环境变量纯逻辑：`reconcileEnvironmentDraft`（保留未确认行）、`publishEnvironmentRows`
+- [x] 环境变量纯逻辑：`reconcileEnvironmentDraft`（保留未确认行）、`publishEnvironmentRows`
   校验（空行跳过、非法名阻塞整表、同名提示）、`valueRedacted` 语义、`SecretReference`
   编解码、`withGenericProviderEnvironment`/`providerEnvironmentWithoutNames`；
   managed lock 判定（`config.binaryPath`/`config.launchArgs`/`environment.<NAME>`/整体
   environment）。
-- [ ] `providerSignInRouting`（本地/远端 callbackMode）、`readCodexSetupMode`、
+- [x] `providerSignInRouting`（本地/远端 callbackMode）、`readCodexSetupMode`、
   `resolveTextGenerationProvider`/`chooseSeparateModel`、`backgroundActivity` 覆盖合并
   （已有 `advanced.rs` 内逻辑抽到共享层并可测）。
-- [ ] driver 元数据下沉：`ProviderClientDefinition`（driver/label/badge/icon/默认实例/
+- [x] driver 元数据下沉：`ProviderClientDefinition`（driver/label/badge/icon/默认实例/
   `settingsSchema`/是否支持自定义模型/usage 是否可读）从 UI 硬编码（`provider_glyph`、
   `PROVIDER_OPTIONS`）收敛到共享/契约层单一数据源。
-- [ ] 测试：每条纯逻辑至少一组单测（真实 snapshot 数据；覆盖边界：未上报 favorite、
+- [x] 测试：每条纯逻辑至少一组单测（真实 snapshot 数据；覆盖边界：未上报 favorite、
   隐藏全部、跨组移动、折叠保持行、旧字段兼容、secret ref、项目 override 合并等）。
 
 ## 2. 页面/组件对齐（依赖 §1）

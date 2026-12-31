@@ -45,6 +45,8 @@ pub enum Control {
     RequestUnary { tag: &'static str, payload: Value },
     /// 订阅/切换当前 provider 的认证状态流；`None` 取消订阅。
     SubscribeProviderAuth(Option<String>),
+    /// 订阅/切换当前 provider 的安装状态流；`None` 取消订阅。
+    SubscribeProviderInstall(Option<String>),
 }
 
 /// 监管者句柄：UI 侧用它表达「当前在看哪个线程」以及发送命令。
@@ -74,6 +76,13 @@ impl SupervisorHandle {
             .control
             .send(Control::SubscribeProviderAuth(instance_id));
     }
+
+    /// 订阅当前详情页 provider 的安装状态流。
+    pub fn subscribe_provider_install(&self, instance_id: Option<String>) {
+        let _ = self
+            .control
+            .send(Control::SubscribeProviderInstall(instance_id));
+    }
 }
 
 /// 启动监管线程，返回 `(UI 事件接收端, 控制句柄)`。
@@ -98,6 +107,7 @@ fn run_with_control(
     let mut state = SupervisorState::new(config.cursor.clone());
     let mut thread_sub_id: Option<t3_protocol::RequestId>;
     let mut provider_auth_instance: Option<String> = None;
+    let mut provider_install_instance: Option<String> = None;
 
     loop {
         let _ = tx.send(ClientEvent::State(RpcState::Connecting));
@@ -136,6 +146,18 @@ fn run_with_control(
         } else {
             None
         };
+        let mut provider_install_sub_id =
+            if let Some(instance_id) = provider_install_instance.as_deref() {
+                match conn.subscribe_provider_install(instance_id) {
+                    Ok(id) => Some(id),
+                    Err(e) => {
+                        let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
+                        None
+                    }
+                }
+            } else {
+                None
+            };
 
         loop {
             // 先排空控制消息，避免频繁切换时漏掉最后一次选择。
@@ -164,6 +186,25 @@ fn run_with_control(
                             if let Some(instance_id) = provider_auth_instance.as_deref() {
                                 match conn.subscribe_provider_auth(instance_id) {
                                     Ok(id) => provider_auth_sub_id = Some(id),
+                                    Err(e) => {
+                                        let _ = tx.send(ClientEvent::State(RpcState::Failed(
+                                            e.to_string(),
+                                        )));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Control::SubscribeProviderInstall(next) => {
+                        if next != provider_install_instance {
+                            if let Some(old) = provider_install_sub_id.take() {
+                                let _ = conn.interrupt(&old);
+                            }
+                            provider_install_instance = next;
+                            provider_install_sub_id = None;
+                            if let Some(instance_id) = provider_install_instance.as_deref() {
+                                match conn.subscribe_provider_install(instance_id) {
+                                    Ok(id) => provider_install_sub_id = Some(id),
                                     Err(e) => {
                                         let _ = tx.send(ClientEvent::State(RpcState::Failed(
                                             e.to_string(),

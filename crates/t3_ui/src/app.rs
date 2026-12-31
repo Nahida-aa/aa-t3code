@@ -1111,6 +1111,10 @@ fn scene_provider_demo(s: &mut AppState) {
                 { "name": "OPENAI_API_KEY", "value": "", "sensitive": true, "valueRedacted": true },
                 { "name": "CODEX_HOME", "value": "/tmp/codex", "sensitive": false }
             ]
+        },
+        "cursor": {
+            "driver": "cursor",
+            "enabled": false
         }
     }))
     .unwrap();

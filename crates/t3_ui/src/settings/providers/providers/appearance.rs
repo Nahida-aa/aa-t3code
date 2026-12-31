@@ -257,7 +257,8 @@ mod tests {
             display_name: Some("Old".into()),
             accent_color: Some("#112233".into()),
             enabled: Some(true),
-            extra: serde_json::json!({ "usageAccess": "allowed" })
+            usage_access: Some(t3_contracts::provider::ProviderUsageAccess::Allowed),
+            extra: serde_json::json!({ "futureField": "keep" })
                 .as_object()
                 .cloned()
                 .unwrap(),
@@ -268,8 +269,12 @@ mod tests {
         assert_eq!(renamed.display_name.as_deref(), Some("Work Codex"));
         assert_eq!(renamed.accent_color.as_deref(), Some("#112233"));
         assert_eq!(
-            renamed.extra.get("usageAccess").and_then(|v| v.as_str()),
-            Some("allowed")
+            renamed.usage_access,
+            Some(t3_contracts::provider::ProviderUsageAccess::Allowed)
+        );
+        assert_eq!(
+            renamed.extra.get("futureField").and_then(|v| v.as_str()),
+            Some("keep")
         );
 
         let cleared_name = instance_with_display_name(Some(&existing), "codex", "   ");
@@ -279,8 +284,8 @@ mod tests {
         assert_eq!(accented.accent_color.as_deref(), Some("#aabbcc"));
         assert_eq!(accented.display_name.as_deref(), Some("Old"));
         assert_eq!(
-            accented.extra.get("usageAccess").and_then(|v| v.as_str()),
-            Some("allowed")
+            accented.extra.get("futureField").and_then(|v| v.as_str()),
+            Some("keep")
         );
 
         let cleared_accent = instance_with_accent_color(Some(&existing), "codex", None);

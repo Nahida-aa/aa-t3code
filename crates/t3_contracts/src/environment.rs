@@ -55,6 +55,13 @@ pub struct ExecutionEnvironmentCapabilities {
     pub mcp_hosted_approval: bool,
     pub connection_probe: bool,
     pub local_server_stop: bool,
+    pub text_generator_updates: bool,
+    pub secret_source_check: bool,
+    pub project_settings_overrides: bool,
+    pub project_provider_instance_overrides: bool,
+    pub usage_limit_sources: bool,
+    pub provider_workspace_snapshots_on_demand: bool,
+    pub model_catalog_refresh: bool,
 }
 
 fn flag(value: &Value, key: &str) -> bool {
@@ -95,6 +102,16 @@ impl ExecutionEnvironmentCapabilities {
             mcp_hosted_approval: flag(value, "mcpHostedApproval"),
             connection_probe: flag(value, "connectionProbe"),
             local_server_stop: flag(value, "localServerStop"),
+            text_generator_updates: flag(value, "textGeneratorUpdates"),
+            secret_source_check: flag(value, "secretSourceCheck"),
+            project_settings_overrides: flag(value, "projectSettingsOverrides"),
+            project_provider_instance_overrides: flag(value, "projectProviderInstanceOverrides"),
+            usage_limit_sources: flag(value, "usageLimitSources"),
+            provider_workspace_snapshots_on_demand: flag(
+                value,
+                "providerWorkspaceSnapshotsOnDemand",
+            ),
+            model_catalog_refresh: flag(value, "modelCatalogRefresh"),
         }
     }
 
@@ -146,7 +163,14 @@ mod tests {
             "mcpApprovalCodes": true,
             "mcpHostedApproval": true,
             "connectionProbe": true,
-            "localServerStop": true
+            "localServerStop": true,
+            "textGeneratorUpdates": true,
+            "secretSourceCheck": true,
+            "projectSettingsOverrides": true,
+            "projectProviderInstanceOverrides": true,
+            "usageLimitSources": true,
+            "providerWorkspaceSnapshotsOnDemand": true,
+            "modelCatalogRefresh": true
         }));
         assert!(capabilities.environment_name);
         assert!(capabilities.environment_icon);
@@ -164,6 +188,13 @@ mod tests {
         assert!(capabilities.peer_links);
         assert!(capabilities.connection_probe);
         assert!(capabilities.local_server_stop);
+        assert!(capabilities.text_generator_updates);
+        assert!(capabilities.secret_source_check);
+        assert!(capabilities.project_settings_overrides);
+        assert!(capabilities.project_provider_instance_overrides);
+        assert!(capabilities.usage_limit_sources);
+        assert!(capabilities.provider_workspace_snapshots_on_demand);
+        assert!(capabilities.model_catalog_refresh);
 
         let empty = ExecutionEnvironmentCapabilities::from_json(&serde_json::json!({}));
         assert_eq!(empty, ExecutionEnvironmentCapabilities::default());

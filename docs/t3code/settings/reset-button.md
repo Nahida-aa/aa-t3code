@@ -94,8 +94,25 @@ Project scope 下 [settingsLayout.tsx:430](/home/aa/repos/ade_ls/learn_ls/t3code
 另 `providers/advanced.rs:55` 的 `provider-health-reset`、`background-activity-reset`、
 `thread-details-reset` 走各自的专用按钮。
 
+按 t3code 分层补齐的来源解析与覆盖重置：
+
+- `t3_shared::project_settings`（对应 `packages/shared/src/projectSettings.ts`）：
+  `ProjectSettingSource`、`PROJECT_SCOPED_SERVER_SETTING_KEYS`、
+  `PROJECT_FILE_BACKED_SETTINGS`、`resolve_project_settings`、
+  `clear_project_settings_overrides`、`is_environment_setting_customized`。
+- `t3_client::scoped_settings`（对应 `packages/client-runtime/src/scopedSettings.ts`）：
+  `patch_project_overrides`、`clear_override_patch`、`write_override_patch`、
+  `scoped_settings_are_mixed`。
+- `t3_ui::settings::scoped_settings`（对应 `apps/web/src/components/settings/scopedSettings.ts`
+  与 `SettingInheritance.tsx`）：`scoped_settings_source`、`setting_inheritance_state`、
+  `setting_inheritance_badge`（`icons::LAYERS` 12pt）、`server_setting_title_actions`。
+  项目覆盖存在时重置走 `Reset to inherited value` + `clear_override_patch`，否则写回内置默认值。
+- 唯一已接线行：`maintenance-continue-threads`（`continueThreadsAfterServerUpdate` 是
+  `PROJECT_SCOPED_SERVER_SETTING_KEYS` 成员）；`settings_row_with_title_actions` 提供标题侧
+  重置按钮 + 继承标记的统一槽位。
+
 尚未对齐：
 
-- `SettingInheritance` 来源标记、project scope 的「Reset to inherited value」分支、
-  整页批量重置；这些依赖多环境/project scope 设置体系。
-- `general/todo.md`、`appearance/todo.md` 中其余尚未接线的设置行。
+- 整页批量重置（changedSettingLabels + 确认弹窗）。
+- 其余 server 设置行接入 `server_setting_title_actions`，以及 `SettingInheritance` 的
+  popover 分层详情（当前仅 12pt 标记 + tooltip 摘要）。

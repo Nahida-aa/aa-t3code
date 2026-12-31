@@ -5,7 +5,10 @@ pub(crate) mod background_activity;
 use rune::{El, Tx, col};
 
 use crate::app::AppState;
-use crate::settings::primitives::{SettingsSection, settings_page_container, settings_row};
+use crate::settings::primitives::{
+    SettingsSection, settings_page_container, settings_row, settings_row_with_title_actions,
+};
+use crate::settings::scoped_settings::server_setting_title_actions;
 use crate::settings::send_settings_update;
 use crate::theme::{self, Palette};
 use rune_kit::{ControlSize, Switch};
@@ -40,11 +43,30 @@ pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<rune::El>) -> El
                 ),
                 p,
             ),
-            settings_row(
+            settings_row_with_title_actions(
                 "maintenance-continue-threads",
                 "Continue threads after restarts",
                 "Automatically resume interrupted threads after an update, crash, or machine restart on the selected environments.",
-                None,
+                server_setting_title_actions(
+                    s,
+                    "maintenance-continue-threads",
+                    "continueThreadsAfterServerUpdate",
+                    s.server_settings.continue_threads_after_server_update
+                        != t3_contracts::server_settings::ServerSettingsSnapshot::default()
+                            .continue_threads_after_server_update,
+                    "Reset continue threads after restarts to default",
+                    "Reset continue threads after restarts to inherited value",
+                    [(
+                        "continueThreadsAfterServerUpdate".to_owned(),
+                        serde_json::Value::Bool(true),
+                    )]
+                    .into_iter()
+                    .collect(),
+                    p,
+                    |s: &mut AppState, _: &mut Tx, patch| {
+                        send_settings_update(s, patch, "更新重启后继续线程设置…".into());
+                    },
+                ),
                 Some(
                     Switch::new(s.server_settings.continue_threads_after_server_update)
                         .key("maintenance-continue-threads-switch")

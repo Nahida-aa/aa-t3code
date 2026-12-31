@@ -212,7 +212,21 @@ pub fn settings_row(
     control: Option<El>,
     p: Palette,
 ) -> El {
-    settings_row_inner(key, title, description, status, None, control, p)
+    settings_row_inner(key, title, description, status, Vec::new(), control, p)
+}
+
+/// 与 `settings_row` 同布局，但在标题右侧插入上游 `SettingsRow::resetAction` 槽位
+/// （`settingsLayout.tsx:523`，`h-5 w-5` 紧邻标题）；`title_actions` 可同时放
+/// `setting_reset_button` 与 `setting_inheritance_badge`。
+pub fn settings_row_with_title_actions(
+    key: &str,
+    title: &str,
+    description: &str,
+    title_actions: Vec<El>,
+    control: Option<El>,
+    p: Palette,
+) -> El {
+    settings_row_inner(key, title, description, None, title_actions, control, p)
 }
 
 /// 与 `settings_row` 同布局，但在标题右侧插入上游 `SettingsRow::resetAction` 槽位
@@ -228,9 +242,17 @@ pub fn settings_row_with_reset_action<S: 'static>(
     on_reset: impl Fn(&mut S, &mut Tx) + 'static,
     control: Option<El>,
 ) -> El {
-    let reset_action = (!is_default)
-        .then(|| setting_reset_button(format!("{key}-reset"), reset_label, p, on_reset));
-    settings_row_inner(key, title, description, None, reset_action, control, p)
+    let title_actions = if is_default {
+        Vec::new()
+    } else {
+        vec![setting_reset_button(
+            format!("{key}-reset"),
+            reset_label,
+            p,
+            on_reset,
+        )]
+    };
+    settings_row_with_title_actions(key, title, description, title_actions, control, p)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -239,7 +261,7 @@ fn settings_row_inner(
     title: &str,
     description: &str,
     status: Option<&str>,
-    reset_action: Option<El>,
+    title_actions: Vec<El>,
     control: Option<El>,
     p: Palette,
 ) -> El {
@@ -251,8 +273,8 @@ fn settings_row_inner(
             .selectable(true)
             .selection_color(selection_color(p)),
     );
-    if let Some(reset_action) = reset_action {
-        title_row = title_row.child(reset_action);
+    for action in title_actions {
+        title_row = title_row.child(action);
     }
     let mut left = col().grow(1.0).min_w(0.0).gap(4.0).child(title_row).child(
         text(description.to_owned())
@@ -293,11 +315,22 @@ pub fn setting_reset_button<S: 'static>(
     p: Palette,
     on_reset: impl Fn(&mut S, &mut Tx) + 'static,
 ) -> El {
+    setting_reset_button_with_help(key, aria_label, "Reset to default", p, on_reset)
+}
+
+/// `SettingResetButton` 的可覆盖 tooltip 变体：项目覆盖行用 `Reset to inherited value`。
+pub fn setting_reset_button_with_help<S: 'static>(
+    key: impl Into<String>,
+    aria_label: &'static str,
+    help: &'static str,
+    p: Palette,
+    on_reset: impl Fn(&mut S, &mut Tx) + 'static,
+) -> El {
     rune_kit::IconButton::new(&icons::UNDO_2)
         .variant(rune_kit::IconButtonVariant::GhostMuted)
         .control_size(rune_kit::ControlSize::Mini)
         .label(aria_label)
-        .help("Reset to default")
+        .help(help)
         .on_press(on_reset)
         .build(&theme::kit(&p))
         .key(key.into())

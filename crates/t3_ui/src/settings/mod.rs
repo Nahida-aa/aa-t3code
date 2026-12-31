@@ -13,6 +13,7 @@ mod maintenance;
 mod primitives;
 mod projects;
 mod providers;
+pub mod scoped_settings;
 mod sharing_access;
 
 pub(crate) use self::providers::{

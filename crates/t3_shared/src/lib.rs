@@ -20,6 +20,7 @@ pub mod chat_settings;
 pub mod custom_model_editor;
 pub mod prefs;
 pub mod project;
+pub mod project_settings;
 pub mod provider;
 pub mod provider_clients;
 pub mod provider_environment;

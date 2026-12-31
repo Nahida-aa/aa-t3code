@@ -1730,8 +1730,12 @@ def main() -> int:
         check(update_switch is not None and "checked" not in (update_switch.get("states") or []),
               f"点击后 provider update checks 开关仍为开启: {update_switch}")
         continue_switch = a11y_nodes.get("maintenance-continue-threads-switch")
-        check(continue_switch is not None and "checked" in (continue_switch.get("states") or []),
-              f"continue threads 默认应为开启: {continue_switch}")
+        check(continue_switch is not None and "checked" not in (continue_switch.get("states") or []),
+              f"点击后 continue threads 开关应为关闭: {continue_switch}")
+        check("maintenance-continue-threads-inheritance" in by_key,
+              "Continue threads 行缺少继承来源标记")
+        check("maintenance-continue-threads-reset" in by_key,
+              "Continue threads 偏离默认时缺少重置按钮")
         check("maintenance-background-activity" in by_key, "Maintenance 缺少 Background activity 行")
         profile_trigger = a11y_nodes.get("maintenance-background-profile-trigger")
         check(profile_trigger is not None and profile_trigger.get("value") == "Balanced",

@@ -13,6 +13,7 @@ pub mod commands;
 pub mod connection;
 pub mod onboarding;
 pub mod platform;
+pub mod scoped_settings;
 pub mod shell;
 pub mod sidebar;
 pub mod state;

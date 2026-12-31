@@ -1,4 +1,5 @@
 [
   {"t": 0.50, "type": "wait", "key": "maintenance-page", "wait_s": 30.0},
-  {"t": 0.70, "type": "tap", "key": "maintenance-provider-update-checks-switch"}
+  {"t": 0.70, "type": "tap", "key": "maintenance-provider-update-checks-switch"},
+  {"t": 1.00, "type": "tap", "key": "maintenance-continue-threads-switch"}
 ]

@@ -34,17 +34,11 @@
 - [ ] **连续用户消息视觉收紧**：`TimelineRow` 已派生 `grouped_with_previous/next`，
       但 `timeline.rs` 尚未消费这两个字段。
 
-## 明确不实现（已决策跳过）
-
-以下上游聊天区能力依赖尚未接入的协议/业务能力或属于非必要交互，当前明确跳过，不建占位 UI：
-
-- **分享/访客/只读会话**：`GuestShareControls`、`ChatGptSharingControl`、
-  `ReadOnlyThreadTimeline`、`ReadOnlyComposerBar`、`LinkedThreadPage` / `SideThreadPane`；
-  依赖 guest share 与 linked thread 协议。
-- **MCP / 画布 / 语音 / 自动化**：`McpAppFrame`、`McpSignIn*`、
-  `ChatCanvas`、`GlobalVoiceInputIndicator`、`ThreadAutomationsPanel`；
-  依赖对应 server 能力与富媒体渲染。
-- **背景工作与子线程审批**：`BackgroundWorkDetails`、`ChildThreadApprovals`、
-  `NativeChildWorkDialog`、`QueuedRunsControl`；依赖后台会话与审批流协议。
-- **详情卡与 PR/Issue 行**：`ThreadDetailsPanel` / `ThreadDetailsPrRow` /
-  `ThreadDetailsIssueRows`；依赖 GitHub 集成数据。
+- [ ] **分享/访客/只读会话**：`GuestShareControls`、`ChatGptSharingControl`、
+      `ReadOnlyThreadTimeline`、`ReadOnlyComposerBar`、`LinkedThreadPage` / `SideThreadPane`。
+- [ ] **MCP / 画布 / 语音 / 自动化**：`McpAppFrame`、`McpSignIn*`、
+      `ChatCanvas`、`GlobalVoiceInputIndicator`、`ThreadAutomationsPanel`。
+- [ ] **背景工作与子线程审批**：`BackgroundWorkDetails`、`ChildThreadApprovals`、
+      `NativeChildWorkDialog`、`QueuedRunsControl`。
+- [ ] **详情卡与 PR/Issue 行**：`ThreadDetailsPanel` / `ThreadDetailsPrRow` /
+      `ThreadDetailsIssueRows`。

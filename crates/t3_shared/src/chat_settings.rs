@@ -129,6 +129,18 @@ pub fn resolve_composer_dispatch_mode(
 /// 上游 `DEFAULT_COMPOSER_PLACEHOLDER`（`apps/web/src/composerPlaceholder.ts`）。
 pub const DEFAULT_COMPOSER_PLACEHOLDER: &str = "Ask anything. @ files, $ skills, / commands";
 
+/// 上游 `ComposerPrimaryActions.tsx` 的 `submitLabel`：运行态按当前跟进行为显示队列/引导。
+pub fn submit_button_label(running: bool, follow_up_behavior: &str) -> &'static str {
+    if !running {
+        return "Submit message";
+    }
+    if follow_up_behavior == "queue" {
+        "Queue message"
+    } else {
+        "Steer message"
+    }
+}
+
 /// 供 `settingsSearch.ts` 同步的 Chat 设置项 id / 标题 / 搜索词。
 pub const CHAT_SEARCH_TERMS: &str = "chat composer rich text tiptap bold italic markdown styled wysiwyg send shortcut enter return command ctrl multiline prompt new line resize image attachments downscale scale 2000px original full resolution photo screenshot upload follow-up behavior follow-ups queue steer running turn default side-thread-open-target subagent side chat linked thread click right panel main view middle click file-link-open-target click file path chip preview dialog popup modal open threads at your last message tool-call-visibility hide tool calls commands edits searches work log activity quiet zen final answers only screen-reader-announcements status messages everything window title needs approval taskbars shared screens time trackers";
 
@@ -270,5 +282,13 @@ mod tests {
             resolve_composer_dispatch_mode(true, false, "steer", true),
             "queue"
         );
+    }
+
+    #[test]
+    fn submit_button_label_matches_upstream_copy() {
+        assert_eq!(submit_button_label(false, "steer"), "Submit message");
+        assert_eq!(submit_button_label(false, "queue"), "Submit message");
+        assert_eq!(submit_button_label(true, "steer"), "Steer message");
+        assert_eq!(submit_button_label(true, "queue"), "Queue message");
     }
 }

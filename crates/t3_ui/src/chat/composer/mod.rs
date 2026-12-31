@@ -3,12 +3,13 @@
 mod prompt_editor;
 
 use aa_ui_rune::icons;
-use rune::{Cursor, El, Tx, col, icon, row};
+use rune::{Cursor, El, Mods, Tx, col, icon, row};
+use t3_shared::chat_settings::submit_button_label;
 
 use crate::app::AppState;
 use crate::theme;
 
-use self::prompt_editor::prompt_editor;
+use self::prompt_editor::{composer_is_running, prompt_editor};
 
 const SEND_BUTTON_SIZE: f32 = 32.0;
 const ARROW_ICON_SIZE: f32 = 14.0;
@@ -16,9 +17,11 @@ const ARROW_ICON_SIZE: f32 = 14.0;
 pub(crate) fn composer(s: &AppState, theme: &theme::Theme) -> El {
     let p = theme.palette;
     let can_send = !s.composer.text.trim().is_empty() && s.selected_thread.is_some();
+    let running = composer_is_running(s);
 
     // 上游 `ComposerPrimaryActions` 的发送按钮：`h-8 w-8 rounded-full`、
     // `bg-message-action text-message-action-foreground`、14pt 向上箭头；
+    // `hover:bg-message-action-hover`（`--primary 90% + --background 10%`）与 `hover:scale-105`；
     // 禁用态 `bg-foreground/12 text-muted-foreground`。
     let send_fill = if can_send { p.action } else { p.fg.alpha(0.12) };
     let send_fg = if can_send { p.action_fg } else { p.muted };
@@ -29,14 +32,27 @@ pub(crate) fn composer(s: &AppState, theme: &theme::Theme) -> El {
         .center()
         .radius(999.0)
         .role("button")
-        .label("Send")
+        .label(submit_button_label(
+            running,
+            &s.chat_prefs.follow_up_behavior,
+        ))
         .fill(send_fill)
         .child(icon(&icons::ARROW_UP, ARROW_ICON_SIZE).color(send_fg));
     if can_send {
+        let alternate_mods = if cfg!(target_os = "macos") {
+            Mods::CMD
+        } else {
+            Mods::CTRL
+        };
         send = send
             .cursor(Cursor::Pointer)
             .selection_enabled(false)
-            .on_press(|s: &mut AppState, tx: &mut Tx| prompt_editor::submit_message(s, tx, false));
+            .hover_fill(p.action.mix(p.bg, 0.10))
+            .hover_scale(1.05)
+            .on_press(|s: &mut AppState, tx: &mut Tx| prompt_editor::submit_message(s, tx, false))
+            .on_press_with(alternate_mods, |s: &mut AppState, tx: &mut Tx| {
+                prompt_editor::submit_message(s, tx, true)
+            });
     }
 
     let surface = row()

@@ -637,6 +637,11 @@ def main() -> int:
             index_a11y(child)
 
     index_a11y(a11y)
+    if not (settings or settings_nav or min_width):
+        check(
+            a11y_nodes.get("send", {}).get("name") == "Submit message",
+            "发送按钮缺少上游 submitLabel 无障碍标签（Submit message）",
+        )
 
     def walk(node, out):
         if node.get("role") == "label":

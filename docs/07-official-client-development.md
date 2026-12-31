@@ -1467,3 +1467,14 @@
 
 - [x] 更正上一条：内容层文件名为 `chat/thread_details/panel.rs`（原占位 `panel.rd`
       已由并行会话改为 Rust 标准扩展名），`thread_details/mod.rs` 直接 `mod panel;`。
+
+- [x] Composer 主操作按钮细节对齐 `ComposerPrimaryActions.tsx`（2027-01-01）：
+      发送按钮 `aria-label` 改为上游 `submitLabel`（`t3_shared::chat_settings::submit_button_label`：
+      空闲 `Submit message`、运行且 `steer` 为 `Steer message`、运行且 `queue` 为 `Queue message`）；
+      可发送态补 `hover:bg-message-action-hover`（`--primary 90% + --background 10%` →
+      `p.action.mix(p.bg, 0.10)`）与 `hover:scale-105`，禁用态保持 `bg-foreground/12` /
+      `text-muted-foreground`、无 pointer 光标与按压处理器；补 `<mod>-click`（macOS `Cmd` /
+      其他平台 `Ctrl`）通过 `on_press_with` 走 `alternate` 分派，翻转跟进行为。
+      将 streaming 运行态判定抽为 `prompt_editor::composer_is_running` 供输入框与按钮共用。
+      `app.rs` 运行时测试补 `submitLabel`、悬停填充与 `hover_scale` 断言；
+      `check_tree.py` 补 a11y `Submit message` 断言；`t3_shared` 补 `submit_button_label` 单测。

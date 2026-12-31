@@ -1774,15 +1774,38 @@ mod tests {
         );
         let p = rt.split().1.state.theme(true).palette;
         assert_eq!(send.fill, p.action, "可发送时按钮底色应为 message-action");
+        assert_eq!(
+            send.label.as_deref(),
+            Some("Submit message"),
+            "发送按钮 aria-label 应对齐上游 submitLabel"
+        );
         let (x, y) = (
             send.rect[0] + send.rect[2] / 2.0,
             send.rect[1] + send.rect[3] / 2.0,
         );
         rt.pointer_move(x, y);
+        for step in 1..=20 {
+            rt.frame(step as f64 * 0.016);
+        }
         assert_eq!(
             rt.cursor(),
             rune::Cursor::Pointer,
             "发送按钮悬停应为手型光标"
+        );
+        let send = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("send"))
+            .expect("悬停后缺少 Send 按钮");
+        assert_eq!(
+            send.effective_fill,
+            Some(p.action.mix(p.bg, 0.10)),
+            "悬停底色应对齐上游 message-action-hover"
+        );
+        assert!(
+            (send.scale - 1.05).abs() < 0.005,
+            "悬停时应对齐上游 hover:scale-105，实际 {}",
+            send.scale
         );
     }
 }

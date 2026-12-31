@@ -98,17 +98,10 @@ fn handle_composer_key(s: &mut AppState, event: &KeyEvent, tx: &mut Tx) -> bool 
     true
 }
 
-pub(super) fn submit_message(s: &mut AppState, tx: &mut Tx, alternate: bool) {
-    let text = s.composer.text.trim().to_owned();
-    let (Some(handle), Some(thread_id)) = (&s.handle, s.selected_thread.clone()) else {
-        return;
-    };
-    if text.is_empty() {
-        return;
-    }
-    // 当前客户端尚未投影活跃 run 的 `runId` / `phase`，因此以时间线中存在
-    // streaming 项近似「agent 运行中」；能 steer 的判定待 run 状态接入后细化。
-    let running = s.timeline.items.iter().any(|item| {
+/// 当前客户端尚未投影活跃 run 的 `runId` / `phase`，因此以时间线中存在
+/// streaming 项近似「agent 运行中」；能 steer 的判定待 run 状态接入后细化。
+pub(super) fn composer_is_running(s: &AppState) -> bool {
+    s.timeline.items.iter().any(|item| {
         matches!(
             &item.item,
             t3_contracts::TurnItem::AssistantMessage {
@@ -119,7 +112,18 @@ pub(super) fn submit_message(s: &mut AppState, tx: &mut Tx, alternate: bool) {
                 ..
             }
         )
-    });
+    })
+}
+
+pub(super) fn submit_message(s: &mut AppState, tx: &mut Tx, alternate: bool) {
+    let text = s.composer.text.trim().to_owned();
+    let (Some(handle), Some(thread_id)) = (&s.handle, s.selected_thread.clone()) else {
+        return;
+    };
+    if text.is_empty() {
+        return;
+    }
+    let running = composer_is_running(s);
     let mode =
         resolve_composer_dispatch_mode(running, true, &s.chat_prefs.follow_up_behavior, alternate);
     s.composer.text.clear();

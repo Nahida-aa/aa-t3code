@@ -1211,3 +1211,10 @@
       `Pi did not load project settings ... folder is not trusted` 噪声（注意 `launchArgs`
       是字符串而非数组）；`scripts/check_tree.py` 默认快照徽标断言由 `Failed`/`#ff6467`
       改为 `Done`/`#00d492`，proof 全量通过。
+
+- [x] minimap 默认等宽、仅悬停启用鱼眼（2026-12-31）：按上游 `TimelineMinimap.tsx:358-376`
+      修正默认态为全部 24pt 等宽、激活 `muted/60` 其余 `muted/25` 两档高亮；
+      `AppState.timeline_minimap_hover` 由 `on_hover_change` / `on_pointer_move_local`
+      按 `MessagesTimeline.logic.ts:432-447` 换算悬停索引，仅悬停时启用鱼眼收窄
+      （24/16/10/8pt）与随宽度递进的 alpha；新增 `--minimap-hover` proof 用例
+      （44 条全绿），`just check` 通过，`CLAUDE.local.md` 记录 Effect 源码位置。

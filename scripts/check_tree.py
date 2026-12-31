@@ -51,6 +51,7 @@ def main() -> int:
     general_display = "--general-display" in sys.argv[1:]
     general_select_open = "--general-select-open" in sys.argv[1:]
     timeline_demo = "--timeline-demo" in sys.argv[1:]
+    minimap_hover = "--minimap-hover" in sys.argv[1:]
     provider_demo = "--providers-demo" in sys.argv[1:]
     providers_codex = "--providers-codex" in sys.argv[1:]
     maintenance_demo = "--maintenance-demo" in sys.argv[1:]
@@ -1442,16 +1443,14 @@ def main() -> int:
         )
         bars = [by_key.get(f"timeline-minimap-bar-{i}") for i in range(4)]
         widths = [b["rect"][2] for b in bars if b is not None]
-        expected_widths = [24.0, 16.008, 10.008, 7.992]
         check(
-            len(widths) >= 2
-            and all(abs(w - e) < 0.1 for w, e in zip(widths, expected_widths)),
-            f"minimap 条宽未按距激活项递减（24/16/10/8）: {widths}",
+            len(widths) >= 2 and all(abs(w - 24.0) < 0.1 for w in widths),
+            f"minimap 默认应全部等宽 24pt（鱼眼只在悬停时生效）: {widths}",
         )
         alphas = [b["fill"] for b in bars if b is not None]
         check(
-            len(alphas) >= 2 and len(set(alphas)) == len(alphas),
-            f"minimap 高亮未随条宽递进: {alphas}",
+            len(alphas) >= 2 and len(set(alphas)) == 2,
+            f"minimap 默认应仅激活条 muted/60 高亮、其余 muted/25: {alphas}",
         )
         if minimap is not None and timeline_el is not None:
             check(minimap["rect"][0] < timeline_el["rect"][0],
@@ -1462,6 +1461,18 @@ def main() -> int:
             check(mark0[0] < timeline_el["rect"][0] and mark1[0] < timeline_el["rect"][0],
                   "minimap 标记越过聊天 lane 左缘")
             check(mark1[1] > mark0[1], "minimap 标记未按轮次从上到下排列")
+    if minimap_hover:
+        bars = [by_key.get(f"timeline-minimap-bar-{i}") for i in range(4)]
+        widths = [b["rect"][2] for b in bars if b is not None]
+        check(
+            len(widths) >= 2 and any(abs(w - 24.0) >= 0.1 for w in widths),
+            f"悬停 minimap 后应出现鱼眼条宽变化: {widths}",
+        )
+        alphas = [b["fill"] for b in bars if b is not None]
+        check(
+            len(alphas) >= 2 and len(set(alphas)) >= 2,
+            f"悬停 minimap 后高亮应随条宽递进: {alphas}",
+        )
     if appearance_theme:
         check("T3 Chat" in texts, "切换主题后未选中 T3 Chat")
         root = by_key.get("root")
@@ -1511,6 +1522,7 @@ def main() -> int:
             (local_env_cancel, " + 取消关闭本地环境"),
             (appearance_light, " + Light 外观"),
             (timeline_demo, " + 时间线分类与 minimap"),
+            (minimap_hover, " + minimap 悬停鱼眼"),
             (provider_demo, " + Providers 设置"),
             (providers_codex, " + Providers Codex 详情/创建弹窗"),
             (maintenance_demo, " + Maintenance 设置"),

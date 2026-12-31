@@ -95,6 +95,8 @@ pub struct AppState {
     pub(crate) timeline: TimelineState,
     /// 时间线 minimap 当前高亮的轮次（稳定行 key；缺省为最后一轮）。
     pub(crate) timeline_minimap_active: Option<String>,
+    /// 时间线 minimap 指针悬停的标记索引（仅悬停时启用 fisheye 变宽）。
+    pub(crate) timeline_minimap_hover: Option<usize>,
     pub(crate) composer: TextEdit,
     pub(crate) sidebar_search: TextEdit,
     pub(crate) sidebar_open: bool,
@@ -393,6 +395,7 @@ fn state_from_prefs(
         selected_thread: None,
         timeline: TimelineState::new(),
         timeline_minimap_active: None,
+        timeline_minimap_hover: None,
         composer: TextEdit::default(),
         sidebar_search: TextEdit::default(),
         sidebar_open: prefs.sidebar_open,
@@ -929,6 +932,7 @@ fn scene_timeline_demo(s: &mut AppState) {
     s.threads.clear();
     s.selected_thread = None;
     s.timeline_minimap_active = None;
+    s.timeline_minimap_hover = None;
     let mut items = Vec::new();
     let mut position = 0u64;
     {

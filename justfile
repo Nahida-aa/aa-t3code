@@ -140,6 +140,14 @@ prove base="":
         --token="$(cat {{token_file}})"
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/timeline_demo.json" "--timeline-demo"
     ./target/debug/aa-t3code-desktop \
+        --scene timeline-demo \
+        --script "{{justfile_directory()}}/scripts/proof/minimap_hover.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/minimap_hover.json" \
+        --at 30.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/minimap_hover.json" "--minimap-hover"
+    ./target/debug/aa-t3code-desktop \
         --scene provider-demo \
         --script "{{justfile_directory()}}/scripts/proof/providers_demo.json" \
         --tree "{{justfile_directory()}}/tmp/proof/providers_demo.json" \

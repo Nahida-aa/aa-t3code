@@ -1,0 +1,4 @@
+[
+  {"t": 0.50, "type": "wait", "key": "turn-item-demo-user", "wait_s": 30.0},
+  {"t": 1.00, "type": "move", "key": "timeline-minimap-rail"}
+]

@@ -112,13 +112,14 @@ root
   `hit_width = min(40.0, gutter_w - 32.0)`（`TIMELINE_MINIMAP_HIT_STRIP_MAX_WIDTH`），
   导航按钮仅在 `hit_width >= 14.0`（`NAVIGATION_REACH`）时显示；每条标记高
   `MARK_HEIGHT = 2.0`、命中区高 `MARK_HIT_HEIGHT = 12.0`，`radius(1)`。
-- Fisheye 宽度（对齐 `TimelineMinimap.tsx:376-384`，纯逻辑在
-  `t3_shared::timeline::timeline_minimap_strip_width`）：激活条 24pt（`scale-x-100`），
-  距激活 1 条 16.008pt（`0.667`），距 2 条 10.008pt（`0.417`），其余 7.992pt（`0.333`）。
-- 高亮：`t3_shared::timeline::timeline_minimap_strip_alpha` 按条宽比例线性递进
-  （0.333 → 1.0 映射到 0.25 → 0.60），对应距离 0/1/2/3+ 的透明度约 0.60 / 0.425 / 0.294 / 0.25；
-  两端精确对齐上游 `bg-muted-foreground/60` 与 `/25`，中间相邻条平滑过渡。
+- 默认态与悬停态（对齐 `TimelineMinimap.tsx:358-376`、`MessagesTimeline.logic.ts:432-447`）：
+  默认所有条等宽 24pt（`w-6`），仅激活条 `muted/60`、其余 `muted/25` 两档高亮；
   `active_idx` 优先取 `s.timeline_minimap_active`，否则默认最后一条。
+  鱼眼只在指针悬停轨道时生效：`on_hover_change` 清空 `s.timeline_minimap_hover`，
+  `on_pointer_move_local` 按 `resolveTimelineMinimapIndexFromPointer` 的进度四舍五入
+  换算出悬停索引，再以该索引为中心逐级收窄（纯逻辑在
+  `t3_shared::timeline::timeline_minimap_strip_width`：24 / 16.008 / 10.008 / 7.992pt），
+  并按 `timeline_minimap_strip_alpha` 随条宽比例线性递进（0.60 / 0.425 / 0.294 / 0.25）。
   上游 `after:bg-foreground/55` 的 in-view 高亮依赖视口滚动位置追踪，尚待接入。
 - 交互：每条 `timeline-minimap-mark-{idx}` 为 `role("button")`，
   `.label(mark_label(item))` 取用户正文前 80 字 + 助手正文前 120 字；
@@ -168,7 +169,9 @@ root
   复用同一 Projects 菜单（动态 anchor）。
 - `--timeline-demo` 场景额外断言 `timeline-minimap-prev` / `next` 为 button，
   点击 `prev` 后 `timeline-minimap-bar-0` 与 `bar-1` 激活态不同，
-  且条宽随距激活项按 24 / 16 / 10 / 8pt 递减、高亮透明度随之递进；
+  默认全部等宽 24pt 且仅有两档高亮（muted/60 与 muted/25）；
   箭头中心相对条左缘 +4pt、与轨道两端各距 6pt。
+- `--minimap-hover`（`scripts/proof/minimap_hover.json`）移动指针到 `timeline-minimap-rail`，
+  断言悬停时鱼眼条宽变化且高亮随条宽递进。
 - `--timeline-demo` 场景未选中线程，标题栏当前标题为回退文案 `New Thread`；
   面包屑据此断言无项目段（见 `check_tree.py` 全局断言）。

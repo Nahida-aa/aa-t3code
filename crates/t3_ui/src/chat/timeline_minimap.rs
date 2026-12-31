@@ -1,8 +1,9 @@
 //! 时间线左侧轮次导航条（对齐 t3code `TimelineMinimap`）。
 //!
 //! 只渲染在时间线 viewport 左侧 gutter（侧边栏分割线与居中聊天 lane 之间）：
-//! - 每个用户消息/轮次对应一条 2pt 高横线，激活条 24pt 宽，邻近条按
-//!   `timeline_minimap_strip_width` 逐级收窄（16 / 10 / 8pt），间距 8pt；
+//! - 每个用户消息/轮次对应一条 2pt 高、24pt 宽横线；默认全部等宽，仅激活条
+//!   `muted/60` 高亮、其余 `muted/25`；指针悬停时按 `timeline_minimap_strip_width`
+//!   以悬停项为中心做鱼眼逐级收窄（24 / 16 / 10 / 8pt）与渐进高亮；
 //! - 点击横线调用 `scroll_into_view_in("timeline", ...)` 跳到对应轮次；
 //! - 上个/下个轮次按钮位于轨道两端（对齐上游 `TimelineMinimapNavigationButton`）；
 //! - 当前激活轮次（点击或默认最后一轮）高亮；
@@ -10,7 +11,7 @@
 //!   `TIMELINE_MINIMAP_MIN_ITEMS` 阈值）。
 
 use aa_ui_rune::icons;
-use rune::{El, Icon, Tx, el, icon, row};
+use rune::{El, Icon, PointerEvent, Tx, el, icon, row};
 
 use crate::app::AppState;
 use crate::theme;
@@ -54,22 +55,49 @@ pub(crate) fn timeline_minimap(
         .as_ref()
         .and_then(|id| items.iter().position(|item| &item.id == id))
         .unwrap_or(items.len() - 1);
+    // 上游 TimelineMinimap.tsx:358-376：鱼眼仅在指针悬停轨道时生效；
+    // 默认全部等宽 24pt，仅激活条 muted/60、其余 muted/25。
+    let fisheye_idx = s.timeline_minimap_hover.filter(|idx| *idx < items.len());
+    let item_count = items.len();
 
     let rail_h_total = rail_h + MARK_HIT_HEIGHT;
     let mut rail = el()
         .key("timeline-minimap-rail")
         .w(hit_width)
-        .h(rail_h_total);
+        .h(rail_h_total)
+        .on_hover_change(|s: &mut AppState, hovered: bool, _tx: &mut Tx| {
+            if !hovered {
+                s.timeline_minimap_hover = None;
+            }
+        })
+        .on_pointer_move_local(move |s: &mut AppState, ev: PointerEvent, tx: &mut Tx| {
+            let idx = pointer_to_mark_index(ev.y, rail_h_total, item_count);
+            if s.timeline_minimap_hover != idx {
+                s.timeline_minimap_hover = idx;
+                tx.live_only();
+            }
+        });
     for (idx, item) in items.iter().enumerate() {
         let top = timeline_minimap_mark_top(idx, items.len(), rail_h);
-        let active_distance = idx.abs_diff(active_idx);
-        let strip_w = timeline_minimap_strip_width(active_distance);
+        let (strip_w, alpha) = match fisheye_idx {
+            Some(hover_idx) => {
+                let distance = idx.abs_diff(hover_idx);
+                (
+                    timeline_minimap_strip_width(distance),
+                    timeline_minimap_strip_alpha(distance),
+                )
+            }
+            None => (
+                t3_shared::timeline::TIMELINE_MINIMAP_STRIP_WIDTH,
+                if idx == active_idx { 0.60 } else { 0.25 },
+            ),
+        };
         let bar = el()
             .key(format!("timeline-minimap-bar-{idx}"))
             .w(strip_w)
             .h(MARK_HEIGHT)
             .radius(1.0)
-            .fill(p.muted.alpha(timeline_minimap_strip_alpha(active_distance)));
+            .fill(p.muted.alpha(alpha));
         let item_id = item.id.clone();
         let target_key = rows
             .get(item.row_index)
@@ -185,6 +213,18 @@ fn select_turn(s: &mut AppState, tx: &mut Tx, item_id: &str, target_key: &str) {
     if !target_key.is_empty() {
         tx.scroll_into_view_in("timeline", target_key.to_owned());
     }
+}
+
+/// 对齐 `MessagesTimeline.logic.ts:432-447` 的 `resolveTimelineMinimapIndexFromPointer`。
+fn pointer_to_mark_index(pointer_y: f32, rail_h: f32, item_count: usize) -> Option<usize> {
+    if rail_h <= 0.0 || item_count == 0 {
+        return None;
+    }
+    if item_count == 1 {
+        return Some(0);
+    }
+    let progress = (pointer_y / rail_h).clamp(0.0, 1.0);
+    Some((progress * (item_count - 1) as f32).round() as usize)
 }
 
 fn mark_label(item: &TimelineMinimapItem) -> String {

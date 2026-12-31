@@ -37,7 +37,7 @@
 | `resize-image-attachments` | Switch | `true` | **设备偏好**（`devicePreference`），存 `localStorage["t3code.resizeImageAttachments"]`，不进入 server settings。`Scale attached images to at most 2000px on the longest edge. Turn off to keep original dimensions up to 10 MB; some providers reject oversized images in long threads. Saved on this device.` |
 | `skills-in-slash-menu` | Switch（`AdvancedSettings` 折叠内） | `true` | `Also include skills in the / command menu. Skills always appear when you type $.`；写 `showSkillsInSlashMenu`。 |
 
-每行在值偏离 `DEFAULT_UNIFIED_SETTINGS` 时显示 `SettingResetButton`（`resetAction`）。
+每行在值偏离 `DEFAULT_UNIFIED_SETTINGS` 时显示 `SettingResetButton`（`resetAction`），这是所有 Settings 面板共用的机制，详见 [reset-button.md](../reset-button.md)。
 
 ## 2. Follow-ups
 

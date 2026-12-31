@@ -147,6 +147,8 @@ pub struct AppState {
     pub(crate) chat_prefs: t3_shared::prefs::ChatSettingsPrefs,
     /// 「Choose what to show」子菜单是否打开（对齐上游 `ThreadDetailsItemsMenuItems`）。
     pub(crate) thread_details_items_open: bool,
+    /// Settings → Appearance → Interface 的 `Thread details` 显示项菜单是否打开。
+    pub(crate) settings_thread_details_menu_open: bool,
     pub(crate) settings_open: bool,
     pub(crate) settings_section: SettingsNavSection,
     pub(crate) settings_search: TextEdit,
@@ -474,6 +476,7 @@ fn state_from_prefs(
         thread_details_prefs: prefs.thread_details.clone(),
         chat_prefs: prefs.chat.clone(),
         thread_details_items_open: false,
+        settings_thread_details_menu_open: false,
         settings_open,
         settings_section,
         settings_search,

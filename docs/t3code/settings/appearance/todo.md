@@ -17,4 +17,4 @@
 - [ ] **环境标识模式**：`environmentIdentificationMode` 与 Dev/Nightly 侧边栏 artwork。
 - [ ] **滑块控件**：上游 Contrast / Glass / panelAnimationDuration 使用带进度填充的
       range slider；当前为 `number_stepper`。
-- [ ] **各行 `SettingResetButton`**：`resetAction` 与默认值复位。
+- [ ] **各行 `SettingResetButton`**：`resetAction` 与默认值复位（通用机制见 [reset-button.md](../reset-button.md)）。

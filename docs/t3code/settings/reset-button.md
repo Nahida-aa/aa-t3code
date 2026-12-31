@@ -1,0 +1,71 @@
+# Settings 通用：单行重置按钮与继承标记
+
+这是所有 Settings 面板共用的行机制，不是某个面板的特例。事实源在
+[settingsLayout.tsx:333](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/settingsLayout.tsx:333)
+（`SettingsRow`）与 [settingsLayout.tsx:707](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/settingsLayout.tsx:707)
+（`SettingResetButton`），由 `SettingsPanels.tsx`、`AppearanceSettingsPanel.tsx`、
+`ProviderSettingsPanel.tsx`、`SourceControlWritingSettings.tsx`、`IntegrationsSettings.tsx` 等共用。
+
+## 1. 显示条件：显式 `resetAction`，非全局自动检测
+
+`SettingsRow` 接受 `resetAction?: ReactNode`，渲染在标题右侧的 `h-5 w-5` 槽位
+（[settingsLayout.tsx:523](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/settingsLayout.tsx:523)）；
+`resetAction` 为 `null` 时没有按钮，也不占槽位。
+
+各面板按行自行比较当前值与默认值，典型写法见
+[SettingsPanels.tsx:962](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/SettingsPanels.tsx:962)：
+
+```tsx
+resetAction={
+  settings.sidebarProjectGroupingMode !==
+  DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode ? (
+    <SettingResetButton
+      ariaLabel={gt`Reset project grouping to default`}
+      onClick={() =>
+        updateSettings({
+          sidebarProjectGroupingMode:
+            DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
+        })
+      }
+    />
+  ) : null
+}
+```
+
+因此「不为默认值时出现重置按钮」是逐行约定，不是 `SettingsRow` 的内置行为；
+设备偏好（如 `resize-image-attachments`）、列表类配置、无默认值的行通常不显示。
+
+## 2. 按钮样式与可访问性
+
+[settingsLayout.tsx:707](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/settingsLayout.tsx:707)：
+
+- `Button size="icon-micro" variant="ghost-muted"`，图标 `Undo2Icon`（`size-3`）。
+- Tooltip 默认 `Reset to default`，可传 `tooltip` 覆盖；每行的 `ariaLabel` 描述具体设置项。
+- 点击时 `event.stopPropagation()`，并先把焦点移到所在行最近的 `[tabindex]` 元素
+  （`preventScroll: true`），避免按钮随复位卸载后焦点跳到区域默认控件并触发滚动。
+
+## 3. 项目覆盖：重置到继承值
+
+Project scope 下 [settingsLayout.tsx:430](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/settingsLayout.tsx:430)
+优先用覆盖分支替代 `resetAction`：当 `source === "project" || source === "mixed"` 时显示
+`SettingResetButton`，`tooltip` 为 `Reset to inherited value`，调用 `onResetOverride`
+或 `clearOverrides(scopedKeys, settingField)` 清除项目覆盖（回到环境/仓库 `t3.json` 继承值，
+而非内置默认值）。
+
+同行的 `SettingInheritance` 来源标记（[settingsLayout.tsx:470](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/settingsLayout.tsx:470)）
+显示 `Built-in default` / `Set on the environment` / `Inherited from environment` /
+`Inherited from the repository's t3.json` / `Overridden for this project` / `Mixed across selected environments`；
+`default` 与 `environment` 状态平时 `opacity-0`，hover/focus/弹层打开时才显形。
+
+## 4. 整页批量重置
+
+[SettingsPanels.tsx:488](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/SettingsPanels.tsx:488)
+收集所有与 `DEFAULT_UNIFIED_SETTINGS` 不同的 `changedSettingLabels`，提供确认弹窗
+（`This will reset: ${{ settings: changedSettingLabels.join(", ") }}.`），只复位脏的 theme key，
+避免存储失败阻塞其他设置项。
+
+## 5. 本客户端对齐状态
+
+`crates/t3_ui/src/settings/` 目前各行尚未实现 `SettingResetButton`；`general/todo.md`、
+`appearance/todo.md` 将其列为待办。实现时应在共享行构造器里提供统一的 reset 槽位与
+`Undo2` 微按钮，再由每行传入「当前值 != 默认值」的 reset 回调，避免各面板重复造控件。

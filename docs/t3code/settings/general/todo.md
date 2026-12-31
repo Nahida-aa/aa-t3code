@@ -19,4 +19,4 @@
       `confirmThreadDelete`；需先实现线程 unpin/archive/delete 与二次确认流程。
 - [ ] **Privacy & telemetry 段**：`TelemetrySettings` + `managedPolicy`；本客户端无遥测与策略系统。
 - [ ] **Sidebar 高级项**：`SidebarNavigationSettings`、项目分组/排序、Working section、`BoringSidebarRow`。
-- [ ] **各行 `SettingResetButton`**：`resetAction` 与默认值复位。
+- [ ] **各行 `SettingResetButton`**：`resetAction` 与默认值复位（通用机制见 [reset-button.md](../reset-button.md)）。

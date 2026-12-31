@@ -1563,3 +1563,15 @@
       `/api/voice/status` 并接线 Language / Translate to English / Silence filtering /
       Remove filler words；Read aloud 为显式占位（本客户端尚未启用 `rune/speech` TTS）。
       同步 `justfile` 与 `check_tree.py` 的 `composer_voice` / `settings_voice` proof。
+
+- [x] Appearance Typography 剩余差距核查与文档落盘（2027-01-01）：
+      对照上游 `TypographySettings.tsx:224-570`、`FontFamilyPicker.tsx` 与本地最新 Rune
+      `5f6a44bebf` 核实前三项的真实缺口性质，纠正此前「rune 缺少输入钩子 / 字体平滑」的误判：
+      (1) 输入 400ms 防抖、blur/Enter 提交、Escape 丢弃、可用性/等宽校验属于本客户端实现缺口，
+      rune 已有 `El::max_len` / `on_focus_change` / `on_focus_lost` / `on_submit` / `chain_on_submit`；
+      (2) 已安装字体枚举 Picker 确为上游（Local Font Access API）与 rune 双重缺口，
+      当前自由文本输入对应上游降级路径；
+      (3) macOS `FontSmoothing` 行为在 rune 已具备（`rune::FontSmoothing::On/Off`、
+      `Tx::set_font_smoothing`、`El::font_smoothing`、`App::font_smoothing`），
+      缺口在 `UiPrefs` 字段、设置行与偏好映射未接线。
+      结果记入 `docs/t3code/settings/appearance/{components,todo}.md` §3.1 与待对齐清单。

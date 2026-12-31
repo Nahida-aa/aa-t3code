@@ -46,7 +46,7 @@
 对照上游 `TypographySection`（`TypographySettings.tsx:355-385`）：默认 `showAdvanced=false`
 渲染 `SimpleFontRows`（`Interface font` + `Monospace font` 两行），`t3code:typography-advanced`
 为真时渲染 `FontSettingsGroup`（Interface / Prompt / Code / Terminal 四行）；末尾是 `WordWrapRow` 与
-`AdvancedSettings` 折叠（`Separate fonts`；`FontSmoothing` 仅 macOS 有，本客户端未实现）。
+`AdvancedSettings` 折叠（`Separate fonts`；`FontSmoothing` 仅 macOS 有，详见 §3.1）。
 
 - `font_family_row` 唯一构造：每行左侧 176pt 字体族 `text_input`（`max_len=200`、占位 `System default`、
   按 `theme::FontSlot` 应用槽位字体），右侧 88pt `rune_kit::Select` 字号下拉（`min..=max` 整数、`{px} px`），
@@ -59,3 +59,41 @@
 - `typography-word-wrap`：`Switch` + `SettingResetButton`（默认 `true`）。
 - `typography-advanced`：复用 `advanced_settings_row`（`min-h-40`、12pt chevron），展开后显示
   `typography-separate-fonts` 开关；开关与折叠态同值，关闭时回到 `SimpleFontRows`。
+
+### 3.1 与上游的行为差距（对照 rune `5f6a44bebf` 核实）
+
+上游 `FontFamilySettingsRow`（`TypographySettings.tsx:388-570`）对字体族输入框有完整草稿/提交状态机，
+当前 Rust 仅 `on_edit` 直连 `TextEdit`，以下行为尚未实现：
+
+1. **输入防抖 / blur / Enter / Escape / 可用性校验（真实实现缺口，非 rune 能力缺口）**：
+   - 上游：`maxLength=200`；输入后 400ms 防抖提交；blur 或 Enter 立即 `flushDraft`；
+     Escape 丢弃未提交草稿且不关闭设置页；外部值变化递增 generation 使过期定时器失效；
+     `aria-invalid` 标记不可用或非等宽（Code / Terminal 要求 `requireMonospace`）字体；
+     非法值不提交。
+   - rune `5f6a44bebf` 已有全部所需钩子：`El::max_len`（`rune-el/src/el/input.rs:191`）、
+     `El::on_submit` / `El::chain_on_submit`（`field.rs:188`、`input.rs:653`）、
+     `El::on_focus_change` / `on_focus_change_any`（`el/focus.rs:554,566`）、
+     `El::on_focus_lost`（`input/physical_input.rs:95`），Escape 可由 `ChordKey::Escape` / `Key::Escape`
+     的输入事件处理。因此这是本客户端待补的实现，而非平台做不到。
+2. **已安装字体枚举 Picker（上游与 rune 双重缺口）**：
+   - 上游：`FontFamilyPicker.tsx:27` 通过浏览器 Local Font Access API
+     (`window.queryLocalFonts` / `navigator.permissions.query({ name: "local-fonts" })`)
+     枚举本机字体，用虚拟列表 Combobox 展示，`requireMonospace` 时拒绝非等宽字体并弹 toast；
+     枚举不可用时回退到 `Input`。
+   - rune `5f6a44bebf` 未发现应用级 `queryLocalFonts` / 已安装字体列表 API
+     （仅有 `Family::intern`、`AppOptions` 回退字体族等内部排版 API）。当前 Rust 的自由文本输入
+     相当于上游的降级路径，枚举 Picker 需等 rune 提供字体枚举能力或自行做平台桥接。
+3. **macOS `FontSmoothing` 行（上游设置与本地偏好缺口，rune 能力已具备）**：
+   - 上游 `FontSmoothingRow`（`TypographySettings.tsx:224-248`）仅 macOS 显示，描述为
+     `Use thinner grayscale text smoothing instead of the macOS default.`，默认 `fontSmoothing=true`，
+     带独立 `SettingResetButton`（`Reset font smoothing to default`）。
+   - rune `5f6a44bebf` **已支持**：`rune::FontSmoothing`（`rune-text-types/src/raster.rs:228`，
+     `On` = CoreText 默认平滑，`Off` = 更细的 `-webkit-font-smoothing: antialiased` 灰度）、
+     `Tx::set_font_smoothing`（`el/tx/appearance.rs:65`）、`El::font_smoothing`（`el/visuals/font_smoothing.rs:15`）、
+     `App::font_smoothing`（`rune-host/src/app/options.rs:358`）。
+     因此缺口在 `UiPrefs` 未持久化 `fontSmoothing`、未接 `advanced_settings_row` 行、
+     未把偏好映射到 `Tx::set_font_smoothing` / `App::font_smoothing`，而非 rune 不支持。
+4. **预览保真度**：预览文案/排版与上游逐字对齐仍在细化；`UiPrefs` 中字号字段运行时消费未完全打通。
+5. **搜索跳转自动展开 Advanced**：上游 `settingsSearch.ts` 的 `isAdvancedTypographyTarget` /
+   `revealSettingsSearchTarget` 在命中高级项（Prompt / Terminal 字体、Separate fonts、Font smoothing）
+   时自动展开 `TypographySection` 并持久化 `t3code:typography-advanced`；当前 Rust 搜索尚未联动该折叠态。

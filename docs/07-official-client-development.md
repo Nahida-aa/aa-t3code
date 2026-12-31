@@ -1023,3 +1023,6 @@
         此前把 laptop 换成旧版 `MACHINE_LAPTOP` 导致形状与 t3code 不一致，已改回 `LAPTOP`。
       - `check_tree.py` 的 `--sharing-access-machine-menu` 改为断言默认 `option-pin`；
         `settings/mod.rs` 单测同步断言 `Desktop = monitor`、`Laptop = laptop`。
+      - `EnvironmentIconMenu` 的 `detected` / `default` 后缀上游是同行右侧小字
+        （`EnvironmentIconPicker.tsx:74-80`），`MenuItem::description` 会换行改为第二行；
+        改用 `MenuItem::shortcut` 在同一行单选指示器左侧渲染纯文本，行高与其他项一致。

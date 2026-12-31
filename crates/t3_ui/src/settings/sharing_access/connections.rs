@@ -139,7 +139,10 @@ fn menu_trigger(s: &AppState, p: Palette, layer: &mut Vec<El>) -> El {
                 .icon(kind.icon())
                 .radio(*kind == resolved);
             if let Some(suffix) = suffix {
-                item = item.description(suffix);
+                // 上游 `EnvironmentIconPicker.tsx:74-80` 把 `detected` / `default`
+                // 作为同行右侧的 muted 小字；`MenuItem::description` 会换行，
+                // `shortcut` 在同一行单选指示器左侧渲染纯文本。
+                item = item.shortcut(suffix);
             }
             let item = item.on_select(move |s: &mut AppState| {
                 let value = if Some(kind) == s.server_info.detected_machine_kind.as_ref() {

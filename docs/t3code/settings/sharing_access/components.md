@@ -190,8 +190,9 @@ section id `access-settings`，**仅 `environments.length > 0` 时渲染**（`:1
      子菜单是 `MenuRadioGroup`，覆盖 `ENVIRONMENT_MACHINE_KINDS` 顺序
      `server, cloud, linux, desktop, laptop, mac-mini, mac-studio`，
      标签 `Server / Cloud VM / Linux/WSL / Desktop / Laptop / Mini PC / Workstation`；
-     `detected` 项（`environment.platform.machine`）显示 `detected` 后缀，
-     无自动检测时 `desktop` 显示 `default` 后缀；选择写
+     `detected` 项（`environment.platform.machine`）在同行右侧显示 `detected` 小字
+     （`shrink-0 text-xs text-muted-foreground`，不换行），
+     无自动检测时 `desktop` 显示 `default`；选择写
      `updateSettings({ environmentIcon: next === detected ? null : next })`；
   3. `Rename…`，带 `PencilIcon`。
 - `Version` 行（`:1243-1285`）描述为

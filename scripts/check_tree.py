@@ -1470,6 +1470,20 @@ def main() -> int:
             time_trigger is not None and time_trigger.get("label") == "Timestamp format",
             "Timestamp format 触发器 a11y 标签不正确",
         )
+        for row_key in [
+            "display-usage-consumed",
+            "display-language",
+            "display-time-format",
+        ]:
+            reset_key = f"{row_key}-reset"
+            check(reset_key in by_key, f"General Display 偏离默认时缺少 {reset_key}")
+            node = by_key.get(reset_key)
+            row_node = by_key.get(row_key)
+            if node and row_node:
+                check(
+                    node["rect"][0] < row_node["rect"][0] + 260.0,
+                    f"{reset_key} 未位于标题右侧",
+                )
     if settings_chat:
         check("settings-view" in by_key, "Chat 场景未打开设置模态")
         check("settings-nav-chat" in by_key, "设置导航缺少 Chat 入口")
@@ -1581,6 +1595,36 @@ def main() -> int:
             "Language 触发器打开后缺少 aria-expanded",
         )
     if appearance or appearance_theme or appearance_light:
+        check("11 of 16 on" in texts, "Appearance 缺少 Thread details 默认启用项数文案")
+    if appearance_thread_details:
+        trigger = by_key.get("appearance-thread-details-items-trigger")
+        check(trigger is not None, "Appearance 缺少 Thread details 触发器")
+        if trigger:
+            check(
+                abs(trigger["rect"][2] - 160.0) < 1.0
+                and abs(trigger["rect"][3] - 32.0) < 0.5,
+                "Thread details 触发器未对齐上游 w-40 h-8",
+            )
+            check(
+                trigger.get("label") == "Thread details: 10 of 16 on",
+                "Thread details 触发器未随显示项开关更新已启用项数",
+            )
+        reset_node = by_key.get("appearance-thread-details-items-row-reset")
+        row_node = by_key.get("appearance-thread-details-items-row")
+        check(
+            reset_node is not None,
+            "切换显示项后 Thread details 设置行缺少重置按钮",
+        )
+        if reset_node and row_node:
+            check(
+                reset_node["rect"][0] < row_node["rect"][0] + 260.0,
+                "重置按钮未位于标题右侧（对齐上游 SettingsRow::resetAction 槽位）",
+            )
+        check(
+            "settings-thread-details-items-menu-content" in by_key,
+            "Thread details 设置项菜单未打开",
+        )
+    if appearance or appearance_theme or appearance_light or appearance_thread_details:
         for key in [
             "appearance-colors-section",
             "appearance-mode-picker",
@@ -1591,14 +1635,15 @@ def main() -> int:
             "appearance-glass-row",
             "appearance-shared-panel-row",
             "typography-interface-font",
-            "typography-prompt-font",
+            "typography-interface-font-family-input",
+            "typography-interface-font-size-trigger",
             "typography-code-font",
-            "typography-terminal-font",
-            "typography-interface-family-input",
-            "typography-code-family-input",
-            "typography-prompt-family-input",
-            "typography-terminal-family-input",
+            "typography-code-font-family-input",
+            "typography-code-font-size-trigger",
+            "typography-advanced-header",
             "appearance-right-panel-width",
+            "appearance-thread-details-items-row",
+            "appearance-thread-details-items-trigger",
             "chat-width",
         ]:
             check(key in by_key, f"Appearance 缺少 {key}")
@@ -1611,12 +1656,16 @@ def main() -> int:
             "Glass opacity",
             "Shared panel width",
             "Word wrap",
-            "Separate fonts",
-            "Interface font family",
-            "Monospace font family",
-            "Prompt font family",
-            "Terminal font family",
+            "Advanced",
+            "Interface font",
+            "Everything outside code blocks and the terminal.",
+            "Monospace font",
+            "Code blocks, diffs, file previews, and the terminal.",
+            "Interface font size",
+            "Code font size",
             "Right panel width",
+            "Thread details",
+            "Choose what the thread details card shows. On the card, right-click for this list or drag an item to move it.",
         ]:
             check(label in texts, f"Appearance 缺少文案 {label}")
         for idx, name in enumerate(["T3 Code", "T3 Chat", "Grove", "Ocean", "Ember", "Iris"]):

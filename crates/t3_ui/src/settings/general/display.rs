@@ -4,7 +4,7 @@ use rune::{El, Tx};
 use rune_kit::{Select, SelectAppearance, SelectOption};
 
 use crate::app::{AppState, persist_ui};
-use crate::settings::{SettingsSection, settings_row};
+use crate::settings::{SettingsSection, settings_row_with_reset_action};
 use crate::theme::{self, Palette};
 use rune_kit::{ControlSize, Switch};
 
@@ -82,11 +82,17 @@ pub(crate) fn display_select_menu(s: &AppState, p: Palette, layer: &mut Vec<El>)
 pub(crate) fn section(s: &AppState, p: Palette) -> El {
     SettingsSection::new("general-display-section", "Display")
         .rows(vec![
-            settings_row(
+            settings_row_with_reset_action(
                 "display-usage-consumed",
                 "Show usage consumed",
                 "Fill usage limit bars from 0% to 100% used instead of draining the remaining allowance.",
-                None,
+                !s.usage_limits_show_used,
+                "Reset usage consumed display to default",
+                p,
+                |s: &mut AppState, _: &mut Tx| {
+                    s.usage_limits_show_used = false;
+                    persist_ui(s);
+                },
                 Some(
                     Switch::new(s.usage_limits_show_used)
                         .key("display-usage-consumed-switch")
@@ -100,23 +106,33 @@ pub(crate) fn section(s: &AppState, p: Palette) -> El {
                         })
                         .build(&theme::kit(&p)),
                 ),
-                p,
             ),
-            settings_row(
+            settings_row_with_reset_action(
                 "display-language",
                 "Language",
                 "System default follows your browser or OS language.",
-                None,
-                Some(language_select(s).build_trigger(&theme::kit(&p))),
+                s.language == "system",
+                "Reset language to default",
                 p,
+                |s: &mut AppState, _: &mut Tx| {
+                    s.language = "system".to_owned();
+                    persist_ui(s);
+                },
+                Some(language_select(s).build_trigger(&theme::kit(&p))),
             ),
-            settings_row(
+            settings_row_with_reset_action(
                 "display-time-format",
                 "Time format",
                 "System default follows your browser or OS clock preference.",
-                None,
-                Some(time_format_select(s).build_trigger(&theme::kit(&p))),
+                s.timestamp_format == "locale",
+                "Reset time format to default",
                 p,
+                |s: &mut AppState, _: &mut Tx| {
+                    s.timestamp_format = "locale".to_owned();
+                    crate::app::refresh_shell_rows(s);
+                    persist_ui(s);
+                },
+                Some(time_format_select(s).build_trigger(&theme::kit(&p))),
             ),
         ])
         .build(&crate::theme::kit(&p))

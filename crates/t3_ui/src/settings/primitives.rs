@@ -212,26 +212,56 @@ pub fn settings_row(
     control: Option<El>,
     p: Palette,
 ) -> El {
-    let mut left = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(4.0)
-        .child(
-            text(title.to_owned())
-                .font(theme::ui_font(type_::BODY, false))
-                .color(p.fg)
-                .wrap()
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        )
-        .child(
-            text(description.to_owned())
-                .font(theme::ui_font(type_::LABEL, false))
-                .color(p.muted)
-                .wrap()
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        );
+    settings_row_inner(key, title, description, status, None, control, p)
+}
+
+/// 与 `settings_row` 同布局，但在标题右侧插入上游 `SettingsRow::resetAction` 槽位
+/// （`settingsLayout.tsx:523`，`h-5 w-5` 紧邻标题）。
+#[allow(clippy::too_many_arguments)]
+pub fn settings_row_with_reset_action<S: 'static>(
+    key: &str,
+    title: &str,
+    description: &str,
+    is_default: bool,
+    reset_label: &'static str,
+    p: Palette,
+    on_reset: impl Fn(&mut S, &mut Tx) + 'static,
+    control: Option<El>,
+) -> El {
+    let reset_action = (!is_default)
+        .then(|| setting_reset_button(format!("{key}-reset"), reset_label, p, on_reset));
+    settings_row_inner(key, title, description, None, reset_action, control, p)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn settings_row_inner(
+    key: &str,
+    title: &str,
+    description: &str,
+    status: Option<&str>,
+    reset_action: Option<El>,
+    control: Option<El>,
+    p: Palette,
+) -> El {
+    let mut title_row = row().gap(6.0).items_center().child(
+        text(title.to_owned())
+            .font(theme::ui_font(type_::BODY, false))
+            .color(p.fg)
+            .wrap()
+            .selectable(true)
+            .selection_color(selection_color(p)),
+    );
+    if let Some(reset_action) = reset_action {
+        title_row = title_row.child(reset_action);
+    }
+    let mut left = col().grow(1.0).min_w(0.0).gap(4.0).child(title_row).child(
+        text(description.to_owned())
+            .font(theme::ui_font(type_::LABEL, false))
+            .color(p.muted)
+            .wrap()
+            .selectable(true)
+            .selection_color(selection_color(p)),
+    );
     if let Some(status) = status {
         left = left.child(
             text(status.to_owned())
@@ -273,8 +303,9 @@ pub fn setting_reset_button<S: 'static>(
         .key(key.into())
 }
 
-/// `SettingsRow` + 偏离默认时显示的重置按钮 + 右侧控件，统一三槽布局
-/// （`[reset] [control]`，`gap-2`），避免每个设置行手写一份。
+/// `SettingsRow` + 偏离默认时在标题右侧显示的重置按钮 + 右侧控件。
+/// 上游 `resetAction` 槽位在标题旁（`settingsLayout.tsx:523`），统一走
+/// `settings_row_with_reset_action`，避免每个设置行手写一份。
 #[allow(clippy::too_many_arguments)]
 pub fn settings_row_with_reset<S: 'static>(
     key: &str,
@@ -286,16 +317,16 @@ pub fn settings_row_with_reset<S: 'static>(
     p: Palette,
     on_reset: impl Fn(&mut S, &mut Tx) + 'static,
 ) -> El {
-    let mut actions = row().gap(8.0).items_center().child(control);
-    if !is_default {
-        actions = actions.child(setting_reset_button(
-            format!("{key}-reset"),
-            reset_label,
-            p,
-            on_reset,
-        ));
-    }
-    settings_row(key, title, description, None, Some(actions), p)
+    settings_row_with_reset_action(
+        key,
+        title,
+        description,
+        is_default,
+        reset_label,
+        p,
+        on_reset,
+        Some(control),
+    )
 }
 
 /// t3code `SettingsRow` 的只读值展示（title + description + 右侧值）。

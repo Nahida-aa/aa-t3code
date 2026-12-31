@@ -40,4 +40,4 @@
 
 两个下拉共用 `rune_kit::Select` + `SelectState`（`s.language_select` / `s.time_format_select`），
 触发器在 `display::section`，listbox 由 `display_select_menu` 挂到根 layer。
-上游每项带 `SettingResetButton` 与 `resetAction`，本客户端尚未实现单行重置按钮；机制见 [reset-button.md](../reset-button.md)。
+三项均已接入标题右侧 `SettingResetButton`（偏离默认时显示，点击写回 `UiPrefs::default()`），机制见 [reset-button.md](../reset-button.md)。

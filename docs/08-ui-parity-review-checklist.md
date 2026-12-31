@@ -27,7 +27,7 @@
 | 状态目录 | `apps/desktop/src/app/state_paths.rs` 的 `state_dir` / `state_path`（对齐 `DesktopStatePaths.ts`） | prefs、connection-catalog、client-settings |
 | 交互控件基础语义 | `rune_kit::Select` / `Combobox` / `Menu` / `Dialog` / `Switch` 等 | 先查 `.agents/rune-kit-components.md`；t3code 配色用 `t3_ui::theme::kit(&palette)` |
 | General Display 下拉 | `rune_kit::Select` + `SelectState`（key `display-language` / `display-time-format`） | 触发器 `-trigger`、listbox `-content`、选项 `-option-{id}`；overlay 挂在窗口根 layer |
-| Settings 重置按钮 | `t3_ui::settings::setting_reset_button`（`Undo2` 12pt `GhostMuted/Mini`）与 `settings_row_with_reset` | Settings → Chat 全部 11 行；值偏离默认时显示，点击写回 `ChatSettingsPrefs::default()` |
+| Settings 重置按钮 | `t3_ui::settings::setting_reset_button`（`Undo2` 12pt `GhostMuted/Mini`）、`settings_row_with_reset` 与 `settings_row_with_reset_action`（按钮在标题右侧，对齐上游 `SettingsRow::resetAction`） | Settings → Chat 全部 11 行、General Display 3 行、Appearance Interface 5 行与 Typography 字体行；值偏离默认时显示，点击写回对应默认值（详见 `docs/t3code/settings/reset-button.md`） |
 | 卡片内 Advanced 折叠 | `t3_ui::settings::advanced_settings_row`（`min-h-40`、12pt chevron + 12pt/500 标题，作为 `SettingsSection` 末行；整行 `selection_enabled(false)` + `on_hover_change` 实现 `hover:text-foreground` 与 pointer 光标） | Settings → Chat 的 Composer 段；与 `folded_settings_section`（独立卡片，用于 Load balancing / PR routing）区分，不要误用 |
 | Chat 设置 | `t3_ui::settings::chat` + `t3_shared::chat_settings` + `t3_shared::prefs::ChatSettingsPrefs` | 8 个 `SettingsSection`、11 项；6 个 Select 共用 `chat_select`；`/settings/chat` 属 device-only，不显示范围句 |
 | 环境行壳 | `t3_ui::settings::environment_row_shell` | Environments 列表行与 `LoadBalancingSettings` 行 |

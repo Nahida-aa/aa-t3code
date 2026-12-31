@@ -8,7 +8,8 @@
 
 - [x] 模块拆分：`color_scheme` / `themes` / `interface` / `typography` + `mod.rs` 装配。
 - [x] Appearance mode 三格、内置主题卡片、Contrast / Glass / 面板宽度 / Chat width。
-- [x] Typography 四字体族共享构造器、四个尺寸、Word wrap / Separate fonts。
+- [x] Typography 对齐 `SimpleFontRows` / `FontSettingsGroup` 双形态、字体族+字号合并行、
+      字体预览、`SettingResetButton`、Word wrap / Separate fonts 与 `Advanced` 折叠。
 
 ## 待对齐
 

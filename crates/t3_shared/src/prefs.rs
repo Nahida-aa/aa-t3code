@@ -13,6 +13,8 @@ pub use crate::sidebar_width::DEFAULT_SIDEBAR_WIDTH;
 pub const DEFAULT_INTERFACE_FONT_SIZE: u8 = 16;
 pub const MIN_INTERFACE_FONT_SIZE: u8 = 12;
 pub const MAX_INTERFACE_FONT_SIZE: u8 = 20;
+/// t3code `DEFAULT_UNIFIED_SETTINGS.wordWrap` / 其它 Typography 默认值。
+pub const DEFAULT_WORD_WRAP: bool = true;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

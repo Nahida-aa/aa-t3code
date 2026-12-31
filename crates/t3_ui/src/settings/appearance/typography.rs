@@ -1,293 +1,457 @@
-//! Settings → Appearance → Typography：四个字体族输入与尺寸/换行开关。
+//! Settings → Appearance → Typography：上游 `TypographySettings.tsx` 的
+//! `SimpleFontRows`（Interface font + Monospace font）与 `FontSettingsGroup`
+//! （Separate fonts 开启时四行），每行合并字体族输入与字号下拉，并附预览、
+//! `SettingResetButton` 和末尾 `Advanced` 折叠行。
 
 use rune::tok::type_;
-use rune::{El, Tx, text_input};
+use rune::{Color, El, TextStyle, Tx, col, row, text as text_el, text_input};
 
 use crate::app::{AppState, persist_ui, set_interface_font_size};
-use crate::settings::{SettingsSection, settings_row};
+use crate::settings::{SettingsSection, advanced_settings_row, settings_row_with_reset};
 use crate::theme::{self, Palette};
 use rune_kit::{ControlSize, Select, SelectAppearance, SelectOption, SelectState, Switch};
 
-#[derive(Clone, Copy)]
+/// 上游 `TypographySection` 的字体配置槽位：
+/// 简单模式只有 Interface / Monospace 两行；高级模式拆为四行。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FontFamilySlot {
     Interface,
     Monospace,
-    Prompt,
-    Terminal,
-}
-
-impl FontFamilySlot {
-    fn meta(self) -> (&'static str, &'static str, &'static str, &'static str) {
-        match self {
-            Self::Interface => (
-                "typography-interface-family",
-                "Interface font family",
-                "Leave blank for the system default sans-serif stack.",
-                "System default",
-            ),
-            Self::Monospace => (
-                "typography-code-family",
-                "Monospace font family",
-                "Font for code blocks, diffs, and file previews.",
-                "System monospace",
-            ),
-            Self::Prompt => (
-                "typography-prompt-family",
-                "Prompt font family",
-                "Only applied when Separate fonts is on; blank keeps the monospace font.",
-                "Same as monospace",
-            ),
-            Self::Terminal => (
-                "typography-terminal-family",
-                "Terminal font family",
-                "Only applied when Separate fonts is on; blank keeps the monospace font.",
-                "Same as monospace",
-            ),
-        }
-    }
-}
-
-/// Typography 的四个字体尺寸下拉（对齐上游 `FontFamilySettingsRow` 的 `Select`）。
-#[derive(Clone, Copy)]
-enum FontSizeSlot {
-    Interface,
     Prompt,
     Code,
     Terminal,
 }
 
-struct FontSizeSpec<'a> {
+/// 上游 `FontFamilySettingsRow` 的一行规格，字体族与字号在同一个控件组内。
+struct FontRowSpec {
     key: &'static str,
-    label: &'static str,
-    min: u8,
-    max: u8,
-    value: u8,
-    state: &'a SelectState,
-    access: fn(&mut AppState) -> &mut SelectState,
-    apply: fn(&mut AppState, u8),
+    title: &'static str,
+    description: &'static str,
+    reset_label: &'static str,
+    size_label: &'static str,
+    size_min: u8,
+    size_max: u8,
+    size_default: u8,
+    family: fn(&AppState) -> &str,
+    family_edit: fn(&AppState) -> &rune::TextEdit,
+    family_edit_mut: fn(&mut AppState) -> &mut rune::TextEdit,
+    size: fn(&AppState) -> u8,
+    size_select: fn(&AppState) -> &SelectState,
+    size_select_mut: fn(&mut AppState) -> &mut SelectState,
+    apply_family: fn(&mut AppState, String),
+    apply_size: fn(&mut AppState, u8),
+    reset: fn(&mut AppState),
+    style: fn() -> TextStyle,
 }
 
-fn font_size_select(s: &AppState, slot: FontSizeSlot) -> Select {
-    let spec = match slot {
-        FontSizeSlot::Interface => FontSizeSpec {
-            key: "typography-interface-size",
-            label: "Interface font size",
-            min: crate::prefs::MIN_INTERFACE_FONT_SIZE,
-            max: crate::prefs::MAX_INTERFACE_FONT_SIZE,
-            value: s.interface_font_size,
-            state: &s.typography_interface_size_select,
-            access: |s| &mut s.typography_interface_size_select,
-            apply: set_interface_font_size,
+fn interface_spec() -> FontRowSpec {
+    FontRowSpec {
+        key: "typography-interface-font",
+        title: "Interface font",
+        description: "Everything outside code blocks and the terminal.",
+        reset_label: "Reset interface font to default",
+        size_label: "Interface font size",
+        size_min: crate::prefs::MIN_INTERFACE_FONT_SIZE,
+        size_max: crate::prefs::MAX_INTERFACE_FONT_SIZE,
+        size_default: crate::prefs::DEFAULT_INTERFACE_FONT_SIZE,
+        family: |s| &s.font_family_sans,
+        family_edit: |s| &s.font_family_sans_edit,
+        family_edit_mut: |s| &mut s.font_family_sans_edit,
+        size: |s| s.interface_font_size,
+        size_select: |s| &s.typography_interface_size_select,
+        size_select_mut: |s| &mut s.typography_interface_size_select,
+        apply_family: |s, v| s.font_family_sans = v,
+        apply_size: set_interface_font_size,
+        reset: |s| {
+            s.font_family_sans.clear();
+            s.font_family_sans_edit.text.clear();
+            set_interface_font_size(s, crate::prefs::DEFAULT_INTERFACE_FONT_SIZE);
         },
-        FontSizeSlot::Prompt => FontSizeSpec {
-            key: "typography-prompt-size",
-            label: "Prompt font size",
-            min: 12,
-            max: 20,
-            value: s.font_size_prompt,
-            state: &s.typography_prompt_size_select,
-            access: |s| &mut s.typography_prompt_size_select,
-            apply: |s, value| {
-                s.font_size_prompt = value;
-                persist_ui(s);
-            },
+        style: || theme::ui_font(type_::BODY, false),
+    }
+}
+
+fn prompt_spec() -> FontRowSpec {
+    FontRowSpec {
+        key: "typography-prompt-font",
+        title: "Prompt font",
+        description: "Only the box you write prompts in. Mono works well here.",
+        reset_label: "Reset prompt font to default",
+        size_label: "Prompt font size",
+        size_min: 12,
+        size_max: 20,
+        size_default: 14,
+        family: |s| &s.font_family_prompt,
+        family_edit: |s| &s.font_family_prompt_edit,
+        family_edit_mut: |s| &mut s.font_family_prompt_edit,
+        size: |s| s.font_size_prompt,
+        size_select: |s| &s.typography_prompt_size_select,
+        size_select_mut: |s| &mut s.typography_prompt_size_select,
+        apply_family: |s, v| s.font_family_prompt = v,
+        apply_size: |s, v| {
+            s.font_size_prompt = v.clamp(12, 20);
+            persist_ui(s);
         },
-        FontSizeSlot::Code => FontSizeSpec {
-            key: "typography-code-size",
-            label: "Code font size",
-            min: 10,
-            max: 18,
-            value: s.font_size_code,
-            state: &s.typography_code_size_select,
-            access: |s| &mut s.typography_code_size_select,
-            apply: |s, value| {
-                s.font_size_code = value;
-                persist_ui(s);
-            },
+        reset: |s| {
+            s.font_family_prompt.clear();
+            s.font_family_prompt_edit.text.clear();
+            s.font_size_prompt = 14;
+            persist_ui(s);
         },
-        FontSizeSlot::Terminal => FontSizeSpec {
-            key: "typography-terminal-size",
-            label: "Terminal font size",
-            min: 8,
-            max: 20,
-            value: s.font_size_terminal,
-            state: &s.typography_terminal_size_select,
-            access: |s| &mut s.typography_terminal_size_select,
-            apply: |s, value| {
-                s.font_size_terminal = value;
-                persist_ui(s);
-            },
+        style: || theme::ui_font_slot(type_::BODY, theme::FontSlot::Prompt),
+    }
+}
+
+fn code_spec(simple: bool) -> FontRowSpec {
+    FontRowSpec {
+        key: "typography-code-font",
+        title: if simple {
+            "Monospace font"
+        } else {
+            "Code font"
         },
-    };
-    let FontSizeSpec {
-        key,
-        label,
-        min,
-        max,
-        value,
-        state,
-        access,
-        apply,
-    } = spec;
-    let options: Vec<SelectOption> = (min..=max)
+        description: if simple {
+            "Code blocks, diffs, file previews, and the terminal."
+        } else {
+            "Code blocks, diffs, and file previews."
+        },
+        reset_label: if simple {
+            "Reset monospace font to default"
+        } else {
+            "Reset code font to default"
+        },
+        size_label: "Code font size",
+        size_min: 10,
+        size_max: 18,
+        size_default: 13,
+        family: |s| &s.font_family_code,
+        family_edit: |s| &s.font_family_code_edit,
+        family_edit_mut: |s| &mut s.font_family_code_edit,
+        size: |s| s.font_size_code,
+        size_select: |s| &s.typography_code_size_select,
+        size_select_mut: |s| &mut s.typography_code_size_select,
+        apply_family: |s, v| s.font_family_code = v,
+        apply_size: |s, v| {
+            s.font_size_code = v.clamp(10, 18);
+            persist_ui(s);
+        },
+        reset: |s| {
+            s.font_family_code.clear();
+            s.font_family_code_edit.text.clear();
+            s.font_size_code = 13;
+            persist_ui(s);
+        },
+        style: || theme::ui_font(type_::BODY, true),
+    }
+}
+
+fn terminal_spec() -> FontRowSpec {
+    FontRowSpec {
+        key: "typography-terminal-font",
+        title: "Terminal font",
+        description: "Terminal output, independent from code blocks and diffs.",
+        reset_label: "Reset terminal font to default",
+        size_label: "Terminal font size",
+        size_min: 8,
+        size_max: 20,
+        size_default: 12,
+        family: |s| &s.font_family_terminal,
+        family_edit: |s| &s.font_family_terminal_edit,
+        family_edit_mut: |s| &mut s.font_family_terminal_edit,
+        size: |s| s.font_size_terminal,
+        size_select: |s| &s.typography_terminal_size_select,
+        size_select_mut: |s| &mut s.typography_terminal_size_select,
+        apply_family: |s, v| s.font_family_terminal = v,
+        apply_size: |s, v| {
+            s.font_size_terminal = v.clamp(8, 20);
+            persist_ui(s);
+        },
+        reset: |s| {
+            s.font_family_terminal.clear();
+            s.font_family_terminal_edit.text.clear();
+            s.font_size_terminal = 12;
+            persist_ui(s);
+        },
+        style: || theme::ui_font_slot(type_::BODY, theme::FontSlot::Terminal),
+    }
+}
+
+/// 上游 `SelectTrigger`：`w-22`（88pt）、显示 `{px} px`，
+/// 选项为 `min..=max` 的整数（`settings.min` / `settings.max` 校验）。
+fn size_select(s: &AppState, spec: &FontRowSpec, p: Palette, overlays: &mut Vec<El>) -> El {
+    let options: Vec<SelectOption> = (spec.size_min..=spec.size_max)
         .map(|px| SelectOption::new(px.to_string(), format!("{px} px")))
         .collect();
-    let current = value.to_string();
-    Select::options(key, options)
+    let current = (spec.size)(s).to_string();
+    let apply = spec.apply_size;
+    Select::options(format!("{}-size", spec.key), options)
         .current(Some(current.as_str()))
-        .label(label)
+        .label(spec.size_label)
         .appearance(SelectAppearance::Field)
+        .control_size(ControlSize::Small)
         .width(88.0)
         .max_height(300.0)
-        .open_state(state, move |s: &mut AppState| access(s))
+        .open_state((spec.size_select)(s), spec.size_select_mut)
         .on_choose(move |s: &mut AppState, id: &str, _: &mut Tx| {
             if let Ok(px) = id.parse::<u8>() {
                 apply(s, px);
             }
         })
+        .build(&theme::kit(&p), overlays)
 }
 
-/// Typography 的四个字体族输入行共用同一构造，避免样式与持久化逻辑各自漂移。
-pub(crate) fn font_family_row(s: &AppState, slot: FontFamilySlot, p: Palette) -> El {
-    let (key, label, description, placeholder) = slot.meta();
-    let edit = match slot {
-        FontFamilySlot::Interface => &s.font_family_sans_edit,
-        FontFamilySlot::Monospace => &s.font_family_code_edit,
-        FontFamilySlot::Prompt => &s.font_family_prompt_edit,
-        FontFamilySlot::Terminal => &s.font_family_terminal_edit,
+/// 上游 `FontFamilySettingsRow`：同一行内左侧字体族输入（176pt）+ 右侧字号下拉（88pt），
+/// 输入按 `s.font_family_edit` 即时同步并持久化；`maxLength=200` 对齐上游。
+pub(crate) fn font_family_row(
+    s: &AppState,
+    slot: FontFamilySlot,
+    p: Palette,
+    overlays: &mut Vec<El>,
+) -> El {
+    let spec = match slot {
+        FontFamilySlot::Interface => interface_spec(),
+        FontFamilySlot::Monospace => code_spec(false),
+        FontFamilySlot::Prompt => prompt_spec(),
+        FontFamilySlot::Code => code_spec(true),
+        FontFamilySlot::Terminal => terminal_spec(),
     };
-    let style = match slot {
-        FontFamilySlot::Prompt => theme::ui_font_slot(type_::LABEL, theme::FontSlot::Prompt),
-        FontFamilySlot::Terminal => theme::ui_font_slot(type_::LABEL, theme::FontSlot::Terminal),
-        FontFamilySlot::Interface | FontFamilySlot::Monospace => {
-            theme::ui_font(type_::LABEL, false)
-        }
-    };
-    settings_row(
-        key,
-        label,
-        description,
-        None,
-        Some(
-            text_input(edit, style)
-                .key(format!("{key}-input"))
-                .single_line()
-                .w(208.0)
-                .h(28.0)
-                .px(8.0)
-                .radius(6.0)
-                .border(1.0, p.input)
-                .color(p.fg)
-                .placeholder(placeholder, p.icon_muted)
-                .label(label)
-                .on_edit(move |s: &mut AppState| {
-                    match slot {
-                        FontFamilySlot::Interface => {
-                            s.font_family_sans = s.font_family_sans_edit.text.clone();
-                        }
-                        FontFamilySlot::Monospace => {
-                            s.font_family_code = s.font_family_code_edit.text.clone();
-                        }
-                        FontFamilySlot::Prompt => {
-                            s.font_family_prompt = s.font_family_prompt_edit.text.clone();
-                        }
-                        FontFamilySlot::Terminal => {
-                            s.font_family_terminal = s.font_family_terminal_edit.text.clone();
-                        }
-                    }
-                    persist_ui(s);
-                    match slot {
-                        FontFamilySlot::Interface => &mut s.font_family_sans_edit,
-                        FontFamilySlot::Monospace => &mut s.font_family_code_edit,
-                        FontFamilySlot::Prompt => &mut s.font_family_prompt_edit,
-                        FontFamilySlot::Terminal => &mut s.font_family_terminal_edit,
-                    }
-                }),
-        ),
+    let apply = spec.apply_family;
+    let edit_access = spec.family_edit_mut;
+    let input = text_input((spec.family_edit)(s), (spec.style)())
+        .key(format!("{}-family-input", spec.key))
+        .single_line()
+        .w(176.0)
+        .h(28.0)
+        .px(8.0)
+        .radius(6.0)
+        .border(1.0, p.input)
+        .color(p.fg)
+        .max_len(200)
+        .placeholder("System default", p.icon_muted)
+        .label(spec.title)
+        .on_edit(move |s: &mut AppState| {
+            let text = edit_access(s).text.clone();
+            apply(s, text);
+            persist_ui(s);
+            edit_access(s)
+        });
+    let control = row()
+        .gap(8.0)
+        .items_center()
+        .child(input)
+        .child(size_select(s, &spec, p, overlays));
+    let is_default = (spec.family)(s).trim().is_empty() && (spec.size)(s) == spec.size_default;
+    settings_row_with_reset(
+        spec.key,
+        spec.title,
+        spec.description,
+        control,
+        is_default,
+        spec.reset_label,
         p,
+        move |s: &mut AppState, _: &mut Tx| (spec.reset)(s),
     )
+}
+
+/// 上游 `SettingsFontPreviews.tsx` 的字体预览：按对应槽位字体与字号渲染一行示例文本。
+fn preview_line(label: &str, size: f32, style: TextStyle, color: Color) -> El {
+    text_el(label.to_owned())
+        .font(TextStyle { size, ..style })
+        .color(color)
+        .wrap()
+}
+
+fn preview_box(p: Palette, lines: Vec<El>) -> El {
+    col()
+        .w_full()
+        .gap(4.0)
+        .px(12.0)
+        .py(8.0)
+        .radius(8.0)
+        .border(1.0, p.border)
+        .fill(p.card)
+        .children(lines)
+}
+
+fn interface_preview(s: &AppState, p: Palette) -> El {
+    preview_box(
+        p,
+        vec![preview_line(
+            "The quick brown fox jumps over the lazy dog. 0123456789",
+            s.interface_font_size as f32,
+            theme::ui_font(type_::BODY, false),
+            p.fg,
+        )],
+    )
+}
+
+fn prompt_preview(s: &AppState, p: Palette) -> El {
+    let size = if s.typography_advanced_open {
+        s.font_size_prompt
+    } else {
+        s.interface_font_size
+    } as f32;
+    let style = if s.typography_advanced_open {
+        theme::ui_font_slot(type_::BODY, theme::FontSlot::Prompt)
+    } else {
+        theme::ui_font(type_::BODY, false)
+    };
+    preview_box(
+        p,
+        vec![preview_line(
+            "Use $frontend-design to fix the flaky test and align the header before shipping.",
+            size,
+            style,
+            p.fg,
+        )],
+    )
+}
+
+fn code_preview(s: &AppState, p: Palette) -> El {
+    let size = s.font_size_code as f32;
+    preview_box(
+        p,
+        vec![preview_line(
+            "const fontSize = clamp(size, min, max); // code, diffs, file previews",
+            size,
+            theme::ui_font(type_::BODY, true),
+            p.fg,
+        )],
+    )
+}
+
+fn terminal_preview(s: &AppState, p: Palette) -> El {
+    let size = if s.typography_advanced_open {
+        s.font_size_terminal
+    } else {
+        s.font_size_code
+    } as f32;
+    let style = if s.typography_advanced_open {
+        theme::ui_font_slot(type_::BODY, theme::FontSlot::Terminal)
+    } else {
+        theme::ui_font(type_::BODY, true)
+    };
+    preview_box(
+        p,
+        vec![preview_line(
+            "$ cargo check --all-targets",
+            size,
+            style,
+            p.fg,
+        )],
+    )
+}
+
+/// 带预览的字体行：上游 `FontFamilySettingsRow` 的 `preview` 子节点位于行下方。
+fn row_with_preview(row: El, preview: El) -> El {
+    col().w_full().gap(8.0).child(row).child(preview)
 }
 
 pub(crate) fn section(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
     let k = theme::kit(&p);
+    let mut rows = Vec::new();
+    if s.typography_advanced_open {
+        // 上游 `FontSettingsGroup`：Interface / Prompt / Code / Terminal 四行。
+        rows.push(row_with_preview(
+            font_family_row(s, FontFamilySlot::Interface, p, overlays),
+            interface_preview(s, p),
+        ));
+        rows.push(row_with_preview(
+            font_family_row(s, FontFamilySlot::Prompt, p, overlays),
+            prompt_preview(s, p),
+        ));
+        rows.push(row_with_preview(
+            font_family_row(s, FontFamilySlot::Code, p, overlays),
+            code_preview(s, p),
+        ));
+        rows.push(row_with_preview(
+            font_family_row(s, FontFamilySlot::Terminal, p, overlays),
+            terminal_preview(s, p),
+        ));
+    } else {
+        // 上游 `SimpleFontRows`：Interface font + Monospace font 两行。
+        rows.push(row_with_preview(
+            font_family_row(s, FontFamilySlot::Interface, p, overlays),
+            prompt_preview(s, p),
+        ));
+        rows.push(row_with_preview(
+            font_family_row(s, FontFamilySlot::Monospace, p, overlays),
+            col()
+                .w_full()
+                .gap(8.0)
+                .child(code_preview(s, p))
+                .child(terminal_preview(s, p)),
+        ));
+    }
+    rows.push(settings_row_with_reset(
+        "typography-word-wrap",
+        "Word wrap",
+        "Wrap long lines in code blocks, diffs, and file previews by default.",
+        Switch::new(s.word_wrap)
+            .key("typography-word-wrap-switch")
+            .label("Wrap code, diffs, and file previews by default")
+            .hide_label()
+            .control_size(ControlSize::Small)
+            .track_on_color(p.action)
+            .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
+                s.word_wrap = !s.word_wrap;
+                persist_ui(s);
+            })
+            .build(&k),
+        s.word_wrap == crate::prefs::DEFAULT_WORD_WRAP,
+        "Reset word wrapping to default",
+        p,
+        |s: &mut AppState, _: &mut Tx| {
+            s.word_wrap = crate::prefs::DEFAULT_WORD_WRAP;
+            persist_ui(s);
+        },
+    ));
+    // 上游 `AdvancedSettings`：Separate fonts + FontSmoothing(macOS only)，默认折叠。
+    let advanced_body = if s.typography_advanced_open {
+        Some(col().w_full().child(settings_row_with_reset(
+            "typography-separate-fonts",
+            "Separate fonts",
+            "Set the prompt, code, and terminal fonts separately instead of one monospace font.",
+            Switch::new(s.typography_advanced_open)
+                .key("typography-separate-fonts-switch")
+                .label("Separate fonts")
+                .hide_label()
+                .control_size(ControlSize::Small)
+                .track_on_color(p.action)
+                .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
+                    s.separate_fonts = !s.separate_fonts;
+                    s.typography_advanced_open = s.separate_fonts;
+                    persist_ui(s);
+                })
+                .build(&k),
+            !s.separate_fonts,
+            "Reset separate fonts to default",
+            p,
+            |s: &mut AppState, _: &mut Tx| {
+                s.separate_fonts = false;
+                s.typography_advanced_open = false;
+                persist_ui(s);
+            },
+        )))
+    } else {
+        None
+    };
+    rows.push(advanced_settings_row(
+        "typography-advanced",
+        "Advanced",
+        s.typography_advanced_hover,
+        p,
+        |s: &mut AppState, _: &mut Tx| {
+            s.typography_advanced_open = !s.typography_advanced_open;
+            s.separate_fonts = s.typography_advanced_open;
+        },
+        |s: &mut AppState, hovered: bool, tx: &mut Tx| {
+            s.typography_advanced_hover = hovered;
+            tx.request_poll();
+        },
+        advanced_body,
+    ));
     SettingsSection::new("appearance-typography-section", "Typography")
-        .rows(vec![
-            font_family_row(s, FontFamilySlot::Interface, p),
-            font_family_row(s, FontFamilySlot::Monospace, p),
-            font_family_row(s, FontFamilySlot::Prompt, p),
-            font_family_row(s, FontFamilySlot::Terminal, p),
-            settings_row(
-                "typography-interface-font",
-                "Interface font",
-                "Everything outside code blocks and the terminal.",
-                None,
-                Some(font_size_select(s, FontSizeSlot::Interface).build(&k, overlays)),
-                p,
-            ),
-            settings_row(
-                "typography-prompt-font",
-                "Prompt font",
-                "Only the box you write prompts in. Mono works well here.",
-                None,
-                Some(font_size_select(s, FontSizeSlot::Prompt).build(&k, overlays)),
-                p,
-            ),
-            settings_row(
-                "typography-code-font",
-                "Code font",
-                "Code blocks, diffs, and file previews.",
-                None,
-                Some(font_size_select(s, FontSizeSlot::Code).build(&k, overlays)),
-                p,
-            ),
-            settings_row(
-                "typography-terminal-font",
-                "Terminal font",
-                "Terminal output, independent from code blocks and diffs.",
-                None,
-                Some(font_size_select(s, FontSizeSlot::Terminal).build(&k, overlays)),
-                p,
-            ),
-            settings_row(
-                "typography-word-wrap",
-                "Word wrap",
-                "Wrap long lines in code blocks, diffs, and file previews by default.",
-                None,
-                Some(
-                    Switch::new(s.word_wrap)
-                        .key("typography-word-wrap-switch")
-                        .label("Wrap code, diffs, and file previews by default")
-                        .hide_label()
-                        .control_size(ControlSize::Small)
-                        .track_on_color(p.action)
-                        .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
-                            s.word_wrap = !s.word_wrap;
-                            persist_ui(s);
-                        })
-                        .build(&theme::kit(&p)),
-                ),
-                p,
-            ),
-            settings_row(
-                "typography-separate-fonts",
-                "Separate fonts",
-                "Set the prompt, code, and terminal fonts separately instead of one monospace font.",
-                None,
-                Some(
-                    Switch::new(s.separate_fonts)
-                        .key("typography-separate-fonts-switch")
-                        .label("Separate fonts")
-                        .hide_label()
-                        .control_size(ControlSize::Small)
-                        .track_on_color(p.action)
-                        .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
-                            s.separate_fonts = !s.separate_fonts;
-                            persist_ui(s);
-                        })
-                        .build(&theme::kit(&p)),
-                ),
-                p,
-            ),
-        ])
-        .build(&crate::theme::kit(&p))
+        .rows(rows)
+        .build(&k)
 }

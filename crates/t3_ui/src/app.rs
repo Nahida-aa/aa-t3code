@@ -129,6 +129,9 @@ pub struct AppState {
     pub(crate) font_family_terminal_edit: TextEdit,
     pub(crate) word_wrap: bool,
     pub(crate) separate_fonts: bool,
+    /// Settings → Appearance → Typography 的 Advanced 折叠态（上游 `t3code:typography-advanced`）。
+    pub(crate) typography_advanced_open: bool,
+    pub(crate) typography_advanced_hover: bool,
     pub(crate) shared_panel_width: bool,
     pub(crate) chat_width: String,
     pub(crate) right_panel_width: f32,
@@ -546,6 +549,8 @@ fn state_from_prefs(
         chat_screen_reader_announcements_select: rune_kit::SelectState::default(),
         chat_advanced_open: false,
         chat_advanced_hover: false,
+        typography_advanced_open: false,
+        typography_advanced_hover: false,
         background_activity_dialog_open: false,
         launch,
         rx,

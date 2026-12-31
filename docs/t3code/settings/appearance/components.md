@@ -14,12 +14,12 @@
 | `themes.rs` | `hideTitle` 段装配 + `Themes` `<h3>` + 内置主题卡片 | `AppearanceSettingsPanel.tsx:161`、`ThemeSettings.tsx:890` |
 | `color_scheme.rs` | `Color scheme` `<h3>` + Appearance mode 三格（System / Light / Dark） | `ThemeSettings.tsx:721,881` |
 | `interface.rs` | Contrast / Glass opacity / Shared panel width / Right panel width / Chat width | `AppearanceSettingsPanel.tsx:179` |
-| `typography.rs` | 四个字体族输入 + 四个尺寸 + Word wrap + Separate fonts | `TypographySettings.tsx:375` |
+| `typography.rs` | `SimpleFontRows`（2 行）/`FontSettingsGroup`（4 行）+ 预览 + Reset + Advanced 折叠 | `TypographySettings.tsx:375` |
 
 上游 `appearance` section 为 `variant="plain" hideTitle`（无外层大标题），
 `ThemeLibrary` 内部以两个并列 `<h3>`（`text-base font-semibold`，16pt/600）呈现
 `Color scheme` 与 `Themes`；`color_scheme::section` 由 `themes::section` 组合，避免 `mod.rs` 直接拼装行。
-`FontFamilySlot` 与 `font_family_row` 是 Typography 四行字体族输入的唯一构造器（见 `docs/08` §1）。
+`FontFamilySlot` 与 `font_family_row` 是 Typography 字体族输入行（字体族输入 + 字号下拉 + Reset）的唯一构造器（见 `docs/08` §1）。
 
 ## 1. Color scheme + Themes（`color_scheme.rs` + `themes.rs`）
 
@@ -43,8 +43,19 @@
 
 ## 3. Typography（`typography.rs`）
 
-- `font_family_row` 共享构造：`Interface` / `Monospace` / `Prompt` / `Terminal` 四行，
-  Prompt/Terminal 的输入字体按 `theme::FontSlot` 跟随对应槽位；编辑即时写回 `AppState` 并 `persist_ui`。
-- 四个尺寸 stepper：`typography-interface-size`（`set_interface_font_size`）、
-  `typography-prompt-size`、`typography-code-size`、`typography-terminal-size`。
-- `typography-word-wrap`、`typography-separate-fonts`：开关即时持久化。
+对照上游 `TypographySection`（`TypographySettings.tsx:355-385`）：默认 `showAdvanced=false`
+渲染 `SimpleFontRows`（`Interface font` + `Monospace font` 两行），`t3code:typography-advanced`
+为真时渲染 `FontSettingsGroup`（Interface / Prompt / Code / Terminal 四行）；末尾是 `WordWrapRow` 与
+`AdvancedSettings` 折叠（`Separate fonts`；`FontSmoothing` 仅 macOS 有，本客户端未实现）。
+
+- `font_family_row` 唯一构造：每行左侧 176pt 字体族 `text_input`（`max_len=200`、占位 `System default`、
+  按 `theme::FontSlot` 应用槽位字体），右侧 88pt `rune_kit::Select` 字号下拉（`min..=max` 整数、`{px} px`），
+  值偏离默认时显示 `SettingResetButton` 并同时复位字体族与字号。
+  - 字号上下限对齐 `packages/contracts/src/settings.ts:189-219`：Interface 12..=20（默认 16）、
+    Prompt 12..=20（14）、Code 10..=18（13）、Terminal 8..=20（12）。
+- 预览：Interface 行下按 `interface_font_size` 渲染 sans 示例；Prompt 行下按对应字号/槽位渲染；
+  Monospace / Code 行下渲染代码预览；简单模式另外渲染 Terminal 预览（遵循
+  `resolveTerminalFontPreference` / `resolveTerminalFontSizePreference` 的非高级回退）。
+- `typography-word-wrap`：`Switch` + `SettingResetButton`（默认 `true`）。
+- `typography-advanced`：复用 `advanced_settings_row`（`min-h-40`、12pt chevron），展开后显示
+  `typography-separate-fonts` 开关；开关与折叠态同值，关闭时回到 `SimpleFontRows`。

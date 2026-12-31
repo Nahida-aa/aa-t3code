@@ -1478,3 +1478,15 @@
       将 streaming 运行态判定抽为 `prompt_editor::composer_is_running` 供输入框与按钮共用。
       `app.rs` 运行时测试补 `submitLabel`、悬停填充与 `hover_scale` 断言；
       `check_tree.py` 补 a11y `Submit message` 断言；`t3_shared` 补 `submit_button_label` 单测。
+
+- [x] Appearance → Interface 对齐上游 `ThreadDetailsItemsRow`（2027-01-01）：
+      上游 `ThreadDetailsItemsRow.tsx` 的 `Thread details` 行落在 `chat_width` 之后，使用
+      `Button variant="outline" size="sm" w-40` 的 `{enabled} of {total} on` + ChevronDown
+      触发器（默认 `11 of 16 on`，`aria-label="Thread details: {enabled} of {total} on"`），
+      描述为 `Choose what the thread details card shows. On the card, right-click for this list or drag an item to move it.`，
+      非默认可见性/顺序时显示重置按钮。将 `chat/thread_details/panel.rs` 的
+      `ThreadDetailsItemsMenuItems` 拆出共用的 `items_menu_rows` 与 `choose_items_action`，
+      卡片右键菜单与 Settings 弹层共用同一份 16 项勾选/重置逻辑（Settings 菜单去掉标题行），
+      `AppState::settings_thread_details_menu_open` 管理开关并在关闭设置时复位。
+      新增 `scripts/proof/appearance_thread_details.json` 与 `justfile` 第 53 条 proof，
+      `check_tree.py` 补触发器尺寸/文案、项数联动与重置按钮断言。

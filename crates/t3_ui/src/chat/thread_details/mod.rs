@@ -4,4 +4,7 @@
 mod card;
 mod panel;
 
-pub(crate) use card::{inline_reserve, is_inline_mode, is_open, thread_details_card, toggle_open};
+pub(crate) use card::{
+    details_kit, inline_reserve, is_inline_mode, is_open, thread_details_card, toggle_open,
+};
+pub(crate) use panel::{choose_items_action, items_menu_rows};

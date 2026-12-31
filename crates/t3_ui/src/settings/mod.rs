@@ -224,6 +224,7 @@ pub fn close(s: &mut AppState) {
     s.env_error.clear();
     s.env_rename_id = None;
     s.background_activity_dialog_open = false;
+    s.settings_thread_details_menu_open = false;
 }
 
 pub(crate) fn section_matches(section: SettingsNavSection, query: &str) -> bool {
@@ -725,6 +726,39 @@ pub fn build_dialog(s: &AppState, theme: &theme::Theme, layer: &mut Vec<El>) {
     env_more_menu(s, p, layer);
     display_select_menu(s, p, layer);
     chat::chat_select_menu(s, p, layer);
+    if s.settings_thread_details_menu_open {
+        use rune::{Align, Side, Tx};
+        use rune_kit::PopupList;
+        let mut items = crate::chat::thread_details::items_menu_rows(s, theme);
+        // 上游 `ThreadDetailsItemsRow` 的菜单不含标题行，直接是 16 个勾选行 + 重置。
+        items.remove(0);
+        PopupList::<AppState>::new(
+            "settings-thread-details-items-menu",
+            "appearance-thread-details-items-trigger",
+        )
+        .anchored(
+            "appearance-thread-details-items-trigger",
+            Side::Bottom,
+            Align::End,
+            4.0,
+        )
+        .width(320.0)
+        .max_height(440.0)
+        .padding(10.0)
+        .open(true)
+        .label("Show in thread details")
+        .items(items)
+        .on_choose(|s: &mut AppState, id: &str, _: &mut Tx| {
+            crate::chat::thread_details::choose_items_action(s, id);
+        })
+        .on_close(|s: &mut AppState| {
+            s.settings_thread_details_menu_open = false;
+        })
+        .build(
+            &crate::chat::thread_details::details_kit(theme),
+            &mut page_overlays,
+        );
+    }
     layer.extend(page_overlays);
     local_env_confirm_dialog(s, p, layer);
     env_dialogs(s, p, layer);

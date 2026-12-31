@@ -435,8 +435,9 @@ pub(crate) fn build_items(
     items
 }
 
-/// 上游 `ThreadDetailsItemsMenuItems`：显示项勾选列表，点击即时切换并持久化到 `UiPrefs`。
-pub(crate) fn items_menu(s: &AppState, theme: &Theme, layer: &mut Vec<El>) {
+/// 上游 `ThreadDetailsItemsMenuItems` 的 16 个勾选行 + `Reset to default`。
+/// 卡片与 Settings → Appearance → Interface 共用这一份列表构造器。
+pub(crate) fn items_menu_rows(s: &AppState, theme: &Theme) -> Vec<PopupItem> {
     let mut items = vec![section("items-header", "Show in thread details", theme)];
     for (id, label, _) in THREAD_DETAILS_ITEMS {
         let checked = is_visible(&s.thread_details_prefs.items, id);
@@ -464,6 +465,23 @@ pub(crate) fn items_menu(s: &AppState, theme: &Theme, layer: &mut Vec<El>) {
             "thread-details-reset",
         )),
     );
+    items
+}
+
+/// 上游 `RESET_THREAD_DETAILS_ITEMS` 与勾选切换的唯一实现。
+pub(crate) fn choose_items_action(s: &mut AppState, id: &str) {
+    if id == "reset" {
+        s.thread_details_prefs.items.clear();
+        s.thread_details_prefs.order.clear();
+    } else if let Some(item_id) = id.strip_prefix("toggle-") {
+        let visible = !is_visible(&s.thread_details_prefs.items, item_id);
+        set_item_visibility(&mut s.thread_details_prefs.items, item_id, visible);
+    }
+    persist_ui(s);
+}
+
+/// 上游 `ThreadDetailsItemsMenuItems`：显示项勾选列表，点击即时切换并持久化到 `UiPrefs`。
+pub(crate) fn items_menu(s: &AppState, theme: &Theme, layer: &mut Vec<El>) {
     PopupList::<AppState>::new(ITEMS_MENU_KEY, CHOOSE_KEY)
         .anchored(CHOOSE_KEY, Side::Bottom, Align::End, 4.0)
         .width(320.0)
@@ -471,20 +489,10 @@ pub(crate) fn items_menu(s: &AppState, theme: &Theme, layer: &mut Vec<El>) {
         .padding(DETAILS_LIST_PADDING)
         .open(true)
         .label("Show in thread details")
-        .items(items)
+        .items(items_menu_rows(s, theme))
         .exclude_dismiss_key(POPOVER_KEY)
         .exclude_dismiss_key(VISIBILITY_KEY)
-        .on_choose(|s: &mut AppState, id: &str, _: &mut Tx| {
-            if id == "reset" {
-                // 对齐上游 RESET_THREAD_DETAILS_ITEMS：只清空显式覆盖，回到默认可见性/顺序。
-                s.thread_details_prefs.items.clear();
-                s.thread_details_prefs.order.clear();
-            } else if let Some(item_id) = id.strip_prefix("toggle-") {
-                let visible = !is_visible(&s.thread_details_prefs.items, item_id);
-                set_item_visibility(&mut s.thread_details_prefs.items, item_id, visible);
-            }
-            persist_ui(s);
-        })
+        .on_choose(|s: &mut AppState, id: &str, _: &mut Tx| choose_items_action(s, id))
         .on_close(|s: &mut AppState| {
             s.thread_details_items_open = false;
         })

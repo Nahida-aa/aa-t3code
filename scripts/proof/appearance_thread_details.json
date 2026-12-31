@@ -1,0 +1,8 @@
+[
+  {"t": 0.50, "type": "wait", "key": "shell-ready", "wait_s": 30.0},
+  {"t": 1.00, "type": "tap", "key": "sidebar-settings"},
+  {"t": 1.40, "type": "tap", "key": "settings-nav-appearance"},
+  {"t": 1.70, "type": "scroll", "dx": 0, "dy": -420, "x": 800, "y": 450},
+  {"t": 2.10, "type": "tap", "key": "appearance-thread-details-items-trigger"},
+  {"t": 2.50, "type": "tap", "key": "settings-thread-details-items-menu-option-toggle-environment"}
+]

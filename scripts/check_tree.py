@@ -77,6 +77,16 @@ def main() -> int:
         if not cond:
             failures.append(msg)
 
+    # rune-kit Switch 的 root 是透明的无障碍容器，轨道在紧随其后的 `control` 子元素。
+    def switch_track(key: str):
+        for idx, e in enumerate(elements):
+            if e.get("key") == key:
+                for child in elements[idx + 1 : idx + 4]:
+                    if child.get("key") == "control":
+                        return child
+                return None
+        return None
+
     check(data["warnings"] == [], f"布局警告: {data['warnings']}")
 
     titlebar = by_key.get("titlebar")
@@ -859,9 +869,10 @@ def main() -> int:
                 and abs(local_sw["rect"][3] - 22.0) < 0.01,
                 f"Local environment 开关不是默认尺寸 38×22: {local_sw['rect']}",
             )
+            local_sw_track = switch_track("local-environment-switch")
             check(
-                local_sw.get("fill") == "#346bf1ff",
-                f"Local environment 默认开启时轨道应为 accent: {local_sw.get('fill')}",
+                local_sw_track is not None and local_sw_track.get("fill") == "#346bf1ff",
+                f"Local environment 默认开启时轨道应为 accent: {local_sw_track}",
             )
         local_sw_a11y = a11y_nodes.get("local-environment-switch")
         check(
@@ -1150,9 +1161,10 @@ def main() -> int:
         check("local-env-confirm-dialog" not in by_key, "确认后本地环境弹窗未关闭")
         toggled_sw = by_key.get("local-environment-switch")
         if toggled_sw:
+            toggled_track = switch_track("local-environment-switch")
             check(
-                toggled_sw.get("fill") == "#1e1e1eff",
-                f"关闭本地环境后开关轨道应为 off 颜色 (input token #1e1e1e): {toggled_sw.get('fill')}",
+                toggled_track is not None and toggled_track.get("fill") == "#1e1e1eff",
+                f"关闭本地环境后开关轨道应为 off 颜色 (input token #1e1e1e): {toggled_track}",
             )
         toggled_sw_a11y = a11y_nodes.get("local-environment-switch")
         check(
@@ -1165,9 +1177,10 @@ def main() -> int:
         check(on_description in texts, "取消关闭本地环境后说明文案不应变化")
         cancelled_sw = by_key.get("local-environment-switch")
         if cancelled_sw:
+            cancelled_track = switch_track("local-environment-switch")
             check(
-                cancelled_sw.get("fill") == "#346bf1ff",
-                f"取消关闭本地环境后开关不应变化: {cancelled_sw.get('fill')}",
+                cancelled_track is not None and cancelled_track.get("fill") == "#346bf1ff",
+                f"取消关闭本地环境后开关不应变化: {cancelled_track}",
             )
         cancelled_sw_a11y = a11y_nodes.get("local-environment-switch")
         check(
@@ -1195,6 +1208,8 @@ def main() -> int:
         # 上游仅在存在 pinned 环境时显示 Pinned / Other environments 分组标题。
         check("env-pinned-heading" not in by_key, "取消 Pinned 后不应显示 Pinned 分组")
         check("env-other-heading" not in by_key, "全未 pinned 时不应显示 Other environments 分组")
+        check("This machine · Connected" in texts,
+              "List 行副标题应来自 connection_list_status")
         check("env-pr-routing-body" in by_key, "Pull request sharing 展开后缺少内容")
         check("env-pr-row-0" in by_key, "Pull request sharing 缺少环境行")
         check("garuda read PRs" in texts, "Pull request sharing 摘要未按分组文案渲染")
@@ -1304,9 +1319,10 @@ def main() -> int:
     if general_display:
         check("general-display-section" in by_key, "General 缺少 Display 区块")
         sw = by_key.get("display-usage-consumed-switch")
+        sw_track = switch_track("display-usage-consumed-switch")
         check(
-            sw is not None and sw.get("fill") == "#346bf1ff",
-            f"Show usage consumed 开关未打开: {sw}",
+            sw is not None and sw_track is not None and sw_track.get("fill") == "#346bf1ff",
+            f"Show usage consumed 开关未打开: {sw_track}",
         )
         sw_a11y = a11y_nodes.get("display-usage-consumed-switch")
         check(

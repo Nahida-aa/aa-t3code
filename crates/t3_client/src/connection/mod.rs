@@ -3,9 +3,11 @@
 //! （`pull_request_routing`），对应 t3code `packages/client-runtime/src/connection/`。
 
 pub mod catalog;
+pub mod environment_pool;
 pub mod model;
 pub mod presentation;
 pub mod pull_request_routing;
+pub mod registry;
 pub mod routes;
 mod transport;
 

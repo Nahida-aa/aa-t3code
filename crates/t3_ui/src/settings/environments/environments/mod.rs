@@ -9,7 +9,7 @@ use super::super::EnvironmentsView;
 use crate::settings::{SETTINGS_PAGE_W, info_label};
 use rune::tok::type_;
 use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{PopupItem, PopupList};
+use rune_kit::{ControlSize, PopupItem, PopupList, Switch};
 
 use crate::settings::environments::environment_entries;
 use crate::settings::load_balancing::{
@@ -17,11 +17,12 @@ use crate::settings::load_balancing::{
 };
 use crate::settings::{
     GROUP_HEADING, ROW_DESC, ROW_TITLE, SettingsSection, environment_row_shell,
-    folded_settings_section, selection_color, styled_action_button, switch_el,
+    folded_settings_section, selection_color, styled_action_button,
 };
 use crate::theme::{self, Palette};
 use aa_ui_rune::icons;
 use t3_client::connection::catalog::load_balancing_environments;
+use t3_client::connection::model::ConnectionTarget;
 use t3_client::connection::pull_request_routing::{
     PullRequestRoutingPermission, summarize_pull_request_routing,
 };
@@ -30,32 +31,62 @@ use t3_client::platform::storage_document::RemoveConnectionOptions;
 use crate::app::{AppState, persist_client_settings, persist_env_catalog};
 use crate::shared::environment_machine_icon::EnvironmentKind;
 
-/// t3code `savedBackendStatus` 在本客户端的连接状态文案（单连接模型：远端已保存环境恒为未连接）。
-pub(crate) fn environment_status_text(
-    is_current: bool,
-    enabled: bool,
-    connected: bool,
-) -> &'static str {
-    if !enabled {
-        "Off"
-    } else if is_current && connected {
-        "Connected"
+/// 单个目录条目的 `EnvironmentPresentation`：对齐上游
+/// `createEnvironmentPresentationAtoms`，primary 由当前连接的状态派生，
+/// 其余已保存环境由 `AppState.env_connection_states` 派生。
+pub(crate) fn environment_presentation(
+    s: &AppState,
+    entry: &t3_client::connection::catalog::ConnectionCatalogEntry,
+) -> t3_client::connection::registry::EnvironmentPresentation {
+    use t3_client::connection::model::{SupervisorConnectionPhase, SupervisorConnectionState};
+    use t3_client::connection::registry::present_environment;
+
+    let environment_id = entry.target.environment_id();
+    let state = if environment_id == s.server_info.environment_id {
+        let mut current = s
+            .env_connection_states
+            .get(environment_id)
+            .cloned()
+            .unwrap_or_else(SupervisorConnectionState::available);
+        current.desired = entry.enabled;
+        current.phase = if s.rx.is_some() && entry.enabled {
+            SupervisorConnectionPhase::Connected
+        } else {
+            SupervisorConnectionPhase::Available
+        };
+        current
     } else {
-        "Not connected"
-    }
+        s.env_connection_states
+            .get(environment_id)
+            .cloned()
+            .unwrap_or_else(SupervisorConnectionState::available)
+    };
+    let config = s.env_server_configs.get(environment_id).cloned();
+    present_environment(entry.clone(), &state, config)
+}
+
+/// t3code `connectionListStatus`：List / Map 行的唯一状态文案来源。
+pub(crate) fn environment_status_text(
+    s: &AppState,
+    entry: &t3_client::connection::catalog::ConnectionCatalogEntry,
+) -> String {
+    t3_client::connection::registry::list_status_text(
+        &environment_presentation(s, entry),
+        entry.enabled,
+    )
 }
 
 /// t3code `SavedBackendListRow` 的副标题：`<transport> · <status>`（Map 详情行与 List 行共用）。
-pub(crate) fn environment_subtitle(is_current: bool, enabled: bool, connected: bool) -> String {
-    let transport = if is_current {
+pub(crate) fn environment_subtitle(
+    s: &AppState,
+    entry: &t3_client::connection::catalog::ConnectionCatalogEntry,
+) -> String {
+    let transport = if entry.target.is_primary() {
         "This machine"
     } else {
         "Remote link"
     };
-    format!(
-        "{transport} · {}",
-        environment_status_text(is_current, enabled, connected)
-    )
+    format!("{transport} · {}", environment_status_text(s, entry))
 }
 
 pub(crate) struct EnvironmentRowData<'a> {
@@ -111,15 +142,18 @@ pub(crate) fn environment_row(data: EnvironmentRowData<'_>, p: Palette) -> El {
                     })
                     .child(icon(pin_glyph, 14.0).color(pin_color)),
             )
-            .child(switch_el(
-                format!("{key}-switch"),
-                enabled,
-                p,
-                move |s: &mut AppState, _: &mut Tx| {
-                    s.env_catalog.set_enabled(&env_id, !enabled);
-                    persist_env_catalog(s);
-                },
-            ))
+            .child(
+                Switch::new(enabled)
+                    .key(format!("{key}-switch"))
+                    .label("Enable environment")
+                    .hide_label()
+                    .control_size(ControlSize::Mini)
+                    .on_toggle_tx(move |s: &mut AppState, _: &mut Tx| {
+                        s.env_catalog.set_enabled(&env_id, !enabled);
+                        persist_env_catalog(s);
+                    })
+                    .build(&theme::kit(&p)),
+            )
             .child(
                 row()
                     .key(format!("{key}-more"))
@@ -305,7 +339,7 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
         }
         let environment_id = entry.target.environment_id();
         let is_current = environment_id == current_id;
-        let subtitle = environment_subtitle(is_current, enabled, is_current && connected);
+        let subtitle = environment_subtitle(s, entry);
         let key = format!("env-row-{idx}");
         rows.push(environment_row(
             EnvironmentRowData {
@@ -327,6 +361,17 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
         ));
     }
     if entries.is_empty() {
+        let fallback = t3_client::connection::catalog::ConnectionCatalogEntry::new(
+            ConnectionTarget::primary(
+                current_id.clone(),
+                info_label(s),
+                t3_protocol::http_base_url(&s.server_url),
+                s.server_url.clone(),
+            ),
+            None,
+            true,
+        );
+        let subtitle = environment_status_text(s, &fallback);
         rows.push(environment_row(
             EnvironmentRowData {
                 key: "env-row-current".to_owned(),
@@ -337,7 +382,7 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
                     EnvironmentKind::Server
                 },
                 label: &info_label(s),
-                subtitle: &environment_subtitle(true, true, connected),
+                subtitle: &subtitle,
                 enabled: true,
                 saved_actions: true,
                 pinned: true,

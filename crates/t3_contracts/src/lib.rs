@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// `ExecutionEnvironmentDescriptor`（environment.ts:295）。
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExecutionEnvironmentDescriptor {
     pub environment_id: String,
@@ -36,7 +36,7 @@ pub struct ExecutionEnvironmentDescriptor {
 }
 
 /// `ServerConfig`（server.ts:1216）中客户端启动所需字段。
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerConfig {
     pub environment: ExecutionEnvironmentDescriptor,

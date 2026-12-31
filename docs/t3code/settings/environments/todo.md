@@ -56,14 +56,16 @@
       `connection_status_text/title` 文案；`SupervisorConnectionState` 的
       `ConnectionTransientReason` / `ConnectionBlockedReason`；
       `connection_projection_phase` 映射（`model.rs`）。
-- [ ] 多环境连接管理：允许已保存且启用的环境各自维持 supervisor 连接（上游由
+- [x] 多环境连接管理：允许已保存且启用的环境各自维持 supervisor 连接（上游由
       client-runtime 为每个 catalog environment 管理 connection；`Environments` 页面
       依赖 `useEnvironments()` 读取每个环境的 `phase/serverConfig/refusedRouteIds`）。
-      需要决定是否本轮实现（见 §6），它是以下能力的共同前置：
-      - 远端已保存环境的 `Connected` / 错误 / `serverConfig`（Rename、Icon、Routes、更新）；
-      - Map 路线 `in-use/standby/trying/down/refused/idle` 与多 route 连线；
-      - Peer links `peerLinkEnvironment.list` 需要连接到宿主机环境；
-      - `ServerUpdatesAction` 需要每个环境的 `serverConfig.capabilities`。
+      `t3_client::connection::{registry,environment_pool}` 已落 per-environment
+      presentation 与 Bearer 环境后台 supervisor 池，List/Map 行副标题统一走
+      `connection_list_status`；Relay/SSH 待各自传输接入后复用同一状态机。它是以下能力的共同前置：
+      - [ ] 远端已保存环境的 `Connected` / 错误 / `serverConfig` 在 Rename、Icon、Routes、更新中的消费；
+      - [ ] Map 路线 `in-use/standby/trying/down/refused/idle` 与多 route 连线；
+      - [ ] Peer links `peerLinkEnvironment.list` 需要连接到宿主机环境；
+      - [ ] `ServerUpdatesAction` 需要每个环境的 `serverConfig.capabilities`。
 - [ ] 路线探测与 `refused_route_ids` 状态（`connectionProbe` 能力）：
       当前使用中 route、延迟/最后连接、失败原因。
 
@@ -215,9 +217,8 @@
 
 ## 6. 待与用户确认的设计点
 
-1. **多环境并发连接是否本轮实现**：上游 `useEnvironments()` 依赖每个已保存环境都能
-   连接；当前 Rust 是单连接（`AppState.rx` + 单个 `ServerInfo`）。先做多连接状态机，
-   还是先保持单连接、远端环境只显示未连接并仅补数据模型？
+1. ~~**多环境并发连接是否本轮实现**~~：已按上游实现 per-environment supervisor
+   状态池与呈现（Bearer 传输可拨号；Relay/SSH 待传输层接入）。
 2. **能力范围优先级**：SSH 桌面桥接、T3 Connect 云发现/账号、peer links、Server updates
    是否都纳入目标？还是一期先做 Remote link + Routes + Permissions + PR routing +
    更新/移除确认，后两项（peer links / cloud / SSH）单独排期？

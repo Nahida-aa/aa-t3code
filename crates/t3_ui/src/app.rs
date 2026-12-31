@@ -12,14 +12,18 @@ use rune::{Cx, El, TextEdit, Tx, col, el, row};
 use t3_client::connection::catalog::{
     ConnectionCredential, ConnectionProfile, ConnectionRegistration,
 };
-use t3_client::connection::model::ConnectionTarget;
+use t3_client::connection::environment_pool::{
+    DialableEnvironment, EnvironmentPoolEvent, EnvironmentPoolHandle, dialable_environment,
+    spawn_pool,
+};
+use t3_client::connection::model::{ConnectionTarget, SupervisorConnectionState};
 use t3_client::platform::storage_document::ConnectionCatalogDocument;
 use t3_client::{
     ClientEvent, Cursor, RpcState, ShellApply, ShellState, SupervisorConfig, SupervisorHandle,
     TimelineState, discover_origin, mint_ws_ticket, spawn_supervisor,
 };
 use t3_contracts::settings::ClientSettings;
-use t3_contracts::{ProjectedTurnItem, ShellStreamItem, TurnItem};
+use t3_contracts::{ProjectedTurnItem, ServerConfig, ShellStreamItem, TurnItem};
 use t3_protocol::ws_url;
 
 use crate::prefs::{self, UiPrefs};
@@ -139,6 +143,8 @@ pub struct AppState {
     pub(crate) projects_menu_anchor: &'static str,
     /// 线程详情面板的显示项与顺序（对齐上游 `threadDetailsItems` / `threadDetailsOrder`）。
     pub(crate) thread_details_prefs: t3_shared::thread_details::ThreadDetailsPrefs,
+    /// Settings → Chat 的客户端设置（对齐上游 `ClientSettingsSchema` 的 Chat 字段）。
+    pub(crate) chat_prefs: t3_shared::prefs::ChatSettingsPrefs,
     /// 「Choose what to show」子菜单是否打开（对齐上游 `ThreadDetailsItemsMenuItems`）。
     pub(crate) thread_details_items_open: bool,
     pub(crate) settings_open: bool,
@@ -201,10 +207,24 @@ pub struct AppState {
     pub(crate) time_format_select: rune_kit::SelectState,
     pub(crate) maintenance_background_profile_select: rune_kit::SelectState,
     pub(crate) background_activity_policy_select: rune_kit::SelectState,
+    pub(crate) chat_send_shortcut_select: rune_kit::SelectState,
+    pub(crate) chat_follow_up_behavior_select: rune_kit::SelectState,
+    pub(crate) chat_side_thread_open_target_select: rune_kit::SelectState,
+    pub(crate) chat_file_link_open_target_select: rune_kit::SelectState,
+    pub(crate) chat_tool_call_visibility_select: rune_kit::SelectState,
+    pub(crate) chat_screen_reader_announcements_select: rune_kit::SelectState,
+    /// Settings → Chat 的 Advanced 折叠区是否展开（`Show skills in slash menu`）。
+    pub(crate) chat_advanced_open: bool,
     pub(crate) background_activity_dialog_open: bool,
     pub(crate) launch: Option<ConnectLaunch>,
     pub(crate) rx: Option<Receiver<ClientEvent>>,
     pub(crate) handle: Option<SupervisorHandle>,
+    /// 上游 `useEnvironments()` 的 per-environment 状态与 serverConfig 投影。
+    pub(crate) env_connection_states: std::collections::HashMap<String, SupervisorConnectionState>,
+    pub(crate) env_server_configs: std::collections::HashMap<String, ServerConfig>,
+    pub(crate) env_pool_rx: Option<Receiver<EnvironmentPoolEvent>>,
+    pub(crate) env_pool_handle: Option<EnvironmentPoolHandle>,
+    pub(crate) env_pool_fingerprint: Option<u64>,
 }
 
 impl AppState {
@@ -440,6 +460,7 @@ fn state_from_prefs(
         projects_menu_open: false,
         projects_menu_anchor: "sidebar-projects",
         thread_details_prefs: prefs.thread_details.clone(),
+        chat_prefs: prefs.chat.clone(),
         thread_details_items_open: false,
         settings_open,
         settings_section,
@@ -493,10 +514,22 @@ fn state_from_prefs(
         time_format_select: rune_kit::SelectState::default(),
         maintenance_background_profile_select: rune_kit::SelectState::default(),
         background_activity_policy_select: rune_kit::SelectState::default(),
+        chat_send_shortcut_select: rune_kit::SelectState::default(),
+        chat_follow_up_behavior_select: rune_kit::SelectState::default(),
+        chat_side_thread_open_target_select: rune_kit::SelectState::default(),
+        chat_file_link_open_target_select: rune_kit::SelectState::default(),
+        chat_tool_call_visibility_select: rune_kit::SelectState::default(),
+        chat_screen_reader_announcements_select: rune_kit::SelectState::default(),
+        chat_advanced_open: false,
         background_activity_dialog_open: false,
         launch,
         rx,
         handle,
+        env_connection_states: std::collections::HashMap::new(),
+        env_server_configs: std::collections::HashMap::new(),
+        env_pool_rx: None,
+        env_pool_handle: None,
+        env_pool_fingerprint: None,
     }
 }
 
@@ -545,6 +578,7 @@ pub(crate) fn persist_ui(s: &AppState) {
         language: s.language.clone(),
         timestamp_format: s.timestamp_format.clone(),
         thread_details: s.thread_details_prefs.clone(),
+        chat: s.chat_prefs.clone(),
     });
 }
 
@@ -691,8 +725,74 @@ fn apply_shell_item(s: &mut AppState, item: &ShellStreamItem) -> ShellApply {
     outcome
 }
 
+/// 对齐上游 `EnvironmentRegistry.start`：目录里可拨号的已保存环境各自维持 supervisor 连接。
+/// 指纹不变时不重建线程，避免每次 UI 轮询重复Sync。
+pub(crate) fn sync_environment_pool(s: &mut AppState) {
+    if rune::is_headless() {
+        return;
+    }
+    let targets: Vec<DialableEnvironment> = s
+        .env_catalog
+        .entries()
+        .into_iter()
+        .filter_map(|entry| dialable_environment(&s.env_catalog, entry.target.environment_id()))
+        .collect();
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    use std::hash::{Hash, Hasher};
+    targets.hash(&mut hasher);
+    let fingerprint = hasher.finish();
+    if s.env_pool_fingerprint == Some(fingerprint) {
+        return;
+    }
+    s.env_pool_fingerprint = Some(fingerprint);
+    let active: std::collections::HashSet<&str> = targets
+        .iter()
+        .map(|target| target.environment_id.as_str())
+        .collect();
+    s.env_connection_states
+        .retain(|id, _| active.contains(id.as_str()));
+    s.env_server_configs
+        .retain(|id, _| active.contains(id.as_str()));
+    if s.env_pool_handle.is_none() {
+        let (rx, handle) = spawn_pool();
+        s.env_pool_rx = Some(rx);
+        s.env_pool_handle = Some(handle);
+    }
+    if let Some(handle) = &s.env_pool_handle {
+        handle.sync(targets);
+    }
+}
+
+fn drain_environment_pool(s: &mut AppState) -> bool {
+    let mut changed = false;
+    let Some(rx) = s.env_pool_rx.take() else {
+        return false;
+    };
+    while let Ok(event) = rx.try_recv() {
+        changed = true;
+        match event {
+            EnvironmentPoolEvent::State {
+                environment_id,
+                state,
+            } => {
+                s.env_connection_states.insert(environment_id, state);
+            }
+            EnvironmentPoolEvent::Config {
+                environment_id,
+                config,
+            } => {
+                s.env_server_configs.insert(environment_id, *config);
+            }
+        }
+    }
+    s.env_pool_rx = Some(rx);
+    changed
+}
+
 pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
+    sync_environment_pool(s);
+    changed |= drain_environment_pool(s);
     let Some(rx) = s.rx.take() else {
         return false;
     };
@@ -792,7 +892,7 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
         crate::settings::sync_provider_auth_subscription(s);
         crate::settings::sync_provider_environment(s);
     }
-    if s.rx.is_some() {
+    if s.rx.is_some() || s.env_pool_rx.is_some() {
         tx.wake_after(std::time::Duration::from_millis(POLL_MS));
     }
     changed

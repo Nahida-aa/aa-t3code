@@ -142,12 +142,24 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
         .map(|entry| entry.target.label().to_owned())
         .unwrap_or_else(|| info_label(s));
     let local_enabled = local_entry.map(|entry| entry.enabled).unwrap_or(true);
+    let local_catalog_entry = local_entry.cloned().unwrap_or_else(|| {
+        t3_client::connection::catalog::ConnectionCatalogEntry::new(
+            t3_client::connection::model::ConnectionTarget::primary(
+                current_id.clone(),
+                info_label(s),
+                t3_protocol::http_base_url(&s.server_url),
+                s.server_url.clone(),
+            ),
+            None,
+            local_enabled,
+        )
+    });
     // 当前环境始终作为派生 entry 存在（`environment_entries`），详情行需要完整操作。
     let local_saved = true;
     let mut env_nodes: Vec<MapNode> = vec![MapNode {
         id: current_id.clone(),
         label: local_label,
-        subtitle: environment_status_text(true, local_enabled, connected).to_owned(),
+        subtitle: environment_status_text(s, &local_catalog_entry),
         kind: s.server_info.machine_kind,
         client: false,
         enabled: local_enabled,
@@ -163,7 +175,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
         env_nodes.push(MapNode {
             id: environment_id.to_owned(),
             label: entry.target.label().to_owned(),
-            subtitle: environment_status_text(false, entry.enabled, false).to_owned(),
+            subtitle: environment_status_text(s, entry),
             kind: EnvironmentKind::Server,
             client: false,
             enabled: entry.enabled,
@@ -584,11 +596,12 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                         .selection_color(selection_color(p)),
                 )
         } else {
-            let subtitle = environment_subtitle(
-                selected_node.is_current,
-                selected_node.enabled,
-                selected_node.is_current && connected,
-            );
+            let selected_entry = entries
+                .iter()
+                .find(|entry| entry.target.environment_id() == selected_node.id)
+                .cloned()
+                .unwrap_or_else(|| local_catalog_entry.clone());
+            let subtitle = environment_subtitle(s, &selected_entry);
             let mut details = col()
                 .key("env-map-details-body")
                 .w_full()

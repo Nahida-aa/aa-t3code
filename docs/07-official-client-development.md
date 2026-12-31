@@ -1316,3 +1316,15 @@
       不制造无数据占位。`scene_timeline_demo` 的 `todo_list` 步骤改为上游
       `{id, text, status, durationMs}` 形态，新增 `--thread-details-tasks` proof 场景
       与 done/total、时长格式化断言，共 52 条。
+
+- [x] Environments 多环境连接监管与呈现（2026-12-31）：按上游
+      `createEnvironmentPresentationAtoms` / `createEnvironmentSummaryAtoms` 在
+      `t3_client::connection::registry` 落纯投影（`present_environment`、
+      `ordered_environment_ids`、`environment_presentations`、
+      `environment_connection_summaries`、`list_status_text`、`status_title_text`）；
+      `t3_client::connection::environment_pool` 为每个已保存且启用的 Bearer 环境
+      维持独立 `SupervisorConnectionState` 与后台 supervisor 连接（退避、blocked、
+      `ServerConfig` 事件），`t3_contracts::ServerConfig` 派生 `PartialEq` 便于快照比较。
+      `AppState` 通过 `sync_environment_pool` / `drain_environment_pool` 消费事件，
+      List/Map 行与详情副标题统一走 `connection_list_status`，不再写死
+      `Not connected`。各纯逻辑补单测。

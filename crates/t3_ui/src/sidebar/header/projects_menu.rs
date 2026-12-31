@@ -1,7 +1,7 @@
 //! t3code `SidebarProjectScopeMenu`：锚定在 Projects 按钮下方的弹出菜单。
 
 use aa_ui_rune::icons;
-use rune::{Align, Color, El, Side, Tx, el, icon, row, text};
+use rune::{Align, Color, El, Side, Tx, el, icon, text};
 use rune_kit::{PopupItem, PopupList};
 
 use crate::app::{AppState, select_project_scope};
@@ -24,10 +24,9 @@ pub(crate) fn projects_menu(s: &AppState, theme: &Theme, layer: &mut Vec<El>) {
             .selected(s.project_scope.is_none())
             .label_with(text("All projects").key("projects-menu-item-all"))
             .leading(
-                row()
+                el().key("projects-menu-all-icon")
                     .size(16.0, 16.0)
-                    .center()
-                    .child(icon(&icons::FOLDER_1, 16.0).color(Color::WHITE))
+                    .child(icon(&icons::FOLDER, 16.0).color(Color::WHITE))
                     .child(
                         el().key("projects-menu-all-check")
                             .pin(Some(11.0), Some(11.0), None, None)

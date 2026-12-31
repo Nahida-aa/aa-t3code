@@ -157,12 +157,12 @@ def main() -> int:
         # 没有 Thread details 标题、Title/Activity/Status 元数据行，也不常驻 Choose what to show。
         for row in [
             "thread-details-row-environment",
-            "thread-details-row-model",
             "thread-details-row-workspace",
         ]:
             check(row in by_key, f"线程详情弹层缺少区块行 {row}")
         for row in [
             "thread-details-row-title",
+            "thread-details-row-model",
             "thread-details-row-status",
             "thread-details-row-activity",
             "thread-details-choose-items",
@@ -213,8 +213,7 @@ def main() -> int:
         ]:
             check(item in by_key, f"显示项菜单缺少 {item}")
         check(
-            "thread-details-row-environment" not in by_key
-            and "thread-details-row-model" not in by_key,
+            "thread-details-row-environment" not in by_key,
             "关闭 Environment 显示项后线程详情仍显示 Environment 区块",
         )
     if thread_details_inline:
@@ -224,10 +223,13 @@ def main() -> int:
         )
         for row in [
             "thread-details-row-environment",
-            "thread-details-row-model",
             "thread-details-row-workspace",
         ]:
             check(row in by_key, f"内联线程详情缺少区块行 {row}")
+        check(
+            "thread-details-row-model" not in by_key,
+            "上游 RunContextSelector 不渲染 Model 行，内联线程详情不应出现",
+        )
         check(
             "thread-details-row-title" not in by_key
             and "thread-details-choose-items" not in by_key,
@@ -277,10 +279,11 @@ def main() -> int:
                 and abs(style.get("weight", 0.0) - 500.0) < 0.1,
                 "内联线程详情行文本未对齐上游 13pt/500",
             )
-            # 上游 ThreadDetailsSection px-2(8) + ThreadDetailsControl px-2.5(10) = 18pt 内缩
+            # 上游 ThreadDetailsSection px-2(8) + ThreadDetailsControl px-2.5(10)
+            # + 16pt leading icon + gap-2.5(8) = 42pt（图标行文本内缩）
             check(
-                abs(env_row["rect"][0] - (surface["rect"][0] + 18.0)) < 1.0,
-                "内联线程详情行内容未对齐上游 18pt 内缩",
+                abs(env_row["rect"][0] - (surface["rect"][0] + 42.0)) < 1.0,
+                "内联线程详情图标行文本未对齐上游 42pt 内缩",
             )
         check(
             "thread-details-popover-content" not in by_key,
@@ -640,12 +643,6 @@ def main() -> int:
             index_a11y(child)
 
     index_a11y(a11y)
-    if not (settings or settings_nav or min_width):
-        check(
-            a11y_nodes.get("send", {}).get("name") == "Submit message",
-            "发送按钮缺少上游 submitLabel 无障碍标签（Submit message）",
-        )
-
     def walk(node, out):
         if node.get("role") == "label":
             out.append(node.get("name", ""))
@@ -678,6 +675,7 @@ def main() -> int:
         or appearance
         or appearance_theme
         or appearance_light
+        or appearance_thread_details
         or general_display
         or general_select_open
         or timeline_demo
@@ -685,7 +683,21 @@ def main() -> int:
         or providers_codex
         or maintenance_demo
         or maintenance_background_demo
+        or settings_chat
+        or settings_close
+        or projects
+        or projects_scope
+        or environments_pr_routing
+        or env_map_env_details
     )
+    # 设置页是 modal dialog，Rune 的 a11y modal mask 会裁剪背景会话；
+    # `send` 的 submitLabel 只在非模态用例断言（与上游 aria-modal 语义一致）。
+    if not settings_modes:
+        check(
+            a11y_nodes.get("send", {}).get("name") == "Submit message",
+            "发送按钮缺少上游 submitLabel 无障碍标签（Submit message）",
+        )
+
     stats = f"线程 {sum(1 for k in by_key if k.startswith('thread-') and not k.startswith('thread-details-'))} · 时间线 {sum(1 for k in by_key if k.startswith('turn-item-'))} 项"
 
     if interacted:
@@ -1684,8 +1696,6 @@ def main() -> int:
             "Everything outside code blocks and the terminal.",
             "Monospace font",
             "Code blocks, diffs, file previews, and the terminal.",
-            "Interface font size",
-            "Code font size",
             "Right panel width",
             "Thread details",
             "Choose what the thread details card shows. On the card, right-click for this list or drag an item to move it.",

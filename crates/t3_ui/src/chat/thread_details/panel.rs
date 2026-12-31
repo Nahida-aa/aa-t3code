@@ -9,7 +9,8 @@
 //! 上游没有 `Thread details` 标题、`Title`/`Activity`/`Status` 行；`Choose what to show`
 //! 只在全部区块都为空时显示。
 
-use rune::text;
+use aa_ui_rune::icons;
+use rune::{Icon, icon, text};
 use rune_kit::PopupItem;
 use t3_shared::thread_details::{
     TaskStepStatus, ThreadDetailsData, ThreadDetailsDensity, UsageTone, context_tone,
@@ -32,15 +33,28 @@ fn truncate_text(s: &str) -> String {
     format!("{prefix}…")
 }
 
-/// 一条 `标签 + 值` 元数据行；标签持有稳定 key，值在同一行右侧弱化显示。
-fn detail_row(id: &str, label: &str, value: String, theme: &Theme) -> PopupItem {
-    PopupItem::new(id, label)
+/// 上游 `ThreadDetailsControl` 行：16pt muted 图标 + 13pt/500 标签 + 弱化值。
+/// 可选 `chevron` 对齐上游 `part="select"` 行右侧的 `ChevronDownIcon`。
+fn detail_row(
+    id: &str,
+    label: &str,
+    value: String,
+    leading_icon: &'static Icon,
+    theme: &Theme,
+    chevron: bool,
+) -> PopupItem {
+    let mut item = PopupItem::new(id, label)
         .label_with(details_label(
             theme,
             label,
             format!("thread-details-row-{id}"),
         ))
-        .description(truncate_text(&value))
+        .leading(icon(leading_icon, 16.0).color(theme.palette.muted))
+        .description(truncate_text(&value));
+    if chevron {
+        item = item.trailing(icon(&icons::CHEVRON_DOWN_1, 16.0).color(theme.palette.muted));
+    }
+    item
 }
 
 fn tone_color(theme: &Theme, tone: Option<UsageTone>) -> rune::Color {
@@ -65,6 +79,7 @@ fn usage_row(
             label,
             format!("thread-details-usage-{id}"),
         ))
+        .leading(icon(&icons::BOLT_OUTLINED, 16.0).color(theme.palette.muted))
         .trailing(text(value).color(tone_color(theme, tone)))
 }
 
@@ -99,14 +114,18 @@ fn task_rows(
             "tasks-current",
             step.status.label(),
             step.text.clone(),
+            &icons::CHECK_1,
             theme,
+            false,
         ));
     } else if done == steps.len() {
         rows.push(detail_row(
             "tasks-current",
             "Tasks",
             "All done".to_owned(),
+            &icons::CHECK_1,
             theme,
+            false,
         ));
     }
     if density == ThreadDetailsDensity::Full {
@@ -119,7 +138,9 @@ fn task_rows(
                 &format!("task-{index}"),
                 step.status.label(),
                 value,
+                &icons::CHECK_1,
                 theme,
+                false,
             ));
         }
     }
@@ -151,11 +172,10 @@ fn block_rows(
                 "environment",
                 "Run on",
                 machine.to_owned(),
+                &icons::SERVER,
                 theme,
+                true,
             ));
-            if let Some(model) = details.model.as_deref() {
-                rows.push(detail_row("model", "Model", model.to_owned(), theme));
-            }
         }
         // 上游 `BranchToolbar(panelSection="workspace")` / `RunContextSelector(mode="workspace")`：
         // 当前项目/工作区路径；没有 worktree 时显示项目标题。
@@ -165,7 +185,13 @@ fn block_rows(
                 "workspace",
                 "Workspace",
                 workspace.to_owned(),
+                if details.worktree_path.is_some() {
+                    &icons::FOLDER_GIT_2
+                } else {
+                    &icons::FOLDER
+                },
                 theme,
+                true,
             ));
         }
         // 上游 `OpenInPicker(displayMode="panel")`：当前数据模型尚无编辑器偏好投影，留空隐藏。
@@ -206,7 +232,9 @@ fn block_rows(
                             &format!("script-{index}"),
                             name,
                             command.clone(),
+                            &icons::PLAY_FILLED,
                             theme,
+                            false,
                         ));
                     }
                 }
@@ -215,14 +243,23 @@ fn block_rows(
         // 上游 `BranchToolbar(panelSection="branch")` + PR/Issue 行。
         "branch" if is_visible(&prefs.items, "branch") => {
             if let Some(branch) = details.branch.as_deref() {
-                rows.push(detail_row("branch", "Branch", branch.to_owned(), theme));
+                rows.push(detail_row(
+                    "branch",
+                    "Branch",
+                    branch.to_owned(),
+                    &icons::GIT_BRANCH,
+                    theme,
+                    true,
+                ));
             }
             if let Some(pr) = details.linked_pull_request.as_ref() {
                 rows.push(detail_row(
                     "linked-pr",
                     "Pull request",
                     format!("#{}", pr.number),
+                    &icons::GIT_MERGE_CONFLICT,
                     theme,
+                    false,
                 ));
             }
             for (index, pr) in details.pull_requests.iter().enumerate() {
@@ -236,7 +273,14 @@ fn block_rows(
                 if let Some(state) = pr.state.as_deref() {
                     value.push_str(&format!(" ({state})"));
                 }
-                rows.push(detail_row(&format!("pr-{index}"), "PR", value, theme));
+                rows.push(detail_row(
+                    &format!("pr-{index}"),
+                    "PR",
+                    value,
+                    &icons::GIT_MERGE_CONFLICT,
+                    theme,
+                    false,
+                ));
             }
             for (index, issue) in details.issues.iter().enumerate() {
                 let mut value = format!("{}: {}", issue.display_key, issue.title);
@@ -246,7 +290,14 @@ fn block_rows(
                 if let Some(tracker) = issue.tracker.as_deref() {
                     value.push_str(&format!(" ({tracker})"));
                 }
-                rows.push(detail_row(&format!("issue-{index}"), "Issue", value, theme));
+                rows.push(detail_row(
+                    &format!("issue-{index}"),
+                    "Issue",
+                    value,
+                    &icons::LIST_TODO,
+                    theme,
+                    false,
+                ));
             }
         }
         // 上游 `GitActionsControl` / `ThreadRepositorySections`：当前数据模型尚无 git 操作与
@@ -262,7 +313,9 @@ fn block_rows(
                     "lineage",
                     "Relationship",
                     relationship.to_owned(),
+                    &icons::GIT_GRAPH,
                     theme,
+                    false,
                 ));
             }
             if let Some(parent) = details.launched_from.as_deref() {
@@ -270,11 +323,20 @@ fn block_rows(
                     "launched-from",
                     "Launched from",
                     parent.to_owned(),
+                    &icons::GIT_GRAPH,
                     theme,
+                    false,
                 ));
             }
             if !details.tags.is_empty() {
-                rows.push(detail_row("tags", "Tags", details.tags.join(", "), theme));
+                rows.push(detail_row(
+                    "tags",
+                    "Tags",
+                    details.tags.join(", "),
+                    &icons::GIT_GRAPH,
+                    theme,
+                    false,
+                ));
             }
         }
         // 上游 `ThreadDetailsTasks`：默认不可见，开启后显示任务步骤。
@@ -329,7 +391,9 @@ fn block_rows(
                         "context-compact",
                         "Compacts at",
                         format!("{tick}%"),
+                        &icons::CLOCK,
                         theme,
+                        false,
                     ));
                 }
             }
@@ -398,16 +462,19 @@ pub(crate) fn build_items(
 
     // 上游 `ThreadDetailsPanel.tsx:369`：只有没有任何区块显示内容时才提供选择入口。
     if runs.is_empty() {
+        let leading = icon(&icons::CONTROL, 16.0).color(theme.palette.muted);
         let choose = if s.thread_details_items_open {
             PopupItem::new("choose-open", "Choose what to show")
                 .label_with(
                     details_label(theme, "Choose what to show", CHOOSE_KEY)
                         .color(theme.palette.accent),
                 )
+                .leading(leading)
                 .trailing(text("▴").color(theme.palette.muted))
         } else {
             PopupItem::new("choose", "Choose what to show")
                 .label_with(details_label(theme, "Choose what to show", CHOOSE_KEY))
+                .leading(leading)
                 .trailing(text("▾").color(theme.palette.muted))
         };
         items.push(choose);

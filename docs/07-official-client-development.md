@@ -1523,3 +1523,12 @@
       `Run on` 标签、`workspace` 用 `Workspace` 标签，尚无数据投影的 `openIn` / `git` /
       `repositories` / `servers` / `automations` / `machineLoad` 留空隐藏而不造占位行。
       同步 `check_tree.py` 的 4 个 thread details proof 用例断言。
+
+- [x] 线程详情行补上游 16pt 图标与下拉箭头，移除自造 `Model` 行（2027-01-01）：
+      上游 `RunContextSelector`（`BranchToolbar.tsx:325-407`）的 `mode="machine"` /
+      `mode="workspace"` 各是一行带 16pt 图标 + `ChevronDownIcon` 的选择控件，
+      且 `ThreadDetailsPanel.tsx` 的 `environment` 块只渲染 `Run on <machine>`，
+      不渲染模型。现 `detail_row` 统一带 `leading` 图标（server / folder / folder-git /
+      git-branch / play / bolt 等）与可选尾部 chevron，`usage_row` 与空态
+      `Choose what to show` 也补图标；文本内缩随之对齐上游 10+8+16+8=42pt，
+      同步 `check_tree.py` 断言。

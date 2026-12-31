@@ -848,6 +848,14 @@ def main() -> int:
                 f"Icon 子菜单缺少 {kind}",
             )
         check("detected" in texts, "Icon 子菜单缺少 detected 标记")
+        check(
+            not any(
+                e.get("role") == "menuitemradio"
+                and "access-machine-icon-menu-option-" in e.get("path", "")
+                for e in elements
+            ),
+            "Icon 子菜单选中项应为背景色，不应渲染 radio 圆点",
+        )
     off_description = "Turned off. Agents only run in remote environments."
     on_description = "Run agents on this computer. Turn off to use T3 Code only with remote environments."
     confirm_title_off = "Turn off local environment?"

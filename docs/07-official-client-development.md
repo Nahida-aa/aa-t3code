@@ -1033,8 +1033,14 @@
         `SidebarEnvironmentFilter.tsx:84` 与 Settings 都渲染同一个 `EnvironmentMachineIcon`
         组件（仅 `className` 尺寸不同）。我们此前在 `sidebar/mod.rs` 写死 `icons::SERVER`，
         与 Sharing & access 的 `EnvironmentKind::icon()` 不一致。
-      - 新增 `settings::environments::environment_machine_icon(kind, size, color)` 作为
-        唯一构造器；侧边栏线程行（`size-3` = 12pt，对齐 `SidebarThreadRow.tsx:398`）与
-        `connections.rs` 的 `Icon` 菜单项均改用它，与 Settings 区块标题共用
-        `server_info.machine_kind` 派生结果；`settings/mod.rs` 单测锁定 7 种图标映射，
+      - 新增 `crates/t3_ui/src/shared/environment_machine_icon.rs`（`EnvironmentKind` +
+        `environment_machine_icon(kind, size, color)`）作为全应用唯一机器图标入口，
+        与上游 `EnvironmentMachineIcon` 对齐；侧边栏线程行（`size-3` = 12pt，对齐
+        `SidebarThreadRow.tsx:398`）与 `connections.rs` 的 `Icon` 菜单项均改用它，
+        与 Settings 区块标题共用 `server_info.machine_kind` 派生结果；
+        `shared/environment_machine_icon.rs` 单测锁定 7 种图标映射，
         `check_tree.py --sharing-access` 断言侧边栏环境图标为 12pt。
+      - `EnvironmentIconMenu` 选中效果对齐上游 `MenuRadioItem`（`ui/menu.tsx:264-285`）
+        的 `data-checked:bg-foreground/[0.08]`：由 `MenuItem::radio` 改为
+        `MenuItem::selected` + `Menu::selected_fill(p.fg.alpha(0.08))`，只显示背景色，
+        不渲染 radio 圆点；proof 断言不再出现 `menuitemradio`。

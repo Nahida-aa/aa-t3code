@@ -61,6 +61,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `settings/sharing_access.rs` | Sharing & access 页 | |
 | `theme.rs` | Rune 主题渲染：`t3_shared::theme` 的 hex 色板转 `Color`、`Theme::tok()`、`Palette -> rune_kit::Kit` 适配 `kit()`、`preview_colors()`、字体槽 `FontSlot` / `ui_font` / `set_active_fonts`、`color()`；re-export 共享主题偏好类型/常量 |
 | `project_tile.rs` | `project_tile_named`（颜色/算法来自 `t3_shared::project`，并 re-export 其函数与 `PROJECT_ICON_COLORS`） |
+| `shared/environment_machine_icon.rs` | `EnvironmentKind` 与 `environment_machine_icon(kind, size, color)`：对齐 t3code `EnvironmentMachineIcon`，侧边栏线程行 / Settings 区块标题 / `Icon` 菜单等所有机器图标的唯一入口 |
 
 ## crates/t3_shared 文件职责（跨客户端共享非 GUI 核心，默认不依赖 Rune/文件系统）
 

@@ -187,7 +187,8 @@ section id `access-settings`，**仅 `environments.length > 0` 时渲染**（`:1
      `pinnedEnvironmentIds` 默认 `[]`（`storageDocument.ts:59`），因此新连接默认显示 `Pin`；
   2. `<EnvironmentIconMenu environmentId={accessEnvironmentId} serverConfig={accessServerConfig} />`
      （`EnvironmentIconPicker.tsx:27-88`）：`MenuSub`，trigger 为 `EnvironmentMachineIcon` + `Icon`，
-     子菜单是 `MenuRadioGroup`，覆盖 `ENVIRONMENT_MACHINE_KINDS` 顺序
+     子菜单是 `MenuRadioGroup`，选中项用 `data-checked:bg-foreground/[0.08]` 背景色标记
+     （`ui/menu.tsx:264-285`，不渲染 radio 圆点）；覆盖 `ENVIRONMENT_MACHINE_KINDS` 顺序
      `server, cloud, linux, desktop, laptop, mac-mini, mac-studio`，
      标签 `Server / Cloud VM / Linux/WSL / Desktop / Laptop / Mini PC / Workstation`；
      `detected` 项（`environment.platform.machine`）在同行右侧显示 `detected` 小字

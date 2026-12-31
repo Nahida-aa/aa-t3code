@@ -7,8 +7,6 @@
 mod environments;
 mod this_app;
 
-pub use self::environments::EnvironmentKind;
-pub(crate) use self::environments::environment_machine_icon;
 #[cfg(test)]
 pub(crate) use self::environments::map;
 pub(crate) use self::environments::{
@@ -17,6 +15,7 @@ pub(crate) use self::environments::{
 pub(crate) use self::this_app::confirm_dialog as local_env_confirm_dialog;
 #[cfg(test)]
 pub(crate) use self::this_app::{local_env_confirm_copy, local_env_description};
+pub use crate::shared::environment_machine_icon::EnvironmentKind;
 
 use super::SETTINGS_PAGE_W;
 use rune::{El, col};

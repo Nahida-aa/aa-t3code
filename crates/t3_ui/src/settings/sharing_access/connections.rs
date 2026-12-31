@@ -10,10 +10,10 @@ use rune::{El, Tx, icon, row};
 
 use crate::app::{AppState, persist_env_catalog};
 use crate::settings::{
-    SettingsMenu, SettingsSection,
-    environments::{EnvironmentKind, environment_machine_icon, rename_environment_dialog},
-    send_settings_update, settings_row,
+    SettingsMenu, SettingsSection, environments::rename_environment_dialog, send_settings_update,
+    settings_row,
 };
+use crate::shared::environment_machine_icon::{EnvironmentKind, environment_machine_icon};
 use crate::theme::{self, Palette};
 use aa_ui_rune::icons;
 use rune_kit::{Menu, MenuEntry, MenuItem, Placement};
@@ -138,7 +138,9 @@ fn menu_trigger(s: &AppState, p: Palette, layer: &mut Vec<El>) -> El {
             let mut item = MenuItem::new(kind.label())
                 .key(format!("access-machine-icon-menu-option-{id}"))
                 .lead(environment_machine_icon(*kind, 14.0, p.icon_muted))
-                .radio(*kind == resolved);
+                // 上游 MenuRadioItem 用 data-checked:bg-foreground/[0.08] 表示选中，
+                // 不渲染 radio 圆点；MenuItem::selected 实现同款持久背景填充。
+                .selected(*kind == resolved);
             if let Some(suffix) = suffix {
                 // 上游 `EnvironmentIconPicker.tsx:74-80` 把 `detected` / `default`
                 // 作为同行右侧的 muted 小字；`MenuItem::description` 会换行，
@@ -189,6 +191,7 @@ fn menu_trigger(s: &AppState, p: Palette, layer: &mut Vec<El>) -> El {
     let mut menu = Menu::new("access-machine-menu")
         .trigger(more_actions_button(p))
         .placement(Placement::BottomEnd)
+        .selected_fill(p.fg.alpha(0.08))
         .open(true)
         .on_close(|s: &mut AppState| s.settings_menu = None);
     for entry in items {

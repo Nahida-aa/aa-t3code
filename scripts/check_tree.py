@@ -206,9 +206,13 @@ def main() -> int:
         check("sidebar-projects" in by_key, "侧边栏缺少 Projects 按钮")
         check("sidebar-new-thread" in by_key, "侧边栏缺少 New Thread 按钮")
         # 对齐上游 Sidebar.tsx:2607-2615：Working/Snoozed 仅 count>0 显示，Settled 始终显示。
-        # 默认 live proof 的两条线程均为 Active/Failed，因此只有 Settled 标题。
+        # 默认 live proof 的两条线程均为未读完成（Done），因此只有 Settled 标题；
+        # --interacted 会向选中线程发消息使其成为 Working，此时应显示 Working 标题。
         if not filtered and not filtered_cleared and not sidebar_search:
-            check("shelf-header-Working" not in by_key, "Working 为 0 时不应显示货架标题")
+            if interacted:
+                check("shelf-header-Working" in by_key, "Working 有线程时缺少货架标题")
+            else:
+                check("shelf-header-Working" not in by_key, "Working 为 0 时不应显示货架标题")
             check("shelf-header-Snoozed" not in by_key, "Snoozed 为 0 时不应显示货架标题")
         check("shelf-header-Settled" in by_key, "侧边栏缺少 Settled 货架标题")
         hdr = by_key.get("shelf-header-Settled")
@@ -309,20 +313,20 @@ def main() -> int:
                     f"侧边栏悬停高亮条中心未对齐分割线中心: bar={bar['rect']} divider={divider['rect']}",
                 )
 
-    # 基础 proof 使用 live dev server 快照：两条线程均为未读失败运行，
-    # 行右上角应显示错误色状态徽标（而非相对时间）。
+    # 基础 proof 使用 live dev server 快照：两条线程均为未读完成运行（pi/aimock 确定性基线），
+    # 行右上角应显示成功色 Done 状态徽标（而非相对时间）。
     if len(sys.argv) == 2:
         status_slots = [e for k, e in by_key.items() if k.startswith("status-slot-")]
         status_labels = [e for k, e in by_key.items() if k.startswith("status-label-")]
         status_icons = [e for k, e in by_key.items() if k.startswith("status-icon-")]
-        check(len(status_slots) == 2, f"未读失败线程缺少状态徽标槽位: {len(status_slots)}")
-        check(len(status_labels) == 2, f"未读失败线程缺少状态徽标文案: {len(status_labels)}")
-        check(len(status_icons) == 2, f"未读失败线程缺少状态徽标图标: {len(status_icons)}")
+        check(len(status_slots) == 2, f"未读完成线程缺少状态徽标槽位: {len(status_slots)}")
+        check(len(status_labels) == 2, f"未读完成线程缺少状态徽标文案: {len(status_labels)}")
+        check(len(status_icons) == 2, f"未读完成线程缺少状态徽标图标: {len(status_icons)}")
         for label in status_labels:
-            check(label.get("text") == "Failed", f"失败线程徽标文案不是 Failed: {label.get('text')}")
+            check(label.get("text") == "Done", f"完成线程徽标文案不是 Done: {label.get('text')}")
             check(
-                label.get("color") == "#ff6467ff",
-                f"失败线程徽标颜色不是深色主题 error-foreground #ff6467: {label.get('color')}",
+                label.get("color") == "#00d492ff",
+                f"完成线程徽标颜色不是深色主题 success-foreground #00d492: {label.get('color')}",
             )
         for icon_el in status_icons:
             rect = icon_el.get("rect", [0, 0, 0, 0])
@@ -331,8 +335,8 @@ def main() -> int:
                 f"状态徽标图标不是 14pt (size-3.5): {rect}",
             )
             check(
-                icon_el.get("color") == "#ff6467ff",
-                f"状态徽标图标颜色不是 #ff6467: {icon_el.get('color')}",
+                icon_el.get("color") == "#00d492ff",
+                f"状态徽标图标颜色不是 #00d492: {icon_el.get('color')}",
             )
 
     composer = by_key.get("composer")

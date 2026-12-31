@@ -1202,3 +1202,12 @@
       `NAVIGATION_PLACEMENT`（`left-1 -translate-x-1/2`、`bottom/top-[calc(100%+6px)]`）
       改为绝对定位，箭头中心在条左缘 +4pt、距轨道两端 6pt，16pt `p.fg/90` 图标；
       proof 增加对齐与间距断言，`docs/t3code/chat/components.md` 同步。
+
+- [x] 重建 dev server 基线线程为 pi/aimock 确定性数据（2026-12-31）：
+      删除两条自 12-27 起固定 `codex` 且累积 229/230 条 `Codex 0.118.0 does not work`
+      错误的基线线程，按原两个项目重建 `pi / aimock/mock` 线程（`status=completed`、
+      每条 3 个 turn item、`lastError=null`），消息 `proof from rune script` 命中 aimock
+      确定性 fixture 回复；dev server `pi` 加 `launchArgs: "--no-approve"` 消除
+      `Pi did not load project settings ... folder is not trusted` 噪声（注意 `launchArgs`
+      是字符串而非数组）；`scripts/check_tree.py` 默认快照徽标断言由 `Failed`/`#ff6467`
+      改为 `Done`/`#00d492`，proof 全量通过。

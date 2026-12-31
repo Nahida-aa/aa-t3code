@@ -1,7 +1,9 @@
-//! 底部消息输入框与主操作按钮（对齐上游 `ComposerSurface` / `ComposerPrimaryActions`）。
+//! Composer 的提示词编辑器（对齐上游 `ComposerPromptEditorTiptap.tsx` 的
+//! `composer-tiptap` 文本输入容器、多行高度与发送快捷键）。
+//!
+//! 当前 Rune 端为纯文本 `text_input`，尚未移植 Tiptap 富文本与 `@` / `$` / `#` chip。
 
-use aa_ui_rune::icons;
-use rune::{Cursor, El, Key, KeyEvent, TextStyle, Tx, col, icon, row, text_input};
+use rune::{El, Key, KeyEvent, TextStyle, Tx, text_input};
 use t3_shared::chat_settings::{
     DEFAULT_COMPOSER_PLACEHOLDER, enter_submission_intent, resolve_composer_dispatch_mode,
 };
@@ -9,18 +11,14 @@ use t3_shared::chat_settings::{
 use crate::app::AppState;
 use crate::theme;
 
-const SEND_BUTTON_SIZE: f32 = 32.0;
-const ARROW_ICON_SIZE: f32 = 14.0;
 /// 上游 `min-h-[round(up,calc(2lh+--spacing(2)),1px)]`（2 行 + 8pt）。
 const COMPOSER_MIN_HEIGHT: f32 = 44.0;
 /// 上游 `max-h-52`。
 const COMPOSER_MAX_HEIGHT: f32 = 208.0;
 
-pub(crate) fn composer(s: &AppState, theme: &theme::Theme) -> El {
+pub(super) fn prompt_editor(s: &AppState, theme: &theme::Theme) -> El {
     let p = theme.palette;
-    let can_send = !s.composer.text.trim().is_empty() && s.selected_thread.is_some();
-
-    let input = text_input(
+    text_input(
         &s.composer,
         theme::ui_font_slot(
             TextStyle::new(s.font_size_prompt as f32, 400.0),
@@ -50,49 +48,7 @@ pub(crate) fn composer(s: &AppState, theme: &theme::Theme) -> El {
             },
             tx,
         );
-    });
-
-    // 上游 `ComposerPrimaryActions` 的发送按钮：`h-8 w-8 rounded-full`、
-    // `bg-message-action text-message-action-foreground`、14pt 向上箭头；
-    // 禁用态 `bg-foreground/12 text-muted-foreground`。
-    let send_fill = if can_send { p.action } else { p.fg.alpha(0.12) };
-    let send_fg = if can_send { p.action_fg } else { p.muted };
-    let mut send = row()
-        .key("send")
-        .size(SEND_BUTTON_SIZE, SEND_BUTTON_SIZE)
-        .shrink()
-        .center()
-        .radius(999.0)
-        .role("button")
-        .label("Send")
-        .fill(send_fill)
-        .child(icon(&icons::ARROW_UP, ARROW_ICON_SIZE).color(send_fg));
-    if can_send {
-        send = send
-            .cursor(Cursor::Pointer)
-            .selection_enabled(false)
-            .on_press(|s: &mut AppState, tx: &mut Tx| submit_message(s, tx, false));
-    }
-
-    let surface = row()
-        .key("composer-surface")
-        .w_full()
-        .gap(8.0)
-        .items_end()
-        .px(10.0)
-        .py(8.0)
-        .radius(16.0)
-        .border(1.0, p.border)
-        // 上游 `--chat-composer-glass-surface`：深色 `surface-raised`，浅色 `card`。
-        .fill(if theme::is_dark(p.bg) {
-            p.surface_raised
-        } else {
-            p.card
-        })
-        .child(input)
-        .child(send);
-
-    col().key("composer-dock").w_full().pb(6.0).child(surface)
+    })
 }
 
 /// 上游 `composerSubmissionIntentForKey` + `composerRequiresModifier` 的 Rune 键映射。
@@ -133,7 +89,7 @@ fn handle_composer_key(s: &mut AppState, event: &KeyEvent, tx: &mut Tx) -> bool 
     true
 }
 
-fn submit_message(s: &mut AppState, tx: &mut Tx, alternate: bool) {
+pub(super) fn submit_message(s: &mut AppState, tx: &mut Tx, alternate: bool) {
     let text = s.composer.text.trim().to_owned();
     let (Some(handle), Some(thread_id)) = (&s.handle, s.selected_thread.clone()) else {
         return;

@@ -1,0 +1,63 @@
+//! 底部消息输入框与主操作按钮（对齐上游 `ComposerSurface` / `ComposerPrimaryActions`）。
+
+mod prompt_editor_tiptap;
+
+use aa_ui_rune::icons;
+use rune::{Cursor, El, Tx, col, icon, row};
+
+use crate::app::AppState;
+use crate::theme;
+
+use self::prompt_editor_tiptap::prompt_editor;
+
+const SEND_BUTTON_SIZE: f32 = 32.0;
+const ARROW_ICON_SIZE: f32 = 14.0;
+
+pub(crate) fn composer(s: &AppState, theme: &theme::Theme) -> El {
+    let p = theme.palette;
+    let can_send = !s.composer.text.trim().is_empty() && s.selected_thread.is_some();
+
+    // 上游 `ComposerPrimaryActions` 的发送按钮：`h-8 w-8 rounded-full`、
+    // `bg-message-action text-message-action-foreground`、14pt 向上箭头；
+    // 禁用态 `bg-foreground/12 text-muted-foreground`。
+    let send_fill = if can_send { p.action } else { p.fg.alpha(0.12) };
+    let send_fg = if can_send { p.action_fg } else { p.muted };
+    let mut send = row()
+        .key("send")
+        .size(SEND_BUTTON_SIZE, SEND_BUTTON_SIZE)
+        .shrink()
+        .center()
+        .radius(999.0)
+        .role("button")
+        .label("Send")
+        .fill(send_fill)
+        .child(icon(&icons::ARROW_UP, ARROW_ICON_SIZE).color(send_fg));
+    if can_send {
+        send = send
+            .cursor(Cursor::Pointer)
+            .selection_enabled(false)
+            .on_press(|s: &mut AppState, tx: &mut Tx| {
+                prompt_editor_tiptap::submit_message(s, tx, false)
+            });
+    }
+
+    let surface = row()
+        .key("composer-surface")
+        .w_full()
+        .gap(8.0)
+        .items_end()
+        .px(10.0)
+        .py(8.0)
+        .radius(16.0)
+        .border(1.0, p.border)
+        // 上游 `--chat-composer-glass-surface`：深色 `surface-raised`，浅色 `card`。
+        .fill(if theme::is_dark(p.bg) {
+            p.surface_raised
+        } else {
+            p.card
+        })
+        .child(prompt_editor(s, theme))
+        .child(send);
+
+    col().key("composer-dock").w_full().pb(6.0).child(surface)
+}

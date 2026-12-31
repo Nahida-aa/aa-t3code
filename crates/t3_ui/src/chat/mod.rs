@@ -8,6 +8,7 @@ use t3_shared::timeline::derive_timeline_rows;
 use crate::app::AppState;
 
 mod composer;
+mod draft_hero;
 mod timeline;
 mod timeline_minimap;
 
@@ -80,7 +81,7 @@ pub(crate) fn chat_view(s: &AppState, main_width: f32, theme: &theme::Theme) -> 
                                 .grow(1.0)
                                 .min_h(0.0)
                                 .gap(10.0)
-                                .child(timeline(theme, &rows)),
+                                .child(timeline(s, theme, &rows)),
                         )
                         .child(composer(s, theme)),
                 )

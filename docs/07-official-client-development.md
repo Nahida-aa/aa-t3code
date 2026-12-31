@@ -1172,3 +1172,11 @@
       lane 宽度、`t3_shared::timeline` 行派生、`timeline` 11 类行样式、`timeline_minimap` 几何与
       48pt 阈值、`composer` 发送路径、proof 覆盖）与 `todo.md`（已完成、待对齐、明确不实现三段），
       并同步 `docs/README.md` 与 `.agents/repo-map.md`。仅补文档，无代码行为改动。
+
+- [x] 推进聊天区对齐（2026-12-31）：
+  `chat/timeline.rs` 消费 `grouped_with_previous/next` 收紧连续用户消息（行底 4/16/8pt、气泡圆角 6/14pt），
+  启用 `ScrollSpec::stick_bottom()`；`chat/timeline_minimap.rs` 对齐 `MIN_ITEMS = 2` 与
+  `timeline-minimap-prev/next` 导航按钮，跳转走 `scroll_into_view_in("timeline", ...)`；
+  新增 `chat/draft_hero.rs` 空会话欢迎区（`What should we build in <project>?` 等），
+  `projects_menu` 改为动态 anchor（`AppState.projects_menu_anchor`）以便 hero 复用。
+  新增 proof 用例 `--draft-hero-project-picker`（36 条全绿），同步 `docs/t3code/chat/`。

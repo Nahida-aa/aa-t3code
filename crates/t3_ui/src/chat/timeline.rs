@@ -6,6 +6,8 @@
 //! - 系统提示居中分隔、错误使用 destructive 语义色；流式行显示 Streaming 状态；
 //! - 行 key 使用稳定 `source_item_id`（`turn-item-{id}`），避免流式更新重建整行。
 
+use crate::app::AppState;
+use crate::chat::draft_hero::draft_hero;
 use crate::theme;
 use rune::tok::type_;
 use rune::{Color, El, col, row, text};
@@ -14,8 +16,7 @@ use t3_shared::timeline::{TimelineRow, TimelineRowKind};
 
 const USER_BUBBLE_MAX_W: f32 = 560.0;
 
-pub(crate) fn timeline(theme: &theme::Theme, rows: &[TimelineRow]) -> El {
-    let t = theme.tok();
+pub(crate) fn timeline(s: &AppState, theme: &theme::Theme, rows: &[TimelineRow]) -> El {
     let kit = theme::kit(&theme.palette);
     let mut col_el = col()
         .key("timeline")
@@ -25,11 +26,7 @@ pub(crate) fn timeline(theme: &theme::Theme, rows: &[TimelineRow]) -> El {
         .px(4.0)
         .py(4.0);
     if rows.is_empty() {
-        return col_el.child(
-            text("选择一个线程，时间线将在 subscribeThread 快照到达后显示")
-                .font(theme::ui_font(type_::BODY, false))
-                .color(t.text_secondary),
-        );
+        return col_el.child(draft_hero(s, theme));
     }
     for row in rows {
         col_el = col_el.child(row_el(row, theme, &kit));

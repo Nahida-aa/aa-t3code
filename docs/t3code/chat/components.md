@@ -71,10 +71,17 @@ root
 
 首个渲染层切片，对齐上游 `MessagesTimeline.tsx`：
 
-- 容器 `timeline`：`px(4)`、`py(4)`、`gap(10)`、`grow(1)`、`min_h(0)`、
-  `ScrollSpec { stick_bottom: false }`。
-- 空态文案：「选择一个线程，时间线将在 subscribeThread 快照到达后显示」，
-  `type_::BODY` + `t.text_secondary`。上游空态为 `DraftHeroHeadline` 的项目选择/欢迎区，当前简化为单行提示。
+- 容器 `timeline`：`px(4)`、`py(4)`、`grow(1)`、`min_h(0)`、
+  `ScrollSpec::stick_bottom()`（跟随内容底部，新消息/流式行自动可见）。
+- 空态渲染 `chat::draft_hero::draft_hero`（对齐上游 `DraftHeroHeadline.tsx:78-285`）：
+  已选定项目（`s.project_scope` 或唯一项目）时显示 `What should we build in <project>?`，
+  有项目未选定时显示 `Choose a project to start`，无项目时显示 `Add a project to start`；
+  标题 30pt/400（`text-3xl`），项目名 30pt/500，次级行 `or start without a project` 为 14pt muted。
+  项目名按钮 key `draft-hero-project` 设置 `s.projects_menu_anchor = "draft-hero-project"`
+  并复用 `sidebar/header/projects_menu.rs` 的动态锚点；次级行调用 `select_project_scope(s, "all")`。
+- 行底间距由 `row_bottom_pad()` 统一施加在行容器上（上游 `MessagesTimeline.tsx:2196-2218`）：
+  连续用户消息（`UserMessage && grouped_with_next`）4pt、普通用户消息 16pt、其余 8pt；
+  连续用户消息的气泡圆角收紧为 6pt（否则 14pt，对齐 `TimelineUserMessageRow.tsx:829-830`）。
 - 按 `TimelineRowKind` 分支渲染（`row_el`）：
   | 行类型 | 布局与样式 |
   | --- | --- |
@@ -98,9 +105,9 @@ root
 - 纯逻辑：`derive_timeline_minimap_items`、`timeline_minimap_rail_height`、
   `timeline_minimap_mark_top`，间距 `TIMELINE_MINIMAP_ITEM_SPACING = 8.0`、
   最大轨道高 `TIMELINE_MINIMAP_MAX_HEIGHT = 360.0`（均在 `t3_shared`）。
-- 显示条件：`!rows.is_empty()` 且 `side_gutter >= PERSISTENT_GUTTER`（`48.0`，
-  上游 `TIMELINE_MINIMAP_PERSISTENT_GUTTER`，见 `MessagesTimeline.logic.ts:347`）。
-  上游还有 `TIMELINE_MINIMAP_MIN_ITEMS = 2` 的最小条目阈值，当前仅在 `items.is_empty()` 时返回占位。
+- 显示条件：`items.len() >= MIN_ITEMS`（`2.0`，上游 `TIMELINE_MINIMAP_MIN_ITEMS`）
+  且 `side_gutter >= PERSISTENT_GUTTER`（`48.0`，上游 `TIMELINE_MINIMAP_PERSISTENT_GUTTER`，
+  见 `MessagesTimeline.logic.ts:347`）。
 - 几何：轨道宽 `RAIL_WIDTH = 24.0`；gutter ≥ `RAIL_LEFT + RAIL_WIDTH`（`56`）时
   `rail_left = 32.0`，否则 `(gutter_w - 24) / 2`；每条标记高 `MARK_HEIGHT = 2.0`、
   命中区高 `MARK_HIT_HEIGHT = 12.0`，`radius(1)`。
@@ -108,7 +115,10 @@ root
   `active_idx` 优先取 `s.timeline_minimap_active`，否则默认最后一条。
 - 交互：每条 `timeline-minimap-mark-{idx}` 为 `role("button")`，
   `.label(mark_label(item))` 取用户正文前 80 字 + 助手正文前 120 字；
-  点击设置 `s.timeline_minimap_active` 并 `tx.scroll_into_view(目标行 dom_key)`。
+  轨道上下为 `timeline-minimap-prev` / `timeline-minimap-next`（`CHEVRON_UP` / `CHEVRON_DOWN`，
+  对齐上游 `TimelineMinimapNavigationButton`）。点击设置 `s.timeline_minimap_active`
+  并 `tx.scroll_into_view_in("timeline", 目标行 dom_key)`；标记条 key 为
+  `timeline-minimap-bar-{idx}`，激活条 `p.muted.alpha(0.85)`，其余 `0.32`。
 
 ## 5. `composer`（`chat/composer.rs`）
 
@@ -135,5 +145,10 @@ root
     标签与「帮我检查 timeline 渲染」正文渲染；
   - `timeline-minimap` 位于 `timeline` 左侧、不越过侧边栏分割线（x ≥ 255），
     `timeline-minimap-mark-0` / `mark-1` 自上而下排列且不越过聊天 lane 左缘。
+- `--new-thread` 全局断言 `draft-hero` / `draft-hero-project` 与 `Choose a project` 文案；
+  `--draft-hero-project-picker` 断言点击 hero 项目名打开 `projects-menu-content`，
+  复用同一 Projects 菜单（动态 anchor）。
+- `--timeline-demo` 场景额外断言 `timeline-minimap-prev` / `next` 为 button，
+  点击 `prev` 后 `timeline-minimap-bar-0` 与 `bar-1` 激活态不同。
 - `--timeline-demo` 场景未选中线程，标题栏当前标题为回退文案 `New Thread`；
   面包屑据此断言无项目段（见 `check_tree.py` 全局断言）。

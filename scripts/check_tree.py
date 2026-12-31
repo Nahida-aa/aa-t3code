@@ -22,6 +22,7 @@ def main() -> int:
     min_width = "--min-width" in sys.argv[1:]
     sidebar_search = "--sidebar-search" in sys.argv[1:]
     new_thread = "--new-thread" in sys.argv[1:]
+    draft_hero_project_picker = "--draft-hero-project-picker" in sys.argv[1:]
     projects_menu = "--projects-menu" in sys.argv[1:]
     labs = "--labs" in sys.argv[1:]
     right_panel = "--right-panel" in sys.argv[1:]
@@ -396,7 +397,7 @@ def main() -> int:
     )
     if not settings_modes:
         check(stats is not None, "缺少状态统计行")
-    if stats and not new_thread and not settings_modes:
+    if stats and not new_thread and not draft_hero_project_picker and not settings_modes:
         m = re.search(r"线程 (\d+) · 时间线 (\d+) 项", stats)
         check(m is not None, f"状态统计格式异常: {stats}")
         if m:
@@ -648,12 +649,22 @@ def main() -> int:
         check("sidebar-search-clear" not in by_key, "清除搜索后仍显示清除按钮")
         check(sum(1 for k in by_key if k.startswith("thread-")) == 2, "清除搜索后线程未恢复")
     if new_thread:
-        check(any("选择一个线程" in s for s in labels), "点击 New Thread 后未清空时间线")
+        check("draft-hero" in by_key, "点击 New Thread 后未显示空会话欢迎区")
+        check("draft-hero-project" in by_key, "空会话欢迎区缺少项目选择器")
+        check(
+            "Choose a project" in by_key.get("draft-hero-project", {}).get("text", ""),
+            "空会话欢迎区缺少 Choose a project 文案",
+        )
         check(
             sum(1 for k in by_key if k.startswith("turn-item-")) == 0,
             "点击 New Thread 后时间线仍有内容",
         )
         check(sum(1 for k in by_key if k.startswith("thread-")) == 2, "New Thread 不应删除线程列表")
+    if draft_hero_project_picker:
+        check("draft-hero" in by_key, "空会话欢迎区未显示")
+        check("projects-menu-content" in by_key, "点击 hero 项目选择器后未打开 Projects 菜单")
+        check("projects-menu-item-all" in by_key, "Projects 菜单缺少 All projects 项")
+        check("projects-menu-project-0" in by_key, "Projects 菜单缺少项目列表")
     if settings_nav:
         check("settings-nav-connections" in by_key, "设置页导航缺少 Environments 入口")
         check("Environments" in texts, "设置页未切换到 Environments 内容")
@@ -1441,6 +1452,7 @@ def main() -> int:
             (min_width, " + 最小宽度对齐"),
             (sidebar_search, " + 侧边栏搜索"),
             (new_thread, " + 新会话草稿"),
+            (draft_hero_project_picker, " + 空会话项目选择器"),
             (projects_menu, " + Projects 菜单"),
             (labs, " + Labs 设置"),
             (right_panel, " + 右面板展开"),

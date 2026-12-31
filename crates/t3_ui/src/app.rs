@@ -131,8 +131,10 @@ pub struct AppState {
     pub(crate) timestamp_format: String,
     /// 当前按项目筛选的 project id。
     pub(crate) project_scope: Option<String>,
-    /// Projects 按钮的弹出菜单是否打开。
+    /// Projects 弹出菜单是否打开。
     pub(crate) projects_menu_open: bool,
+    /// Projects 弹出菜单的锚点 key（侧边栏 Projects 按钮或空会话 hero 的项目选择器）。
+    pub(crate) projects_menu_anchor: &'static str,
     pub(crate) settings_open: bool,
     pub(crate) settings_section: SettingsNavSection,
     pub(crate) settings_search: TextEdit,
@@ -429,6 +431,7 @@ fn state_from_prefs(
         timestamp_format: prefs.timestamp_format.clone(),
         project_scope: None,
         projects_menu_open: false,
+        projects_menu_anchor: "sidebar-projects",
         settings_open,
         settings_section,
         settings_search,
@@ -796,6 +799,7 @@ pub(crate) fn thread_visible(s: &AppState, t: &ThreadRow, query: &str) -> bool {
 /// 在 Projects 菜单中选中某一项：all 清空筛选，其余设置对应 project id。
 pub(crate) fn select_project_scope(s: &mut AppState, id: &str) {
     s.projects_menu_open = false;
+    s.projects_menu_anchor = "sidebar-projects";
     s.project_scope = (id != "all").then(|| id.to_owned());
 }
 

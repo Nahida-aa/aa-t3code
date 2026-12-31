@@ -145,6 +145,7 @@ pub(crate) fn search_row(s: &AppState, st: theme::SidebarStyle) -> El {
         .label("Projects")
         .help("Projects")
         .on_press(|s: &mut AppState, _: &mut Tx| {
+            s.projects_menu_anchor = "sidebar-projects";
             s.projects_menu_open = !s.projects_menu_open;
         });
     if scoped.len() > 1 {

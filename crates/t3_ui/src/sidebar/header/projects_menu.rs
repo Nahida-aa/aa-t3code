@@ -55,8 +55,9 @@ pub(crate) fn projects_menu(s: &AppState, theme: &Theme, layer: &mut Vec<El>) {
                 .trailing(if selected { check.clone() } else { el() }),
         );
     }
-    PopupList::<AppState>::new("projects-menu", "sidebar-projects")
-        .anchored("sidebar-projects", Side::Bottom, Align::Start, 4.0)
+    let anchor = s.projects_menu_anchor;
+    PopupList::<AppState>::new("projects-menu", anchor)
+        .anchored(anchor, Side::Bottom, Align::Start, 4.0)
         .width(260.0)
         .max_height(320.0)
         .open(true)
@@ -67,8 +68,12 @@ pub(crate) fn projects_menu(s: &AppState, theme: &Theme, layer: &mut Vec<El>) {
                 select_project_scope(s, id);
             } else {
                 s.projects_menu_open = false;
+                s.projects_menu_anchor = "sidebar-projects";
             }
         })
-        .on_close(|s: &mut AppState| s.projects_menu_open = false)
+        .on_close(|s: &mut AppState| {
+            s.projects_menu_open = false;
+            s.projects_menu_anchor = "sidebar-projects";
+        })
         .build(&crate::theme::kit(&theme.palette), layer);
 }

@@ -108,12 +108,22 @@ root
   `timeline_minimap_mark_top`、`timeline_minimap_mark_count` / `timeline_minimap_mark_index`
   （5pt 最小间距合并 strip）、`timeline_minimap_current_index`、`timeline_minimap_turn_in_view`、
   `timeline_minimap_strip_width` / `timeline_minimap_strip_alpha`、`timeline_minimap_preview_text`。
-- 显示条件：`items.len() >= MIN_ITEMS`（`2`，上游 `TIMELINE_MINIMAP_MIN_ITEMS`）
-  且 `side_gutter >= PERSISTENT_GUTTER`（`48.0`，上游 `TIMELINE_MINIMAP_PERSISTENT_GUTTER`，
-  见 `MessagesTimeline.logic.ts:347`）。
-- 几何：上游 painted 层从聊天列左缘起算（不含 `chat-view` 的 `px(12)`），
-  条条左缘 = `main_x + hitStripLeft(32)`，预览气泡同样 `left-8`（与条条左缘齐平）；
-  命中区 `hit_width = min(40.0, gutter_w - 32.0)`（`TIMELINE_MINIMAP_HIT_STRIP_MAX_WIDTH`），
+- 聊天列边距与 lane 宽度（对齐 `index.css:171, 2670-2678, 3002-3016`）：
+  `chat_pad` 在视口 `>= 640pt` 时为 `48`（`sm: 3rem`），手机档为 `12`（`0.75rem`）；
+  lane 上限 comfortable `736`（`46rem`）、wide `1152`（`72rem`）、full 不限。
+  `side_gutter = chat_pad + (inner_w - lane_w) / 2` 对齐上游
+  `lane.left - viewport.left`（`MessagesTimeline.tsx:1391-1393`），因含 `chat_pad` 基线，
+  桌面端不会因窗口稍窄就消失；`side_gutter.round() >= 48` 为常驻档
+  （`resolveTimelineMinimapHasPersistentGutter`）。
+- 显示条件：`items.len() >= MIN_ITEMS`（`2`，上游 `TIMELINE_MINIMAP_MIN_ITEMS`）即挂载；
+  常驻档直接显示，非持久档（`side_gutter.round() < 48`）默认 `opacity-0`，
+  仅指针悬停命中区时淡入（对齐 `TimelineMinimap.tsx:204, 328-330`）。
+  本端 `sidebar-resize` 手柄跨过 `main_x` 右缘约 7.5pt，故窄档命中区右移 8pt
+  以避开手柄（上游手柄在命中区右侧）。
+- 几何：minimap 以 `.absolute(0,0)` 挂在 `chat-view` 内、位于滚动容器之外，
+  painted 层从聊天列左缘起算；持久档命中区 `left = 32`、
+  `hit_width = min(40.0, side_gutter - 32)`（`resolveTimelineMinimapHitStrip`），
+  非持久档 `left = 8`、`hit_width = min(8.0, side_gutter - 8)`；
   导航按钮仅在 `hit_width >= 14.0`（`NAVIGATION_REACH`）时显示；每条标记高
   `MARK_HEIGHT = 2.0`、命中区高 `MARK_HIT_HEIGHT = 12.0`（以条中心上下各扩 5pt），`radius(1)`。
   导航箭头中心在条左 +4pt，上下箭头距轨道（高度 `rail_h`）两端各 6pt，
@@ -156,10 +166,10 @@ root
    上游箭头显隐、strip 的 `scale-x`/`opacity` 与非持久 gutter 淡入均为 150ms CSS 过渡；
    轨道 focus 有 `ring-2 ring-inset ring-ring/70`，箭头 `focus-visible` 有 `ring-2 ring-inset ring-ring`。
    本地为即时切换，无过渡动画与 focus ring。
-2. **非持久 gutter 的精细指针模式**（`TimelineMinimap.tsx:204, 328-330`）：
-   上游窄 gutter 时 minimap 隐藏，仅 `[@media(pointer:fine)]` 下显示，
-   且 `hoveredControl === null && focus === null` 时 `opacity-0`。
-   本地只在 `side_gutter >= 48` 时渲染，无悬停淡入档位。
+2. **非持久 gutter 的指针/焦点细节**（`TimelineMinimap.tsx:204, 328-330`）：
+   上游用 `[@media(pointer:fine)]:block` 限定精细指针，并在 `hoveredControl === null &&
+   focus === null` 时 `opacity-0`。本地已实现 8pt 命中区与悬停淡入档位；
+   未区分粗指针设备，且键盘 focus 触发淡入尚未接入。
 3. **跳转目标偏移与键盘导航**（`MessagesTimeline.logic.ts:343`、`TimelineMinimap.tsx:250-299`）：
    上游 `TIMELINE_MINIMAP_TARGET_OFFSET = 24` 为跳转留导航箭头余量，
    轨道支持 ArrowUp/ArrowDown/Home/End/Escape 与 `step()`。
@@ -216,5 +226,8 @@ root
   断言悬停时鱼眼从最小宽度展开到 24pt 激活条且高亮随条宽递进。
 - `--minimap-preview`（`scripts/proof/minimap_preview.json`）悬停首个条条，断言预览气泡
   两行垂直排列且同 x、第一行是用户提问、第二行是去 Markdown 的助手回复。
+- `--minimap-medium`（`--size=900x760`）断言窗口缩小到 900pt 时 minimap 仍常驻（持久 gutter、
+  条条可见、导航箭头存在、条条左缘为主列 +32pt）；`--minimap-narrow`（`--size=600x760`）
+  断言手机档回落非持久悬停淡入（命中区保留、箭头隐藏、悬停后条条与预览气泡淡入）。
 - `--timeline-demo` 场景未选中线程，标题栏当前标题为回退文案 `New Thread`；
   面包屑据此断言无项目段（见 `check_tree.py` 全局断言）。

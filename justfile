@@ -196,6 +196,24 @@ prove base="":
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/minimap_nav_hover.json" "--minimap-nav-hover"
     ./target/debug/aa-t3code-desktop \
         --scene timeline-demo \
+        --size=900x760 \
+        --script "{{justfile_directory()}}/scripts/proof/minimap_hover.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/minimap_medium.json" \
+        --at 30.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/minimap_medium.json" "--minimap-medium"
+    ./target/debug/aa-t3code-desktop \
+        --scene timeline-demo \
+        --size=600x760 \
+        --script "{{justfile_directory()}}/scripts/proof/minimap_hover.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/minimap_narrow.json" \
+        --at 30.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/minimap_narrow.json" "--minimap-narrow"
+    ./target/debug/aa-t3code-desktop \
+        --scene timeline-demo \
         --size=1400x760 \
         --script "{{justfile_directory()}}/scripts/proof/thread_details_tasks.json" \
         --tree "{{justfile_directory()}}/tmp/proof/thread_details_tasks.json" \

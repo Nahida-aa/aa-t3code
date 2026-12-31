@@ -9,8 +9,9 @@
 //! - 视口内轮次通过 `on_intersection` 叠加 `foreground/55` 前景高亮；
 //! - 点击横线调用 `scroll_into_view_in("timeline", ...)` 跳到对应轮次；
 //! - 上个/下个轮次按钮位于轨道两端，默认隐藏、悬停或聚焦时淡入；
-//! - gutter 窄于 48pt 或轮次少于 2 条时不常驻显示（对齐 t3code 的 persistent gutter 与
-//!   `TIMELINE_MINIMAP_MIN_ITEMS` 阈值）。
+//! - gutter 达到 48pt 时常驻显示，否则只在精细指针悬停 8pt 命中区时淡入
+//!   （对齐 `resolveTimelineMinimapHasPersistentGutter` / `resolveTimelineMinimapHitStrip`）；
+//!   轮次少于 2 条时完全不显示（`TIMELINE_MINIMAP_MIN_ITEMS`）。
 
 use aa_ui_rune::icons;
 use rune::{Color, El, Icon, PointerEvent, ScrollPos, TextStyle, Tx, col, el, icon, row, text};
@@ -51,8 +52,6 @@ const PREVIEW_GLASS_OPACITY: f32 = 0.8;
 /// 上游 `-translate-y-1/2` 按气泡自身高度居中：单行约 41.5pt、双行约 63pt。
 const PREVIEW_HALF_HEIGHT_ONE_LINE: f32 = 20.75;
 const PREVIEW_HALF_HEIGHT_TWO_LINE: f32 = 31.5;
-/// 上游 `chat-view` 的 `px(12)`：painted 层从主列左缘起算，需抵消 gutter 的左侧内边距。
-const CHAT_PAD: f32 = 12.0;
 
 /// minimap 的交互状态，按当前可见轮次与指针位置驱动。
 #[derive(Default)]
@@ -81,7 +80,12 @@ pub(crate) enum MinimapControl {
 }
 
 pub(crate) struct MinimapLayout {
+    /// `chat-stage` 左侧供居中 gutter 的宽度（不含 `chat_pad`）。
     pub gutter_w: f32,
+    /// 上游 `lane.left - viewport.left`（含 `chat_pad` 基线），驱动持久判定与命中区。
+    pub side_gutter: f32,
+    pub chat_pad: f32,
+    pub viewport_w: f32,
     pub timeline_viewport_h: f32,
     pub main_x: f32,
     pub titlebar_h: f32,
@@ -95,6 +99,8 @@ pub(crate) fn timeline_minimap(
     layer: &mut Vec<El>,
 ) -> El {
     let gutter_w = layout.gutter_w;
+    let side_gutter = layout.side_gutter;
+    let chat_pad = layout.chat_pad;
     let timeline_viewport_h = layout.timeline_viewport_h;
     let main_x = layout.main_x;
     let titlebar_h = layout.titlebar_h;
@@ -103,7 +109,22 @@ pub(crate) fn timeline_minimap(
         return el().key("timeline-minimap").w(gutter_w);
     }
     let p = &theme.palette;
-    let hit_width = (gutter_w - HIT_STRIP_LEFT).clamp(0.0, HIT_STRIP_MAX_WIDTH);
+    // 上游 `resolveTimelineMinimapHasPersistentGutter`：round 容忍缩放下半像素误差。
+    let persistent = side_gutter.round() >= PERSISTENT_GUTTER;
+    // 上游 `resolveTimelineMinimapHitStrip`：窄 gutter 时保留 `min(8, sideGutter)` 命中区
+    // 支持精细指针悬停淡入。上游手柄在命中区右侧，本端 `sidebar-resize` 手柄跨过
+    // `main_x` 右缘 ~7.5pt，故把命中区右移到手柄之后，避免被手柄吞掉 hover。
+    let (hit_left, hit_width) = if side_gutter < HIT_STRIP_LEFT + NAVIGATION_REACH {
+        let left = 8.0_f32.min(side_gutter);
+        (left, 8.0_f32.min(side_gutter - left))
+    } else {
+        (
+            HIT_STRIP_LEFT,
+            (side_gutter - HIT_STRIP_LEFT).min(HIT_STRIP_MAX_WIDTH),
+        )
+    };
+    // 非持久 gutter 下默认 `opacity-0`，仅指针悬停命中区时淡入绘制层。
+    let painted = persistent || s.minimap.rail_hover || s.minimap.nav_hover.is_some();
     let rail_h = timeline_minimap_rail_height(items.len(), timeline_viewport_h);
     let mark_count = timeline_minimap_mark_count(items.len(), rail_h);
     let item_count = items.len();
@@ -141,11 +162,12 @@ pub(crate) fn timeline_minimap(
     let next_item = items.get(current_idx + 1);
     let show_nav = hit_width >= NAVIGATION_REACH;
 
-    // 上游 painted 层左缘为聊天列左缘（不含 chat-view 的 px(12)），条条左缘 = main_x + 32；
-    // 箭头 `left-1 -translate-x-1/2` 中心在条左 +4pt，故 20pt 按钮左缘 = main_x + 26。
+    // 上游 painted 层左缘为聊天列左缘（不含 `.messages-timeline-scroll` 的 padding），
+    // 条条左缘 = main_x + hit_left；箭头 `left-1 -translate-x-1/2` 中心在条左 +4pt。
     let nav_overhang = NAV_BUTTON_SIZE / 2.0 - NAV_CENTER_LEFT;
-    let stage_left = (HIT_STRIP_LEFT - nav_overhang - CHAT_PAD).max(0.0);
-    let rail_x = HIT_STRIP_LEFT - CHAT_PAD - stage_left;
+    let stage_left = (hit_left - nav_overhang - chat_pad).max(0.0);
+    let rail_x = hit_left - chat_pad - stage_left;
+    let nav_left = rail_x - nav_overhang;
     // 上游箭头相对 rail（高度 = rail_h）两端各 6pt：`bottom/top-[calc(100%+6px)]`。
     let nav_band = NAV_BUTTON_SIZE + NAV_GAP;
     let stage_h = if show_nav {
@@ -155,14 +177,17 @@ pub(crate) fn timeline_minimap(
     };
     let rail_y = if show_nav { nav_band } else { 0.0 };
 
+    // 鱼眼展开时最长 24pt；容器留足宽度，避免窄 gutter 下条条触发布局溢出警告。
+    let rail_w = hit_width.max(24.0);
     let mut rail = el()
         .key("timeline-minimap-rail")
-        .w(hit_width)
+        .w(rail_w)
         .h(rail_h)
         .on_hover_change(|s: &mut AppState, hovered: bool, _tx: &mut Tx| {
             if !hovered {
                 s.minimap.hover = None;
                 s.minimap.rail_hover = false;
+                s.minimap.nav_hover = None;
             }
         })
         .on_pointer_move_local(move |s: &mut AppState, ev: PointerEvent, _tx: &mut Tx| {
@@ -201,6 +226,7 @@ pub(crate) fn timeline_minimap(
             .w(strip_w)
             .h(MARK_HEIGHT)
             .radius(1.0)
+            .opacity(if painted { 1.0 } else { 0.0 })
             .fill(p.muted.alpha(alpha))
             .child(if mark_in_view {
                 el().w_full().h_full().radius(1.0).fill(p.fg.alpha(0.55))
@@ -219,7 +245,7 @@ pub(crate) fn timeline_minimap(
                 .key(format!("timeline-minimap-mark-{mark_idx}"))
                 // 上游 strip 用 `-translate-y-1/2` 以 top% 为中心；命中区上下各扩 4pt。
                 .absolute(0.0, top - MARK_HIT_HEIGHT / 2.0)
-                .w(hit_width)
+                .w(rail_w)
                 .h(MARK_HIT_HEIGHT)
                 .items_center()
                 .role("button")
@@ -231,15 +257,15 @@ pub(crate) fn timeline_minimap(
         );
     }
 
-    let mut stage = el().w(hit_width + nav_overhang).h(stage_h).child(
+    let mut stage = el().w(rail_w + nav_overhang).h(stage_h).child(
         row()
             .absolute(rail_x, rail_y)
-            .w(hit_width)
+            .w(rail_w)
             .h(rail_h)
             .child(rail),
     );
     if show_nav {
-        let visible = s.minimap.rail_hover || s.minimap.nav_hover.is_some();
+        let visible = painted;
         stage = stage
             .child(nav_button(
                 NavButtonSpec {
@@ -250,7 +276,7 @@ pub(crate) fn timeline_minimap(
                     target: prev_item,
                     visible,
                     pressed: s.minimap.nav_hover == Some(MinimapControl::Previous),
-                    left: 0.0,
+                    left: nav_left,
                     top: 0.0,
                 },
                 p,
@@ -264,7 +290,7 @@ pub(crate) fn timeline_minimap(
                     target: next_item,
                     visible,
                     pressed: s.minimap.nav_hover == Some(MinimapControl::Next),
-                    left: 0.0,
+                    left: nav_left,
                     top: rail_y + rail_h + NAV_GAP,
                 },
                 p,
@@ -273,7 +299,7 @@ pub(crate) fn timeline_minimap(
 
     // 悬停预览气泡：对齐上游 `left-8 w-80 rounded-xl p-3 dropdown-glass shadow-xl shadow-black/25`，
     // 绘制在 layer 上避免被 gutter 宽度裁切，位置相对聊天列左缘 + 32pt。
-    if let Some(hover_idx) = fisheye_idx {
+    if let Some(hover_idx) = fisheye_idx.filter(|_| painted) {
         let item = &items[hover_idx];
         let user_text = timeline_minimap_preview_text(&item.user_text)
             .unwrap_or_else(|| "User message".to_owned());
@@ -292,10 +318,12 @@ pub(crate) fn timeline_minimap(
                 PREVIEW_HALF_HEIGHT_ONE_LINE
             };
         // 上游是 `block` 垂直布局：用户正文在上（单行截断），助手正文在下（最多 3 行）。
+        let bubble_w =
+            PREVIEW_WIDTH.min((layout.viewport_w - main_x - PREVIEW_LEFT - 8.0).max(0.0));
         let bubble = col()
             .key("timeline-minimap-preview")
             .pin(Some(main_x + PREVIEW_LEFT), Some(bubble_top), None, None)
-            .w(PREVIEW_WIDTH)
+            .w(bubble_w)
             .fill(p.surface_overlay.alpha(PREVIEW_GLASS_OPACITY))
             .backdrop_blur(PREVIEW_GLASS_BLUR)
             .border(1.0, p.border.alpha(0.65))
@@ -323,7 +351,9 @@ pub(crate) fn timeline_minimap(
         layer.push(bubble);
     }
 
-    el().key("timeline-minimap").w(gutter_w).h_full().child(
+    // 窄 gutter 下 stage 可能比 chat_pad+centering_gutter 宽，避免布局溢出警告。
+    let root_w = gutter_w.max(stage_left + rail_w + nav_overhang);
+    el().key("timeline-minimap").w(root_w).h_full().child(
         row()
             .w_full()
             .h_full()

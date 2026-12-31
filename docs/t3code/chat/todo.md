@@ -36,7 +36,7 @@
       Markdown 文件/线程/引用 chip、代码块复制、diff/终端/命令输出面板、
       消息操作菜单、选中工具栏、流式停止与复制快照。
 - [ ] **minimap 剩余样式与交互细节**（明细见 `components.md` §4.1）：
-      150ms 过渡与 focus ring、非持久 gutter 的精细指针淡入档位、
+      150ms 过渡与 focus ring、粗指针/键盘 focus 触发的非持久 gutter 淡入细节、
       `TIMELINE_MINIMAP_TARGET_OFFSET = 24` 跳转余量与键盘导航、
       绘制/命中分层与 `resolveTimelineMinimapPreview` 的完整 HAST/chip/citation 还原。
       悬停预览气泡（垂直用户/助手两行、常见 Markdown 纯文本化）、箭头 hover 显隐与

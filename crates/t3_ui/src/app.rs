@@ -1028,6 +1028,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                         main_x,
                         titlebar_h: TITLEBAR_H,
                         viewport_h,
+                        viewport_w,
                     },
                     &theme,
                     &mut layer,

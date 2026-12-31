@@ -69,6 +69,8 @@ def main() -> int:
     minimap_preview = "--minimap-preview" in sys.argv[1:]
     minimap_inview = "--minimap-inview" in sys.argv[1:]
     minimap_nav_hover = "--minimap-nav-hover" in sys.argv[1:]
+    minimap_narrow = "--minimap-narrow" in sys.argv[1:]
+    minimap_medium = "--minimap-medium" in sys.argv[1:]
     provider_demo = "--providers-demo" in sys.argv[1:]
     providers_codex = "--providers-codex" in sys.argv[1:]
     maintenance_demo = "--maintenance-demo" in sys.argv[1:]
@@ -2054,6 +2056,42 @@ def main() -> int:
             and prev_icon.get("opacity") == 1.0 and nxt_icon.get("opacity") == 1.0,
             "悬停导航按钮时上/下箭头均应可见",
         )
+    if minimap_medium:
+        # 900pt 窗口（聊天列约 644pt）仍应常驻 minimap，不因「稍微缩小」就消失。
+        rail = by_key.get("timeline-minimap-rail")
+        bars = [by_key.get(f"timeline-minimap-bar-{i}") for i in range(4)]
+        check(rail is not None, "900pt 窄窗口下 minimap 不应消失")
+        check(
+            "timeline-minimap-prev" in by_key and "timeline-minimap-next" in by_key,
+            "900pt 窗口下 minimap 应保留导航箭头（持久 gutter）",
+        )
+        if rail is not None:
+            check(
+                abs(rail["rect"][0] - (by_key["main"]["rect"][0] + 32.0)) < 0.5,
+                "900pt 窗口下条条左缘仍应为主列 +32pt",
+            )
+        visible_bars = [b for b in bars if b is not None]
+        check(
+            len(visible_bars) >= 2 and all(b.get("opacity") == 1.0 for b in visible_bars),
+            "持久 gutter 下条条无需悬停即应可见",
+        )
+    if minimap_narrow:
+        # 手机档 chat_pad 回落到 12pt，side_gutter < 48 → 非持久悬停淡入档位。
+        rail = by_key.get("timeline-minimap-rail")
+        bars = [by_key.get(f"timeline-minimap-bar-{i}") for i in range(4)]
+        check(rail is not None, "窄窗口下应保留 8pt 命中区而非直接卸载 minimap")
+        check(
+            "timeline-minimap-prev" not in by_key and "timeline-minimap-next" not in by_key,
+            "非持久 gutter 的命中区不足 14pt，不应显示导航箭头",
+        )
+        check(
+            any(b is not None and b.get("opacity") == 1.0 for b in bars),
+            "悬停窄 gutter 命中区后条条应淡入可见",
+        )
+        check(
+            "timeline-minimap-preview" in by_key,
+            "悬停窄 gutter 命中区后应显示预览气泡",
+        )
     if appearance_theme:
         check("T3 Chat" in texts, "切换主题后未选中 T3 Chat")
         root = by_key.get("root")
@@ -2116,6 +2154,8 @@ def main() -> int:
             (minimap_preview, " + minimap 悬停预览内容"),
             (minimap_inview, " + minimap 视口高亮"),
             (minimap_nav_hover, " + minimap 箭头悬停"),
+            (minimap_medium, " + minimap 900pt 常驻"),
+            (minimap_narrow, " + minimap 窄窗口悬停淡入"),
             (provider_demo, " + Providers 设置"),
             (providers_codex, " + Providers Codex 详情/创建弹窗"),
             (maintenance_demo, " + Maintenance 设置"),

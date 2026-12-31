@@ -43,6 +43,9 @@ pub struct ServerConfig {
     #[serde(default)]
     pub auth: Option<Value>,
     pub cwd: String,
+    /// 上游 `server.ts:1238` 的 `availableEditors`：server 启动时探测到的本机编辑器列表。
+    #[serde(default)]
+    pub available_editors: Vec<String>,
     #[serde(default)]
     pub hostname: Option<String>,
     #[serde(default)]
@@ -71,6 +74,11 @@ pub enum ConfigStreamEvent {
     },
     SnapshotUnchanged {
         version: u32,
+    },
+    /// 上游 `ServerConfigStreamDiscoveryUpdatedEvent`：延迟完成的编辑器/端点探测增量。
+    DiscoveryUpdated {
+        version: u32,
+        payload: Value,
     },
     #[serde(other)]
     Other,
@@ -781,5 +789,56 @@ mod tests {
         .unwrap();
         assert_eq!(patched.cursor_sequence(), Some(357));
         assert_eq!(ShellStreamItem::SnapshotRequired.cursor_sequence(), None);
+    }
+
+    #[test]
+    fn server_config_decodes_available_editors() {
+        let config: ServerConfig = serde_json::from_value(serde_json::json!({
+            "environment": {
+                "environmentId": "local",
+                "label": "Local",
+                "serverVersion": "0.1.18",
+                "platform": { "os": "linux", "arch": "x64" }
+            },
+            "cwd": "/repo",
+            "availableEditors": ["cursor", "vscode", "file-manager"]
+        }))
+        .unwrap();
+        assert_eq!(
+            config.available_editors,
+            ["cursor", "vscode", "file-manager"]
+        );
+
+        let minimal: ServerConfig = serde_json::from_value(serde_json::json!({
+            "environment": {
+                "environmentId": "local",
+                "label": "Local",
+                "serverVersion": "0.1.18",
+                "platform": { "os": "linux", "arch": "x64" }
+            },
+            "cwd": "/repo"
+        }))
+        .unwrap();
+        assert!(minimal.available_editors.is_empty());
+    }
+
+    #[test]
+    fn config_stream_decodes_discovery_updated_editors() {
+        let event: ConfigStreamEvent = serde_json::from_value(serde_json::json!({
+            "version": 1,
+            "type": "discoveryUpdated",
+            "payload": { "availableEditors": ["vscode", "file-manager"] }
+        }))
+        .unwrap();
+        match event {
+            ConfigStreamEvent::DiscoveryUpdated { version, payload } => {
+                assert_eq!(version, 1);
+                assert_eq!(
+                    payload["availableEditors"],
+                    serde_json::json!(["vscode", "file-manager"])
+                );
+            }
+            other => panic!("unexpected: {other:?}"),
+        }
     }
 }

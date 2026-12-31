@@ -1611,3 +1611,14 @@
       `Tx::wake_after_key` 驱动防抖提交。新增 4 个 `FontDraft` 纯逻辑单测与
       `appearance_font_picker` proof（打开 Combobox 校验默认项与真实已安装字体列表），
       同步更新 `check_tree.py` 与 `justfile` 的 Typography key 断言。
+
+- [x] Thread details `Open in` 默认编辑器接入 `serverConfig.availableEditors`（2027-01-01）：
+      上游 `editorPreferences.ts:65-74` 的 `usePreferredEditor` 在 `lastEditor` 不可用时
+      取 `EDITORS` 顺序中第一个 `availableEditors` 命中的编辑器（本机 dev server 探测到
+      `["vscode", "zed", "file-manager"]`，故显示 `Open in VS Code` + VS Code 图标）。
+      补齐 `ServerConfig.available_editors` 反序列化、订阅 `discoveryDeltas: true`
+      （上游 `rpc.ts:2609` 默认开启，否则延迟探测以整份 snapshot 重发）、
+      `ConfigStreamEvent::DiscoveryUpdated` 与 `AppState::available_editors` 投影；
+      `t3_shared::thread_details` 新增 `EDITOR_ORDER` / `resolve_preferred_editor` /
+      `open_in_editor_label` 纯逻辑。新增契约、投影与纯逻辑单测，
+      `check_tree.py --thread-details` 断言 `Open in VS Code` 文案。

@@ -164,8 +164,14 @@ def main() -> int:
         for row in [
             "thread-details-row-environment",
             "thread-details-row-workspace",
+            "thread-details-row-open-in",
         ]:
             check(row in by_key, f"线程详情弹层缺少区块行 {row}")
+        open_in = by_key.get("thread-details-row-open-in")
+        check(
+            open_in is not None and open_in.get("text") == "Open in VS Code",
+            "Open in 行未使用 serverConfig.availableEditors 的默认编辑器",
+        )
         for row in [
             "thread-details-row-title",
             "thread-details-row-model",

@@ -148,7 +148,9 @@ impl Connection {
     pub fn start_subscriptions(&mut self, cursor: &Cursor) -> Result<(), ConnectionError> {
         self.request(
             "subscribeServerConfig",
-            serde_json::json!({ "omitKeybindings": true }),
+            // 上游 `withWireSubscriptionDefaults` 默认 `discoveryDeltas: true`，
+            // 让延迟的 availableEditors 探测以 discoveryUpdated 增量送达。
+            serde_json::json!({ "omitKeybindings": true, "discoveryDeltas": true }),
             None,
         )?;
         let input = cursor.subscribe_shell_input(true);

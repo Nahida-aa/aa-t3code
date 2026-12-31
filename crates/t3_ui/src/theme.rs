@@ -221,7 +221,7 @@ fn apply_contrast(
     (palette, sidebar)
 }
 
-fn is_dark(c: Color) -> bool {
+pub(crate) fn is_dark(c: Color) -> bool {
     c.luminance() < 0.18
 }
 

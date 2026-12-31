@@ -261,6 +261,8 @@ pub struct AppState {
     pub(crate) launch: Option<ConnectLaunch>,
     pub(crate) rx: Option<Receiver<ClientEvent>>,
     pub(crate) handle: Option<SupervisorHandle>,
+    /// 主连接 `serverConfig.availableEditors`（上游 `OpenInPicker` 的可用编辑器来源）。
+    pub(crate) available_editors: Vec<String>,
     /// 上游 `useEnvironments()` 的 per-environment 状态与 serverConfig 投影。
     pub(crate) env_connection_states: std::collections::HashMap<String, SupervisorConnectionState>,
     pub(crate) env_server_configs: std::collections::HashMap<String, ServerConfig>,
@@ -585,6 +587,7 @@ fn state_from_prefs(
         launch,
         rx,
         handle,
+        available_editors: Vec::new(),
         env_connection_states: std::collections::HashMap::new(),
         env_server_configs: std::collections::HashMap::new(),
         env_pool_rx: None,
@@ -957,6 +960,33 @@ pub(crate) fn font_family_saved(s: &AppState, slot: usize) -> &str {
     }
 }
 
+/// 上游 `applyServerConfigProjection` 对 `discoveryUpdated.availableEditors` 的合并。
+fn apply_discovery_updated(s: &mut AppState, payload: &serde_json::Value) -> bool {
+    let Some(editors) = payload
+        .get("availableEditors")
+        .and_then(serde_json::Value::as_array)
+    else {
+        return false;
+    };
+    let editors = editors
+        .iter()
+        .filter_map(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    if s.available_editors == editors
+        && s.env_server_configs
+            .values()
+            .all(|config| config.available_editors == editors)
+    {
+        return false;
+    }
+    s.available_editors = editors.clone();
+    for config in s.env_server_configs.values_mut() {
+        config.available_editors = editors.clone();
+    }
+    true
+}
+
 pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     changed |= poll_font_picker(s, tx);
@@ -971,6 +1001,7 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
         match event {
             ClientEvent::Config(t3_contracts::ConfigStreamEvent::Snapshot { config, .. }) => {
                 settings::apply_config(s, &config);
+                s.available_editors = config.available_editors.clone();
                 // Primary 不写入 targets；若该环境同时作为已保存连接存在，只同步其标签。
                 if s.env_catalog.set_environment_label(
                     &config.environment.environment_id,
@@ -983,6 +1014,12 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
                     "已连接 · {} · server {}",
                     config.environment.label, config.environment.server_version
                 );
+            }
+            ClientEvent::Config(t3_contracts::ConfigStreamEvent::DiscoveryUpdated {
+                payload,
+                ..
+            }) => {
+                changed |= apply_discovery_updated(s, &payload);
             }
             ClientEvent::Shell(item) => {
                 let outcome = apply_shell_item(s, &item);
@@ -1521,7 +1558,7 @@ impl crate::settings::LoadBalancingHost for AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use t3_contracts::ShellSnapshot;
+    use t3_contracts::{ServerConfig, ShellSnapshot};
 
     struct TestHost;
 
@@ -1571,6 +1608,35 @@ mod tests {
             ],
             archived_threads: Vec::new(),
         }
+    }
+
+    #[test]
+    fn discovery_updated_merges_available_editors_into_server_configs() {
+        let mut s = empty_state();
+        let config: ServerConfig = serde_json::from_value(serde_json::json!({
+            "environment": {
+                "environmentId": "env-1",
+                "label": "Local",
+                "serverVersion": "0.1.18",
+                "platform": { "os": "linux", "arch": "x64" }
+            },
+            "cwd": "/repo"
+        }))
+        .unwrap();
+        s.env_server_configs.insert("env-1".to_owned(), config);
+
+        let payload = serde_json::json!({ "availableEditors": ["vscode", "file-manager"] });
+        assert!(apply_discovery_updated(&mut s, &payload));
+        assert_eq!(s.available_editors, ["vscode", "file-manager"]);
+        assert_eq!(
+            s.env_server_configs["env-1"].available_editors,
+            ["vscode", "file-manager"]
+        );
+        assert!(!apply_discovery_updated(&mut s, &payload));
+        assert!(!apply_discovery_updated(
+            &mut s,
+            &serde_json::json!({ "refusedUpdates": [] })
+        ));
     }
 
     #[test]

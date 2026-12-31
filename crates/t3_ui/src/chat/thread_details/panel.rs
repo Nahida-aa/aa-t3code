@@ -15,7 +15,8 @@ use rune_kit::PopupItem;
 use t3_shared::thread_details::{
     TaskStepStatus, ThreadDetailsData, ThreadDetailsDensity, UsageTone, context_tone,
     current_task_step, format_context_tokens, format_duration, group_blocks, is_visible,
-    latest_task_steps, limit_tone, resolve_order, usage_limit_display_percent,
+    latest_task_steps, limit_tone, open_in_editor_label, resolve_order, resolve_preferred_editor,
+    usage_limit_display_percent,
 };
 
 use crate::app::AppState;
@@ -55,6 +56,31 @@ fn detail_row(
         item = item.trailing(icon(&icons::CHEVRON_DOWN_1, 16.0).color(theme.palette.muted));
     }
     item
+}
+
+/// 上游 `ThreadDetailsControl part="select"` 的纯标签行：图标 + 标签 + 下拉箭头，无附加值。
+fn select_row(id: &str, label: &str, leading_icon: &'static Icon, theme: &Theme) -> PopupItem {
+    PopupItem::new(id, label)
+        .label_with(details_label(
+            theme,
+            label,
+            format!("thread-details-row-{id}"),
+        ))
+        .leading(icon(leading_icon, 16.0).color(theme.palette.muted))
+        .trailing(icon(&icons::CHEVRON_DOWN_1, 16.0).color(theme.palette.muted))
+}
+
+/// 上游 `editorIconOptions` 中主要编辑器的品牌图标，缺省回退 `SquareArrowOutUpRightIcon`。
+fn editor_icon(preferred: Option<(&'static str, &'static str)>) -> &'static Icon {
+    match preferred.map(|(id, _)| id) {
+        Some("cursor") => &icons::EDITOR_CURSOR,
+        Some("vscode") | Some("vscode-insiders") | Some("vscodium") => &icons::EDITOR_VS_CODE,
+        Some("zed") => &icons::CODE,
+        Some("idea") | Some("clion") | Some("pycharm") | Some("rustrover") => {
+            &icons::EDITOR_JET_BRAINS
+        }
+        _ => &icons::ARROW_UP_RIGHT,
+    }
 }
 
 fn tone_color(theme: &Theme, tone: Option<UsageTone>) -> rune::Color {
@@ -194,8 +220,13 @@ fn block_rows(
                 true,
             ));
         }
-        // 上游 `OpenInPicker(displayMode="panel")`：当前数据模型尚无编辑器偏好投影，留空隐藏。
-        "openIn" => {}
+        // 上游 `OpenInPicker(displayMode="panel")`：`Open in <editor>` + 编辑器图标 + 下拉箭头。
+        // 可用编辑器来自 `serverConfig.availableEditors`（server 启动时探测本机 PATH）。
+        "openIn" if is_visible(&prefs.items, "openIn") => {
+            let preferred = resolve_preferred_editor(&s.available_editors, None);
+            let label = open_in_editor_label(preferred);
+            rows.push(select_row("open-in", &label, editor_icon(preferred), theme));
+        }
         // 上游 `ProjectScriptsControl(displayMode="panel")`：项目脚本列表。
         "scripts"
             if is_visible(&prefs.items, "scripts")

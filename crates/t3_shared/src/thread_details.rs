@@ -161,6 +161,59 @@ pub fn is_visible(items: &ThreadDetailsItemVisibility, id: &str) -> bool {
         .unwrap_or_else(|| default_visibility(id))
 }
 
+/// 上游 `packages/contracts/src/editor.ts` `EDITORS` 的优先顺序。
+/// `usePreferredEditor` 在无本地偏好时取第一个可用的编辑器。
+pub const EDITOR_ORDER: &[(&str, &str)] = &[
+    ("cursor", "Cursor"),
+    ("trae", "Trae"),
+    ("kiro", "Kiro"),
+    ("vscode", "VS Code"),
+    ("vscode-insiders", "VS Code Insiders"),
+    ("vscodium", "VSCodium"),
+    ("zed", "Zed"),
+    ("antigravity", "Antigravity"),
+    ("idea", "IntelliJ IDEA"),
+    ("aqua", "Aqua"),
+    ("clion", "CLion"),
+    ("datagrip", "DataGrip"),
+    ("dataspell", "DataSpell"),
+    ("goland", "GoLand"),
+    ("phpstorm", "PhpStorm"),
+    ("pycharm", "PyCharm"),
+    ("rider", "Rider"),
+    ("rubymine", "RubyMine"),
+    ("rustrover", "RustRover"),
+    ("webstorm", "WebStorm"),
+    ("file-manager", "File Manager"),
+    ("devin", "Devin"),
+];
+
+/// 上游 `editorPreferences.ts:65-74` 的 `usePreferredEditor` 纯逻辑：
+/// 上次使用的编辑器若仍可用则沿用，否则取 `EDITOR_ORDER` 中第一个可用项。
+pub fn resolve_preferred_editor(
+    available: &[String],
+    last_editor: Option<&str>,
+) -> Option<(&'static str, &'static str)> {
+    if let Some(last) = last_editor
+        && let Some(entry) = EDITOR_ORDER.iter().find(|(id, _)| *id == last)
+        && available.iter().any(|id| id == entry.0)
+    {
+        return Some(*entry);
+    }
+    EDITOR_ORDER
+        .iter()
+        .find(|(id, _)| available.iter().any(|available| available == *id))
+        .copied()
+}
+
+/// 上游 `openInEditorMenuLabel` / `OpenInPicker.tsx:149-153` 的面板行文案。
+pub fn open_in_editor_label(preferred: Option<(&str, &str)>) -> String {
+    match preferred {
+        Some((_, label)) => format!("Open in {label}"),
+        None => "Open in editor".to_owned(),
+    }
+}
+
 /// 上游 `setThreadDetailsItem`：写回时只保留与默认不同的项，避免默认变更被旧设置冻结。
 pub fn set_item_visibility(items: &mut ThreadDetailsItemVisibility, id: &str, visible: bool) {
     if visible == default_visibility(id) {
@@ -929,6 +982,29 @@ mod tests {
         assert_eq!(
             group_blocks(["environment", "servers", "workspace"]),
             vec![vec!["environment"], vec!["servers"], vec!["workspace"]]
+        );
+    }
+
+    #[test]
+    fn preferred_editor_follows_upstream_availability_and_last_editor() {
+        assert_eq!(resolve_preferred_editor(&[], None), None);
+        assert_eq!(open_in_editor_label(None), "Open in editor");
+        assert_eq!(
+            resolve_preferred_editor(&["zed".into(), "vscode".into()], None),
+            Some(("vscode", "VS Code"))
+        );
+        assert_eq!(
+            resolve_preferred_editor(&["zed".into(), "vscode".into()], Some("zed")),
+            Some(("zed", "Zed"))
+        );
+        // 上次使用的编辑器不可用时回退到顺序中第一个可用项。
+        assert_eq!(
+            resolve_preferred_editor(&["cursor".into()], Some("zed")),
+            Some(("cursor", "Cursor"))
+        );
+        assert_eq!(
+            open_in_editor_label(Some(("vscode", "VS Code"))),
+            "Open in VS Code"
         );
     }
 }

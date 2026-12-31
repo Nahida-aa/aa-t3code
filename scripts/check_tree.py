@@ -1410,6 +1410,15 @@ def main() -> int:
         ):
             check(row in by_key, f"Chat 缺少设置行 {row}")
         check("settings-chat-composer-advanced-header" in by_key, "Chat Advanced 折叠行缺失")
+        advanced_a11y = a11y_nodes.get("settings-chat-composer-advanced-header")
+        check(
+            advanced_a11y is not None and advanced_a11y.get("role") == "button",
+            "Chat Advanced 应为可点击按钮",
+        )
+        check(
+            by_key["settings-chat-composer-advanced-header"].get("cursor") == "pointer",
+            "Chat Advanced 悬停光标应为 pointer，而非文本选择 I-beam",
+        )
         composer_group = by_key.get("settings-chat-composer-section-group")
         advanced_header = by_key.get("settings-chat-composer-advanced-header")
         skills_row = by_key.get("settings-chat-skills-in-slash-menu")

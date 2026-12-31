@@ -155,9 +155,14 @@ pub(super) fn section(s: &AppState, p: Palette) -> El {
     rows.push(advanced_settings_row(
         "settings-chat-composer-advanced",
         "Advanced",
+        s.chat_advanced_hover,
         p,
         |s: &mut AppState, _: &mut Tx| {
             s.chat_advanced_open = !s.chat_advanced_open;
+        },
+        |s: &mut AppState, hovered: bool, tx: &mut Tx| {
+            s.chat_advanced_hover = hovered;
+            tx.live_only();
         },
         advanced_body,
     ));

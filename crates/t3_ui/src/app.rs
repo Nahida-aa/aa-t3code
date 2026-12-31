@@ -219,6 +219,8 @@ pub struct AppState {
     pub(crate) chat_screen_reader_announcements_select: rune_kit::SelectState,
     /// Settings → Chat 的 Advanced 折叠区是否展开（`Show skills in slash menu`）。
     pub(crate) chat_advanced_open: bool,
+    /// Advanced 折叠触发器的 hover 态（对齐上游 `hover:text-foreground`）。
+    pub(crate) chat_advanced_hover: bool,
     pub(crate) background_activity_dialog_open: bool,
     pub(crate) launch: Option<ConnectLaunch>,
     pub(crate) rx: Option<Receiver<ClientEvent>>,
@@ -527,6 +529,7 @@ fn state_from_prefs(
         chat_tool_call_visibility_select: rune_kit::SelectState::default(),
         chat_screen_reader_announcements_select: rune_kit::SelectState::default(),
         chat_advanced_open: false,
+        chat_advanced_hover: false,
         background_activity_dialog_open: false,
         launch,
         rx,

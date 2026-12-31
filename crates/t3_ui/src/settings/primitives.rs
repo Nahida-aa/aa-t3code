@@ -372,13 +372,17 @@ pub fn action_button<S: 'static>(
 pub fn advanced_settings_row<S: 'static>(
     key: &'static str,
     title: &str,
+    hovered: bool,
     p: Palette,
     on_toggle: impl Fn(&mut S, &mut Tx) + 'static,
+    on_hover: impl Fn(&mut S, bool, &mut Tx) + 'static,
     body: Option<El>,
 ) -> El {
     let open = body.is_some();
+    // 上游 `hover:text-foreground`：muted → foreground，chevron 同色。
+    let tint = if hovered { p.fg } else { p.muted };
     let chevron = icon(&icons::CHEVRON_RIGHT_1, 14.0)
-        .color(p.muted)
+        .color(tint)
         .rotate(if open {
             std::f32::consts::FRAC_PI_2
         } else {
@@ -391,16 +395,17 @@ pub fn advanced_settings_row<S: 'static>(
         .px(16.0)
         .gap(6.0)
         .items_center()
+        // 整行是按钮：禁用文本选区，避免悬停显示 I-beam 光标（上游 cursor-pointer）。
+        .selection_enabled(false)
         .role("button")
         .label(title.to_owned())
         .on_press(on_toggle)
+        .on_hover_change(on_hover)
         .child(chevron)
         .child(
             text(title.to_owned())
                 .font(theme::ui_font(GROUP_HEADING, false))
-                .color(p.muted)
-                .selectable(true)
-                .selection_color(selection_color(p)),
+                .color(tint),
         );
     let mut group = col().key(key).w_full().child(header);
     if let Some(body) = body {
@@ -646,5 +651,64 @@ mod tests {
             let k = theme::kit(&theme.palette);
             assert_eq!(kit_selection_color(&k), selection_color(theme.palette));
         }
+    }
+
+    #[derive(Default)]
+    struct HoverState {
+        hovered: bool,
+    }
+
+    #[test]
+    fn advanced_settings_row_hovers_as_pointer_button_with_foreground_tint() {
+        let palette = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Dark, 100, true).palette;
+        fn view(s: &HoverState, cx: &mut rune::Cx<HoverState>) -> El {
+            cx.press_cursor(rune::Cursor::Pointer);
+            let p = Theme::from_prefs(ThemeId::T3Code, AppearanceMode::Dark, 100, true).palette;
+            advanced_settings_row(
+                "advanced-test",
+                "Advanced",
+                s.hovered,
+                p,
+                |_: &mut HoverState, _: &mut Tx| {},
+                |s: &mut HoverState, hovered: bool, tx: &mut Tx| {
+                    s.hovered = hovered;
+                    tx.live_only();
+                },
+                Some(text("Body").color(p.fg)),
+            )
+        }
+        let mut rt = rune::Runtime::new(
+            HoverState::default(),
+            view,
+            (800.0, 600.0),
+            rune::Env::new(true, 1.0),
+        );
+        rt.frame(0.0);
+        let header = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("advanced-test-header"))
+            .unwrap();
+        assert_eq!(header.role, "button");
+        let center = (
+            header.rect[0] + header.rect[2] / 2.0,
+            header.rect[1] + header.rect[3] / 2.0,
+        );
+        let title_color = |rt: &rune::Runtime<HoverState>| {
+            rt.elements()
+                .into_iter()
+                .find(|e| e.text.as_deref() == Some("Advanced"))
+                .unwrap()
+                .text_color
+                .unwrap()
+        };
+        assert_eq!(title_color(&rt), palette.muted);
+        rt.pointer_move(center.0, center.1);
+        rt.frame(0.016);
+        assert_eq!(rt.cursor(), rune::Cursor::Pointer);
+        assert_eq!(title_color(&rt), palette.fg);
+        rt.pointer_move(0.0, 0.0);
+        rt.frame(0.032);
+        assert_eq!(title_color(&rt), palette.muted);
     }
 }

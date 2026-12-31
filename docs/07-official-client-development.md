@@ -1378,3 +1378,11 @@
       与前三行共享一张卡片。新增 `settings::advanced_settings_row` 并替换
       原先误用的独立卡片 `folded_settings_section`；展开行分割线统一用 `p.border`。
       `--settings-chat` proof 增加 Advanced / skills 行位于 Composer 卡片矩形内的断言。
+
+- [x] Chat Advanced 触发器 hover 与光标对齐（2026-12-31）：上游
+      `AdvancedSettings.tsx:39` 的 `CollapsibleTrigger` 是按钮（`cursor-pointer`、
+      `hover:text-foreground`）。`advanced_settings_row` 改用
+      `selection_enabled(false)` 消除文本 I-beam 光标，并通过 `on_hover_change`
+      在 `AppState.chat_advanced_hover` 上切换标题与 chevron 的 `muted → fg`；
+      补 `rune::Runtime` 悬停单测与 `--settings-chat` 的 `role=button` /
+      `cursor=pointer` 断言。

@@ -4,6 +4,7 @@
 pub(crate) mod add_environment_dialog;
 pub(crate) mod map;
 pub(crate) mod rename_environment_dialog;
+pub(crate) mod routes_list;
 
 use super::super::EnvironmentsView;
 use crate::settings::{SETTINGS_PAGE_W, info_label};
@@ -16,7 +17,7 @@ use crate::settings::load_balancing::{
     LoadBalancingEnvironment, LoadBalancingSettings, LoadPreference,
 };
 use crate::settings::{
-    GROUP_HEADING, ROW_DESC, ROW_TITLE, SettingsSection, environment_row_shell,
+    GROUP_HEADING, ROW_DESC, ROW_TITLE, SettingsSection, environment_row_shell_with_extra,
     folded_settings_section, selection_color, styled_action_button,
 };
 use crate::theme::{self, Palette};
@@ -89,12 +90,73 @@ pub(crate) fn environment_subtitle(
     format!("{transport} · {}", environment_status_text(s, entry))
 }
 
+/// `SavedBackendListRow` 副标题尾部的 `Routes` / `Permissions` 交互按钮。
+fn subtitle_toggles(s: &AppState, p: Palette, environment_id: &str, key: &str) -> Option<El> {
+    let route_count = s
+        .env_catalog
+        .entry_for(environment_id)
+        .map(|entry| t3_client::connection::routes::connection_routes(&entry).len())
+        .unwrap_or(0);
+    let routes_open = s.env_routes_open_for.as_deref() == Some(environment_id);
+    let routes_label = if route_count <= 1 {
+        "Routes".to_owned()
+    } else {
+        format!("{route_count} routes")
+    };
+    let env_routes = environment_id.to_owned();
+    let sep = || {
+        text("·".to_owned())
+            .font(theme::ui_font(ROW_DESC, false))
+            .color(p.muted)
+    };
+    Some(
+        row()
+            .key(format!("{key}-subtitle-actions"))
+            .gap(4.0)
+            .items_center()
+            .child(sep())
+            .child(
+                row()
+                    .key(format!("{key}-routes-toggle"))
+                    .gap(2.0)
+                    .center()
+                    .hover(p.hover)
+                    .role("button")
+                    .label(routes_label.clone())
+                    .on_press(move |s: &mut AppState, _: &mut Tx| {
+                        s.env_routes_open_for = (s.env_routes_open_for.as_deref()
+                            != Some(&env_routes))
+                        .then(|| env_routes.clone());
+                    })
+                    .child(
+                        text(routes_label)
+                            .font(theme::ui_font(ROW_DESC, false))
+                            .color(p.muted)
+                            .selectable(true)
+                            .selection_color(selection_color(p)),
+                    )
+                    .child(
+                        icon(
+                            if routes_open {
+                                &icons::CHEVRON_DOWN_1
+                            } else {
+                                &icons::CHEVRON_RIGHT_1
+                            },
+                            10.0,
+                        )
+                        .color(p.icon_muted),
+                    ),
+            ),
+    )
+}
+
 pub(crate) struct EnvironmentRowData<'a> {
     pub(crate) key: String,
     pub(crate) environment_id: &'a str,
     pub(crate) kind: EnvironmentKind,
     pub(crate) label: &'a str,
     pub(crate) subtitle: &'a str,
+    pub(crate) subtitle_extra: Option<El>,
     pub(crate) enabled: bool,
     /// 已保存环境行右侧的 Pin / Switch / More 操作；LB/PR 行只传 Select，不带这组操作。
     pub(crate) saved_actions: bool,
@@ -111,6 +173,7 @@ pub(crate) fn environment_row(data: EnvironmentRowData<'_>, p: Palette) -> El {
         kind,
         label,
         subtitle,
+        subtitle_extra,
         enabled,
         saved_actions,
         pinned,
@@ -123,7 +186,15 @@ pub(crate) fn environment_row(data: EnvironmentRowData<'_>, p: Palette) -> El {
     let env_id_more = environment_id.to_owned();
     let more_anchor = format!("{key}-more");
     let active_key = format!("{key}-active");
-    let mut r = environment_row_shell(&key, kind.icon(), label, subtitle, enabled, p);
+    let mut r = environment_row_shell_with_extra(
+        &key,
+        kind.icon(),
+        label,
+        subtitle,
+        enabled,
+        subtitle_extra,
+        p,
+    );
     if saved_actions {
         r = r
             .child(
@@ -222,6 +293,9 @@ pub(crate) fn env_more_menu(s: &AppState, p: Palette, layer: &mut Vec<El>) {
         .on_choose(move |s: &mut AppState, id: &str, _: &mut Tx| {
             if id == "rename" {
                 rename_environment_dialog::open_from_menu(s, &env_id);
+            } else if id == "routes" {
+                s.env_routes_open_for =
+                    (s.env_routes_open_for.as_deref() != Some(&env_id)).then(|| env_id.clone());
             } else if id == "remove" {
                 s.env_catalog
                     .remove_connection(&env_id, RemoveConnectionOptions::default());
@@ -342,9 +416,10 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
         let is_current = environment_id == current_id;
         let subtitle = environment_subtitle(s, entry);
         let key = format!("env-row-{idx}");
-        rows.push(environment_row(
+        let extra = subtitle_toggles(s, p, environment_id, &key);
+        let row = environment_row(
             EnvironmentRowData {
-                key,
+                key: key.clone(),
                 environment_id,
                 kind: if is_current {
                     s.server_info.machine_kind
@@ -353,13 +428,27 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
                 },
                 label: entry.target.label(),
                 subtitle: &subtitle,
+                subtitle_extra: extra,
                 enabled,
                 saved_actions: true,
                 pinned,
                 active: is_current && connected && enabled,
             },
             p,
-        ));
+        );
+        if s.env_routes_open_for.as_deref() == Some(environment_id)
+            && let Some(panel) = routes_list::routes_list(s, p, environment_id, &key)
+        {
+            rows.push(
+                col()
+                    .key(format!("{key}-with-routes"))
+                    .w_full()
+                    .child(row)
+                    .child(panel),
+            );
+        } else {
+            rows.push(row);
+        }
     }
     if entries.is_empty() {
         let fallback = t3_client::connection::catalog::ConnectionCatalogEntry::new(
@@ -384,6 +473,7 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
                 },
                 label: &info_label(s),
                 subtitle: &subtitle,
+                subtitle_extra: None,
                 enabled: true,
                 saved_actions: true,
                 pinned: true,
@@ -512,6 +602,7 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
                         },
                         label: entry.target.label(),
                         subtitle,
+                        subtitle_extra: None,
                         enabled: true,
                         saved_actions: false,
                         pinned: false,

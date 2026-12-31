@@ -39,6 +39,29 @@ pub fn environment_row_shell(
     enabled: bool,
     p: Palette,
 ) -> El {
+    environment_row_shell_with_extra(key, icon, label, subtitle, enabled, None, p)
+}
+
+/// 与 [`environment_row_shell`] 相同，但副标题后追加交互元素（如 `Routes` / `Permissions`）。
+pub fn environment_row_shell_with_extra(
+    key: impl Into<String>,
+    icon: &'static Icon,
+    label: &str,
+    subtitle: &str,
+    enabled: bool,
+    subtitle_extra: Option<El>,
+    p: Palette,
+) -> El {
+    let mut sub = row().w_full().gap(4.0).items_center().child(
+        text(subtitle.to_owned())
+            .font(theme::ui_font(type_::LABEL, false))
+            .color(if enabled { p.muted } else { p.muted.alpha(0.6) })
+            .selectable(true)
+            .selection_color(selection_color(p)),
+    );
+    if let Some(extra) = subtitle_extra {
+        sub = sub.child(extra);
+    }
     row()
         .key(key.into())
         .w_full()
@@ -59,13 +82,7 @@ pub fn environment_row_shell(
                         .selectable(true)
                         .selection_color(selection_color(p)),
                 )
-                .child(
-                    text(subtitle.to_owned())
-                        .font(theme::ui_font(type_::LABEL, false))
-                        .color(if enabled { p.muted } else { p.muted.alpha(0.6) })
-                        .selectable(true)
-                        .selection_color(selection_color(p)),
-                ),
+                .child(sub),
         )
 }
 

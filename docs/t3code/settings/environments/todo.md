@@ -147,11 +147,13 @@
 ### 2.2 List 行（`SavedBackendListRow` 当前为简化版）
 
 - [x] 图标、label、简单副标题、Pin、Switch、More（Rename/Remove）、当前环境行布局。
-- [ ] 复合副标题：transport（primary/WSL/SSH/relay/T3 Connect/displayUrl/route label）+\
-      status（Off/Connected/Connecting/Reconnecting/Unsupported/Error/Offline/Not connected）+\
-      版本不匹配提示 + `Routes` 按钮 + `Permissions` 按钮；tooltip。
-- [ ] Routes 展开：`EnvironmentRoutesList`（route 行、当前标记、延迟、错误、切换/删除/
-      重排、`Add route`、空态/禁用）。
+- [x] 复合副标题：transport（primary/relay/T3 Connect/displayUrl/via route label）+\
+      status（`savedBackendStatus`：Off/Connected/Connecting/Reconnecting/Unsupported/Error/Offline/Not connected）+\
+      `Routes` 按钮（多条路线显示 `N routes`）。
+      - [ ] 版本不匹配提示 + `Permissions` 按钮 + tooltip（待 §4 step 4）。
+- [x] Routes 展开：`EnvironmentRoutesList`（route 行、`In use` / `Sign-in refused`、
+      地址与自动发现/Connect 配对注解、上移/下移/删除、`Add route`）。
+      - [ ] 延迟/最后连接、直连配对与拖拽交互。
 - [ ] Permissions 展开：`SessionPermissions`（routeContext，`remote-permissions-*`）。
 - [ ] 诊断：`ConnectionDiagnosisSummary`、`ConnectionDiagnosisPanel`（`Try again`、
       登录过期重新加载、`Add route`）。
@@ -196,8 +198,9 @@
    把 `ServerInfo` 的 capability 解析扩到完整结构，`load_balancing` 过滤对齐。
 2. **多连接监管决策落地**（§1.2）：若做，先做 per-environment supervisor 状态与
    presentation，再做 `SavedBackendListRow` 状态/诊断/Reconnect。
-3. **Routes 模型 + `EnvironmentRoutesList`**：先 `routes` 纯逻辑与 catalog 多 route，
-   再 List 复合副标题、Routes 展开、Map 路线（含多 route/offline 虚线）、Add route 模式。
+3. **Routes 模型 + `EnvironmentRoutesList`**：`routes` 纯逻辑与 catalog 多 route、
+   List 复合副标题、Routes 展开、Map 详情路线、`Add route` 模式已落地；
+   剩余多 route 的视觉效果（多连线/offline 虚线）与拖拽/延迟随后续细化。
 4. **PR Permissions / PR routing Select**：connectionKey + permissions 展开 + Select 禁用。
 5. **移除确认 + 更新动作**：普通确认弹窗、`RemoveT3ConnectEnvironmentDialog`、
    `ServerUpdatesAction`/更新状态机（依赖 capability 解析）。

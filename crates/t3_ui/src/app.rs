@@ -192,6 +192,8 @@ pub struct AppState {
     /// t3code `FleetCanvas` 的缩放倍率（0.5..=2.0）；`None` 表示自动 fit（对应上游 held === null）。
     pub(crate) env_map_zoom: Option<f32>,
     pub(crate) env_add_open: bool,
+    /// `AddEnvironmentDialog` 以 `Add route` 模式打开时对应的目标环境 id。
+    pub(crate) env_add_route_for: Option<String>,
     /// Sharing & access 单环境区块的 `More actions for this machine` 菜单锚点。
     pub(crate) env_host: TextEdit,
     pub(crate) env_pairing_code: TextEdit,
@@ -201,6 +203,8 @@ pub struct AppState {
     pub(crate) env_load_balancing_open: bool,
     pub(crate) env_lb_selects: std::collections::HashMap<String, rune_kit::SelectState>,
     pub(crate) env_pr_routing_open: bool,
+    /// `SavedBackendListRow` 中展开 `EnvironmentRoutesList` 的环境 id。
+    pub(crate) env_routes_open_for: Option<String>,
     pub(crate) settings_menu: Option<crate::settings::SettingsMenu>,
     /// rune-kit `Select` 的打开/高亮状态由组件自身持有。
     pub(crate) language_select: rune_kit::SelectState,
@@ -501,6 +505,7 @@ fn state_from_prefs(
         env_map_help_open: false,
         env_map_zoom: None,
         env_add_open: false,
+        env_add_route_for: None,
         env_host: TextEdit::default(),
         env_pairing_code: TextEdit::default(),
         env_error: String::new(),
@@ -509,6 +514,7 @@ fn state_from_prefs(
         env_load_balancing_open: false,
         env_lb_selects: std::collections::HashMap::new(),
         env_pr_routing_open: false,
+        env_routes_open_for: None,
         settings_menu: None,
         language_select: rune_kit::SelectState::default(),
         time_format_select: rune_kit::SelectState::default(),

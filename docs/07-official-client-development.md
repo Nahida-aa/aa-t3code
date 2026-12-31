@@ -1357,3 +1357,17 @@
       上游 `SETTINGS_DEVICE_ONLY_PATHS` 包含 `/settings/chat`，故不显示范围句。
       新增 `scripts/proof/settings_chat.json`、`justfile` `settings_chat` 与
       `check_tree.py --settings-chat` 结构断言，补纯逻辑单测。
+
+- [x] Environments 路线列表与复合副标题（2026-12-31）：按上游
+      `EnvironmentRoutesList.tsx` / `SavedEnvironmentRows.tsx` /
+      `EnvironmentRow.tsx` 在 `t3_client::connection::registry` 补
+      `saved_backend_status` / `environment_transport_label`，在 `routes.rs` 补
+      `upsert_route_on_address`，在 `storage_document.rs` 补
+      `add_route_from_registration` / `reorder_routes` /
+      `reorder_routes_up` / `reorder_routes_down`（重排清除 lastConnectedRoute）；
+      `t3_ui` 新增 `environments/environments/routes_list.rs` 统一路线行
+      （`In use` / `Sign-in refused` 徽标、地址与自动发现/Connect 配对注解、
+      上移/下移/删除、`Add route`）；List 行副标题增加 `Routes` / `N routes`
+      展开按钮，Map 详情默认展开路线列表；`AddEnvironmentDialog` 支持
+      `Add route` 模式把新配对插入目标环境。各纯逻辑补单测，proof 增加
+      `--environments` 与 `--env-map-env-details` 路线断言。

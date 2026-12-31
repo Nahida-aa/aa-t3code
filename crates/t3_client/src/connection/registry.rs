@@ -11,12 +11,16 @@ use std::collections::HashMap;
 use t3_contracts::ServerConfig;
 
 use super::catalog::ConnectionCatalogEntry;
+use super::model::ConnectionTarget;
 use super::model::{SupervisorConnectionPhase, SupervisorConnectionState};
 use super::presentation::{
     EnvironmentConnectionPhase, EnvironmentConnectionPresentation, connection_list_status,
     connection_status_title, present_connection_state,
 };
-use super::routes::has_relay_route;
+use super::routes::{
+    T3_CONNECT_NAME, connection_route_id, connection_route_label_text, connection_routes,
+    has_relay_route,
+};
 
 /// 上游 `AVAILABLE_CONNECTION_STATE`：supervisor 尚未发布占位状态，enabled 环境显示为 connecting。
 pub fn available_connection_state() -> SupervisorConnectionState {
@@ -207,12 +211,90 @@ pub fn is_connected(state: &SupervisorConnectionState) -> bool {
     state.phase == SupervisorConnectionPhase::Connected
 }
 
+/// `savedBackendStatus` 的语气（对齐上游 `tone: "muted" | "error"`）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SavedBackendStatusTone {
+    Muted,
+    Error,
+}
+
+/// `SavedEnvironmentRows.tsx:100` 的 `savedBackendStatus`：List 行状态文案与错误语气。
+pub fn saved_backend_status(
+    presentation: &EnvironmentPresentation,
+) -> (String, SavedBackendStatusTone) {
+    use SavedBackendStatusTone::{Error, Muted};
+
+    if !presentation.entry.enabled
+        && presentation.connection.phase != EnvironmentConnectionPhase::Unsupported
+    {
+        return ("Off".to_owned(), Muted);
+    }
+    let connection = &presentation.connection;
+    let error = connection.error.as_deref();
+    match connection.phase {
+        EnvironmentConnectionPhase::Connected => ("Connected".to_owned(), Muted),
+        EnvironmentConnectionPhase::Connecting => ("Connecting".to_owned(), Muted),
+        EnvironmentConnectionPhase::Reconnecting => {
+            if connection.awaiting_approval {
+                (error.unwrap_or("Waiting for approval").to_owned(), Muted)
+            } else {
+                (
+                    match error {
+                        Some(error) => format!("Reconnecting: {error}"),
+                        None => "Reconnecting".to_owned(),
+                    },
+                    Error,
+                )
+            }
+        }
+        EnvironmentConnectionPhase::Unsupported => ("Client not supported".to_owned(), Muted),
+        EnvironmentConnectionPhase::Error => (
+            match error {
+                Some(error) => format!("Connection failed: {error}"),
+                None => "Connection failed".to_owned(),
+            },
+            Error,
+        ),
+        EnvironmentConnectionPhase::Offline => ("Offline".to_owned(), Muted),
+        EnvironmentConnectionPhase::Available => ("Not connected".to_owned(), Muted),
+    }
+}
+
+/// `EnvironmentRow.tsx:30` 的 `environmentTransportLabel`：List 行副标题的 transport 段。
+pub fn environment_transport_label(
+    presentation: &EnvironmentPresentation,
+    active_target: Option<&ConnectionTarget>,
+) -> String {
+    let entry = &presentation.entry;
+    if entry.target.is_primary() {
+        return "This machine".to_owned();
+    }
+    let routes = connection_routes(entry);
+    if routes.len() > 1 {
+        let active = active_target.and_then(|target| {
+            let id = connection_route_id(target);
+            routes
+                .iter()
+                .find(|route| connection_route_id(&route.target) == id)
+        });
+        return match active {
+            Some(route) => format!("via {}", connection_route_label_text(route)),
+            None => connection_route_label_text(&routes[0]),
+        };
+    }
+    if has_relay_route(entry) {
+        return T3_CONNECT_NAME.to_owned();
+    }
+    super::presentation::connection_catalog_display_url(entry)
+        .unwrap_or_else(|| "Remote link".to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::HashMap;
 
-    use crate::connection::model::ConnectionTarget;
+    use crate::connection::model::{ConnectionAttemptError, ConnectionTarget};
     use crate::platform::storage_document::ConnectionCatalogDocument;
 
     #[test]
@@ -356,5 +438,98 @@ mod tests {
         );
         assert!(is_expected_offline(&presentation));
         assert_eq!(status_title_text(&presentation), "Connecting...");
+    }
+
+    #[test]
+    fn saved_backend_status_and_transport_label_match_upstream() {
+        let entry = ConnectionCatalogEntry::new(
+            ConnectionTarget::bearer("env-1", "Remote", "conn-1"),
+            Some(crate::connection::catalog::ConnectionProfile::bearer(
+                "conn-1",
+                "env-1",
+                "Remote",
+                "https://remote.example",
+                "wss://remote.example",
+            )),
+            true,
+        );
+        let presentation = present_environment(entry.clone(), &available_connection_state(), None);
+        assert_eq!(
+            saved_backend_status(&presentation),
+            ("Connecting".to_owned(), SavedBackendStatusTone::Muted)
+        );
+        assert_eq!(
+            environment_transport_label(&presentation, None),
+            "https://remote.example"
+        );
+
+        let mut off = entry.clone();
+        off.enabled = false;
+        let presentation = present_environment(off, &available_connection_state(), None);
+        assert_eq!(
+            saved_backend_status(&presentation),
+            ("Off".to_owned(), SavedBackendStatusTone::Muted)
+        );
+
+        let state = SupervisorConnectionState {
+            phase: SupervisorConnectionPhase::Blocked,
+            last_failure: Some(ConnectionAttemptError::Blocked(
+                crate::connection::model::ConnectionBlockedError {
+                    reason: crate::connection::model::ConnectionBlockedReason::Authentication,
+                    detail: "sign in again".into(),
+                    trace_id: None,
+                    hop: None,
+                    via: None,
+                    failure_cause: None,
+                    http_status: None,
+                    server_update_required: None,
+                },
+            )),
+            ..SupervisorConnectionState::available()
+        };
+        let presentation = present_environment(entry.clone(), &state, None);
+        assert_eq!(
+            saved_backend_status(&presentation),
+            (
+                "Connection failed: sign in again".to_owned(),
+                SavedBackendStatusTone::Error
+            )
+        );
+
+        // 多 route 时以连接中的 route 显示 `via <label>`；primary 恒为 `This machine`。
+        let mut multi = entry.clone();
+        multi
+            .alternate_routes
+            .push(crate::connection::catalog::ConnectionRoute::new(
+                ConnectionTarget::relay("env-1", "Remote"),
+                None,
+            ));
+        let presentation = present_environment(multi, &available_connection_state(), None);
+        assert_eq!(
+            environment_transport_label(&presentation, None),
+            "remote.example"
+        );
+        assert_eq!(
+            environment_transport_label(
+                &presentation,
+                Some(&ConnectionTarget::relay("env-1", "Remote"))
+            ),
+            "via T3 Connect"
+        );
+        let primary = present_environment(
+            ConnectionCatalogEntry::new(
+                ConnectionTarget::primary(
+                    "env-1",
+                    "Local",
+                    "http://127.0.0.1:13773",
+                    "ws://127.0.0.1:13773",
+                ),
+                None,
+                true,
+            ),
+            &available_connection_state(),
+            None,
+        );
+        assert_eq!(environment_transport_label(&primary, None), "This machine");
     }
 }

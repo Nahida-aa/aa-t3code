@@ -15,12 +15,21 @@ use aa_ui_rune::icons;
 /// 打开 `AddEnvironmentDialog`：每次打开都是干净的表单。
 pub(crate) fn open(s: &mut AppState) {
     reset_form(s);
+    s.env_add_route_for = None;
+    s.env_add_open = true;
+}
+
+/// 以 `Add route` 模式打开，配对成功后把新路线插入目标环境。
+pub(crate) fn open_for_route(s: &mut AppState, environment_id: &str) {
+    reset_form(s);
+    s.env_add_route_for = Some(environment_id.to_owned());
     s.env_add_open = true;
 }
 
 /// 关闭并重置表单（对齐上游 `handleOpenChange(false)` 清空字段与错误）。
 pub(crate) fn close(s: &mut AppState) {
     s.env_add_open = false;
+    s.env_add_route_for = None;
     reset_form(s);
 }
 
@@ -45,11 +54,29 @@ fn submit(s: &mut AppState) {
     };
     match t3_client::onboarding::pair_remote_host(&host, &pairing_code) {
         Ok(result) => {
-            s.env_catalog.register_connection(&result.registration());
+            let registration = result.registration();
+            if let Some(environment_id) = s.env_add_route_for.clone() {
+                add_route_to_environment(s, &environment_id, &registration);
+            } else {
+                s.env_catalog.register_connection(&registration);
+            }
             persist_env_catalog(s);
             close(s);
         }
         Err(error) => s.env_error = error,
+    }
+}
+
+fn add_route_to_environment(
+    s: &mut AppState,
+    environment_id: &str,
+    registration: &t3_client::connection::catalog::ConnectionRegistration,
+) {
+    if !s
+        .env_catalog
+        .add_route_from_registration(environment_id, registration)
+    {
+        s.env_error = "This route is already saved.".to_owned();
     }
 }
 
@@ -156,6 +183,23 @@ pub(crate) fn dialog(s: &AppState, p: Palette, layer: &mut Vec<El>) {
         return;
     }
 
+    let route_mode = s.env_add_route_for.is_some();
+    let title = if route_mode {
+        "Add route"
+    } else {
+        "Add Environment"
+    };
+    let description = if route_mode {
+        "Pair another route to this environment."
+    } else {
+        "Pair another environment to this client."
+    };
+    let submit_label = if route_mode {
+        "Add route"
+    } else {
+        "Add environment"
+    };
+
     let header = row()
         .key("env-add-header")
         .w_full()
@@ -169,7 +213,7 @@ pub(crate) fn dialog(s: &AppState, p: Palette, layer: &mut Vec<El>) {
                 .min_w(0.0)
                 .gap(6.0)
                 .child(
-                    text("Add Environment".to_owned())
+                    text(title.to_owned())
                         .key("env-add-title")
                         .font(theme::ui_font(TextStyle::new(18.0, 600.0), false))
                         .color(p.fg)
@@ -177,7 +221,7 @@ pub(crate) fn dialog(s: &AppState, p: Palette, layer: &mut Vec<El>) {
                         .selection_color(selection_color(p)),
                 )
                 .child(
-                    text("Pair another environment to this client.".to_owned())
+                    text(description.to_owned())
                         .key("env-add-description")
                         .font(theme::ui_font(type_::LABEL, false))
                         .color(p.muted)
@@ -232,11 +276,11 @@ pub(crate) fn dialog(s: &AppState, p: Palette, layer: &mut Vec<El>) {
         .border(1.0, p.input)
         .hover(p.hover)
         .role("button")
-        .label("Add environment")
+        .label(submit_label)
         .on_press(|s: &mut AppState, _: &mut Tx| submit(s))
         .child(icon(&icons::PLUS_1, 14.0).color(p.fg))
         .child(
-            text("Add environment".to_owned())
+            text(submit_label.to_owned())
                 .font(theme::ui_font(TextStyle::new(13.0, 500.0), false))
                 .color(p.fg)
                 .selectable(true)

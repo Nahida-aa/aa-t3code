@@ -612,6 +612,7 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                         kind: selected_node.kind,
                         label: &selected_node.label,
                         subtitle: &subtitle,
+                        subtitle_extra: None,
                         enabled: selected_node.enabled,
                         saved_actions: selected_node.saved,
                         pinned: selected_node.pinned,
@@ -619,6 +620,12 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                     },
                     p,
                 ));
+            if selected_node.saved
+                && let Some(panel) =
+                    super::routes_list::routes_list(s, p, &selected_node.id, "env-map-details")
+            {
+                details = details.child(panel);
+            }
             if selected_node.saved
                 && selected_node.is_current
                 && selected_node.enabled

@@ -375,6 +375,121 @@ impl ConnectionCatalogDocument {
         true
     }
 
+    /// `EnvironmentRegistry.reorderRoutes`：routeIds 必须覆盖当前环境的每条 route 且无重复；
+    /// 重排后清除 lastConnectedRoute，避免保留已失效的选中路线。
+    pub fn reorder_routes(&mut self, environment_id: &str, route_ids: &[String]) -> bool {
+        let Some(entry) = self.entry_for(environment_id) else {
+            return false;
+        };
+        let routes = crate::connection::routes::connection_routes(&entry);
+        if route_ids.len() != routes.len()
+            || route_ids
+                .iter()
+                .collect::<std::collections::HashSet<_>>()
+                .len()
+                != route_ids.len()
+        {
+            return false;
+        }
+        let by_id: std::collections::HashMap<String, ConnectionTarget> = routes
+            .into_iter()
+            .map(|route| (connection_route_id(&route.target), route.target))
+            .collect();
+        let Some(reordered) = route_ids
+            .iter()
+            .map(|id| by_id.get(id).cloned())
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
+        self.set_last_connected_route(environment_id, None);
+        self.set_routes(environment_id, reordered);
+        true
+    }
+
+    /// 把一次新配对作为该环境的附加 route 注册（对齐上游 `pairRouteDirectly` /
+    /// `Add route`：同 id 或同地址替换，否则按 kind 顺序插入）。
+    pub fn add_route_from_registration(
+        &mut self,
+        environment_id: &str,
+        registration: &ConnectionRegistration,
+    ) -> bool {
+        let Some(entry) = self.entry_for(environment_id) else {
+            return false;
+        };
+        let ConnectionRegistration::BearerConnectionRegistration {
+            target, profile, ..
+        } = registration
+        else {
+            return false;
+        };
+        let existing = crate::connection::routes::connection_routes(&entry);
+        let incoming_id = crate::connection::routes::connection_route_id(target);
+        if existing.iter().any(|route| {
+            crate::connection::routes::connection_route_id(&route.target) == incoming_id
+        }) && let Some(current) = self.profile_for(&incoming_id)
+            && current == *profile
+        {
+            return false;
+        }
+        let mut next = crate::connection::routes::upsert_route_on_address(
+            &existing,
+            ConnectionRoute::new(target.clone(), Some(profile.clone())),
+        );
+        if let Some(first) = next.first_mut() {
+            first.target.set_label(entry.target.label());
+        }
+        self.register_connection_with_routes(
+            registration,
+            next.into_iter().map(|route| route.target).collect(),
+        );
+        true
+    }
+
+    /// 将某条 route 在当前顺序中上移一位（对齐上游拖拽重排）。
+    pub fn reorder_routes_up(&mut self, environment_id: &str, route_id: &str) -> bool {
+        let ids = self
+            .entry_for(environment_id)
+            .map(|entry| {
+                crate::connection::routes::connection_routes(&entry)
+                    .into_iter()
+                    .map(|route| connection_route_id(&route.target))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let Some(pos) = ids.iter().position(|id| id == route_id) else {
+            return false;
+        };
+        if pos == 0 {
+            return false;
+        }
+        let mut next = ids;
+        next.swap(pos, pos - 1);
+        self.reorder_routes(environment_id, &next)
+    }
+
+    /// 将某条 route 在当前顺序中下移一位。
+    pub fn reorder_routes_down(&mut self, environment_id: &str, route_id: &str) -> bool {
+        let ids = self
+            .entry_for(environment_id)
+            .map(|entry| {
+                crate::connection::routes::connection_routes(&entry)
+                    .into_iter()
+                    .map(|route| connection_route_id(&route.target))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let Some(pos) = ids.iter().position(|id| id == route_id) else {
+            return false;
+        };
+        if pos + 1 >= ids.len() {
+            return false;
+        }
+        let mut next = ids;
+        next.swap(pos, pos + 1);
+        self.reorder_routes(environment_id, &next)
+    }
+
     /// `removeConnectionFromCatalog`。
     pub fn remove_connection(&mut self, environment_id: &str, options: RemoveConnectionOptions) {
         if options.connect_only {
@@ -661,6 +776,59 @@ mod tests {
         assert_eq!(doc.profiles.len(), 1);
         assert_eq!(doc.credentials.len(), 1);
         assert!(doc.last_connected_routes.is_empty());
+    }
+
+    #[test]
+    fn reorder_routes_requires_exact_set_and_clears_last_connected_route() {
+        let mut doc = ConnectionCatalogDocument::default();
+        doc.register_connection(&bearer_registration("env-1", "conn-1", "https://a.example"));
+        doc.targets
+            .push(ConnectionTarget::bearer("env-1", "Remote", "conn-2"));
+        doc.set_last_connected_route("env-1", Some("conn-2"));
+
+        assert!(!doc.reorder_routes("env-1", &["conn-2".into()]));
+        assert!(!doc.reorder_routes("env-1", &["conn-1".into(), "conn-1".into()]));
+        assert_eq!(doc.last_connected_routes[0].route_id, "conn-2");
+
+        assert!(doc.reorder_routes("env-1", &["conn-2".into(), "conn-1".into()]));
+        let targets = doc.catalog_routes("env-1");
+        assert_eq!(targets[0].connection_id(), Some("conn-2"));
+        assert_eq!(targets[1].connection_id(), Some("conn-1"));
+        assert!(doc.last_connected_routes.is_empty());
+
+        assert!(!doc.reorder_routes_up("env-1", "conn-2"));
+        assert!(doc.reorder_routes_down("env-1", "conn-2"));
+        assert_eq!(
+            doc.catalog_routes("env-1")[0].connection_id(),
+            Some("conn-1")
+        );
+        assert!(doc.reorder_routes_up("env-1", "conn-2"));
+        assert_eq!(
+            doc.catalog_routes("env-1")[0].connection_id(),
+            Some("conn-2")
+        );
+    }
+
+    #[test]
+    fn add_route_from_registration_inserts_routes_and_updates_credentials() {
+        let mut doc = ConnectionCatalogDocument::default();
+        let first = bearer_registration("env-1", "conn-1", "https://a.example");
+        doc.register_connection(&first);
+        let second = bearer_registration("env-1", "conn-2", "https://b.example");
+        assert!(doc.add_route_from_registration("env-1", &second));
+        assert_eq!(doc.catalog_routes("env-1").len(), 2);
+        assert_eq!(doc.profiles.len(), 2);
+        assert_eq!(doc.credentials.len(), 2);
+        // 重复相同 profile 不写入。
+        assert!(!doc.add_route_from_registration("env-1", &second));
+        // 同地址换凭据保留原位置并更新凭据。
+        let refreshed = bearer_registration("env-1", "conn-3", "https://b.example");
+        assert!(doc.add_route_from_registration("env-1", &refreshed));
+        let targets = doc.catalog_routes("env-1");
+        assert_eq!(targets.len(), 2);
+        assert_eq!(targets[0].connection_id(), Some("conn-3"));
+        assert_eq!(targets[1].connection_id(), Some("conn-1"));
+        assert!(doc.credential_for("conn-3").is_some());
     }
 
     #[test]

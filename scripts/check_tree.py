@@ -1231,6 +1231,11 @@ def main() -> int:
         check("env-other-heading" not in by_key, "全未 pinned 时不应显示 Other environments 分组")
         check("This machine · Connected" in texts,
               "List 行副标题应来自 connection_list_status")
+        check("env-row-0-routes-toggle" in by_key, "List 行副标题缺少 Routes 按钮")
+        check("env-row-0-routes-panel" in by_key and "env-row-0-route-0" in by_key,
+              "点击 Routes 后未展开 EnvironmentRoutesList")
+        check("In use" in texts and "Add route" in texts,
+              "EnvironmentRoutesList 缺少 In use 徽标或 Add route 动作")
         check("env-pr-routing-body" in by_key, "Pull request sharing 展开后缺少内容")
         check("env-pr-row-0" in by_key, "Pull request sharing 缺少环境行")
         check("garuda read PRs" in texts, "Pull request sharing 摘要未按分组文案渲染")
@@ -1294,6 +1299,9 @@ def main() -> int:
         )
         check("env-map-summary" not in by_key, "选中环境节点后不应继续显示 FleetSummary")
         check("env-map-client-details" not in by_key, "选中环境节点不应显示客户端详情")
+        check("env-map-details-routes-panel" in by_key and "env-map-details-routes-add" in by_key,
+              "Map 环境详情应默认展开 EnvironmentRoutesList")
+        check("In use" in texts, "Map 详情路线列表缺少 In use 徽标")
     if env_map_client_details:
         check("env-map-client-details" in by_key, "点击客户端节点后未显示 ClientDetails")
         check(

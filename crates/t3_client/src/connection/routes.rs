@@ -338,6 +338,34 @@ pub fn upsert_route(routes: &[ConnectionRoute], route: ConnectionRoute) -> Vec<C
     insert_route(routes, route, true)
 }
 
+/// `upsertRouteOnAddress(routes, route)`：同 id 或同地址时替换原 route（保持位置），
+/// 否则按 `insert_route` 的 kind 顺序插入。
+pub fn upsert_route_on_address(
+    routes: &[ConnectionRoute],
+    route: ConnectionRoute,
+) -> Vec<ConnectionRoute> {
+    let id = connection_route_id(&route.target);
+    if let Some(pos) = routes
+        .iter()
+        .position(|existing| connection_route_id(&existing.target) == id)
+    {
+        let mut out = routes.to_vec();
+        out[pos] = route;
+        return out;
+    }
+    if let Some(pos) = routes.iter().position(|existing| {
+        find_route_to_same_address(std::slice::from_ref(existing), &route).is_some()
+    }) {
+        let mut out = routes.to_vec();
+        out[pos] = ConnectionRoute::new(
+            route.target.with_label(out[pos].target.label()),
+            route.profile,
+        );
+        return out;
+    }
+    insert_route(routes, route, true)
+}
+
 /// `findRouteToSameAddress(routes, route)`：Bearer 以去掉尾斜杠的 httpBaseUrl 比较；
 /// SSH 以 target key 比较。
 pub fn find_route_to_same_address<'a>(
@@ -771,6 +799,48 @@ mod tests {
         let relay = ConnectionRoute::without_profile(ConnectionTarget::relay("env-1", "Remote"));
         let after_relay = routes_after_removing(&[relay, relay_learned], "relay");
         assert!(after_relay.is_empty());
+    }
+
+    #[test]
+    fn upsert_route_on_address_replaces_in_place_and_inserts_new_by_kind() {
+        let lan = bearer_route("lan", "http://192.168.1.4:13773", "ws://192.168.1.4:13773");
+        let public = bearer_route(
+            "pub",
+            "https://remote.example.com",
+            "wss://remote.example.com",
+        );
+        let routes = insert_route(
+            &insert_route(&[], lan.clone(), false),
+            public.clone(),
+            false,
+        );
+
+        // 同地址（尾斜杠归一）替换原路线，保留位置。
+        let refreshed = bearer_route(
+            "new-pub",
+            "https://remote.example.com/",
+            "wss://remote.example.com",
+        );
+        let updated = upsert_route_on_address(&routes, refreshed.clone());
+        assert_eq!(updated.len(), 2);
+        assert_eq!(connection_route_id(&updated[1].target), "new-pub");
+        assert_eq!(updated[0], lan);
+
+        // 同 id 替换。
+        let replaced = bearer_route("lan", "http://192.168.1.9:13773", "ws://192.168.1.9:13773");
+        let updated = upsert_route_on_address(&updated, replaced.clone());
+        assert_eq!(updated[0], replaced);
+
+        // 新地址按 kind 排序插入（loopback 在 lan 之前）。
+        let loopback = bearer_route("lo", "http://127.0.0.1:13773", "ws://127.0.0.1:13773");
+        let updated = upsert_route_on_address(&updated, loopback);
+        assert_eq!(
+            updated
+                .iter()
+                .map(|route| connection_route_id(&route.target))
+                .collect::<Vec<_>>(),
+            vec!["lo", "lan", "new-pub"]
+        );
     }
 
     #[test]

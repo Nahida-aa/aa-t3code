@@ -1730,9 +1730,12 @@ mod tests {
             .iter()
             .find(|e| e.key.as_deref() == Some("composer"))
             .expect("缺少 composer 输入框");
+        // 上游 leading-relaxed(1.625) × 14pt × 2 行 + 8pt = 54pt。
+        let expected_min_h =
+            (rt.split().1.state.font_size_prompt as f32 * 1.625 * 2.0 + 8.0).ceil();
         assert!(
-            input.rect[3] >= 44.0,
-            "composer 输入框应为多行（至少 2 行 44pt），实际 {}",
+            (input.rect[3] - expected_min_h).abs() < 0.5,
+            "composer 输入框最小高度应为 2lh+8pt（{expected_min_h}pt），实际 {}",
             input.rect[3]
         );
 

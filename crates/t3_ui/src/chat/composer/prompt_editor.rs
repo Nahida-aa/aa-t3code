@@ -11,25 +11,34 @@ use t3_shared::chat_settings::{
 use crate::app::AppState;
 use crate::theme;
 
-/// 上游 `min-h-[round(up,calc(2lh+--spacing(2)),1px)]`（2 行 + 8pt）。
-const COMPOSER_MIN_HEIGHT: f32 = 44.0;
-/// 上游 `max-h-52`。
+/// 上游 `leading-relaxed`（Tailwind line-height 1.625）。
+const PROMPT_LINE_HEIGHT_RATIO: f32 = 1.625;
+/// 上游 `max-h-52`（208pt）。
 const COMPOSER_MAX_HEIGHT: f32 = 208.0;
+
+/// 上游 `min-h-[round(up,calc(2lh+--spacing(2)),1px)]`：2 行 + 8pt，随字号变化。
+pub(super) fn composer_min_height(font_size: f32) -> f32 {
+    (font_size * PROMPT_LINE_HEIGHT_RATIO * 2.0 + 8.0).ceil()
+}
 
 pub(super) fn prompt_editor(s: &AppState, theme: &theme::Theme) -> El {
     let p = theme.palette;
+    let font_size = s.font_size_prompt as f32;
     text_input(
         &s.composer,
         theme::ui_font_slot(
-            TextStyle::new(s.font_size_prompt as f32, 400.0),
+            TextStyle::new(font_size, 400.0).lh(font_size * PROMPT_LINE_HEIGHT_RATIO),
             theme::FontSlot::Prompt,
         ),
     )
     .key("composer")
     .grow(1.0)
-    // 上游 `composer-tiptap`：`min-h-[2lh+8px]`、`max-h-52`（208pt）、多行。
-    .min_h(COMPOSER_MIN_HEIGHT)
+    // 上游 `composer-tiptap`：`min-h-[2lh+8px]`、`max-h-52`、
+    // `whitespace-pre-wrap wrap-break-word`（多行、长词可断行）。
+    .min_h(composer_min_height(font_size))
     .max_h(COMPOSER_MAX_HEIGHT)
+    .wrap()
+    .wrap_anywhere()
     .padding(8.0)
     .radius(12.0)
     .color(p.fg)
@@ -147,6 +156,13 @@ mod tests {
             mods.ctrl = true;
         }
         mods
+    }
+
+    #[test]
+    fn composer_min_height_follows_upstream_two_relaxed_lines_plus_gap() {
+        assert_eq!(composer_min_height(13.0), 51.0);
+        assert_eq!(composer_min_height(14.0), 54.0);
+        assert_eq!(composer_min_height(20.0), 73.0);
     }
 
     #[test]

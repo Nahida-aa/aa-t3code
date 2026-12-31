@@ -1430,8 +1430,9 @@
       浅色 `card`）、`composerPlaceholder.ts`（`Ask anything. @ files, $ skills, / commands`）
       与 `ComposerPrimaryActions.tsx`（`h-8 w-8 rounded-full`、`bg-message-action`
       + 14pt 向上箭头、禁用态 `bg-foreground/12`），把中文占位与文字 `Send` 按钮替换为
-      32pt 圆形箭头按钮（`center()` 双轴居中图标）；输入框对齐上游 `composer-tiptap`
-      的多行高度（`min-h` 44pt = 2 行、`max-h-52` 208pt、`animate_edit_layout`），
+      32pt 圆形箭头按钮（`center()` 双轴居中图标）；      输入框对齐上游 `composer-tiptap`
+      的多行高度（`leading-relaxed` 1.625 → 22.75pt 行高、`min-h` = `2lh+8pt` 随字号变化、
+      `max-h-52` 208pt、`whitespace-pre-wrap wrap-break-word`、`animate_edit_layout`），
       发送按钮在卡片右下角（`items_end()`）。**接线 `sendShortcut` 与 `followUpBehavior`**：在
       `t3_shared::chat_settings` 补 `composer_requires_modifier` /
       `enter_submission_intent` / `resolve_composer_dispatch_mode` 纯逻辑（对齐上游

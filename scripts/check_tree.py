@@ -601,8 +601,10 @@ def main() -> int:
         )
         check("Send" not in texts, "composer 仍显示文字 Send 按钮，应改为箭头图标按钮")
         check(
-            composer is not None and composer["rect"][3] >= 44.0,
-            "composer 输入框不是多行最小高度（2 行 44pt）",
+            composer is not None
+            and abs(composer["rect"][3] - 54.0) < 0.5
+            and abs(composer.get("textStyle", {}).get("lineHeight", 0.0) - 22.75) < 0.1,
+            "composer 输入框未对齐上游多行行高（leading-relaxed 22.75pt、min-h 2lh+8pt = 54pt）",
         )
         send_arrow = next(
             (

@@ -27,7 +27,7 @@ use rune::{El, Tx, col, row};
 use rune_kit::{Select, SelectAppearance, SelectOption};
 
 use crate::settings::{
-    action_button, setting_row, settings_page_container, settings_row, settings_section,
+    SettingsSection, action_button, setting_row, settings_page_container, settings_row,
     switch_el_default,
 };
 use crate::theme::{self, Palette};
@@ -86,11 +86,8 @@ pub(crate) fn display_select_menu(s: &AppState, p: Palette, layer: &mut Vec<El>)
 /// t3code `GeneralSettingsPanel` 的 Sidebar 与 Display 两段
 /// （[SettingsPanels.tsx:1209](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/SettingsPanels.tsx:1209)）。
 pub(crate) fn view(s: &AppState, p: Palette) -> El {
-    let sidebar_section = settings_section(
-        "general-section",
-        "Sidebar",
-        None,
-        vec![
+    let sidebar_section = SettingsSection::new("general-section", "Sidebar")
+        .rows(vec![
             setting_row(
                 "Sidebar width",
                 "拖动侧边栏右缘调整；双击右缘复位默认宽度。",
@@ -136,15 +133,11 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 if s.sidebar_open { "展开" } else { "折叠" },
                 p,
             ),
-        ],
-        p,
-    );
+        ])
+        .build(p);
 
-    let display_section = settings_section(
-        "general-display-section",
-        "Display",
-        None,
-        vec![
+    let display_section = SettingsSection::new("general-display-section", "Display")
+    .rows(vec![
             settings_row(
                 "display-usage-consumed",
                 "Show usage consumed",
@@ -178,9 +171,8 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 Some(time_format_select(s).build_trigger(&theme::kit(&p))),
                 p,
             ),
-        ],
-        p,
-    );
+        ])
+    .build(p);
 
     settings_page_container(
         "general-page",

@@ -10,9 +10,7 @@ use rune::{El, Tx};
 use serde_json::json;
 
 use crate::app::AppState;
-use crate::settings::{
-    send_settings_update, settings_row, settings_section_with_icon, switch_el_default,
-};
+use crate::settings::{SettingsSection, send_settings_update, settings_row, switch_el_default};
 use crate::theme::Palette;
 
 pub(crate) fn view(s: &AppState, p: Palette) -> El {
@@ -88,14 +86,8 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
         ),
     ];
 
-    settings_section_with_icon(
-        "access-settings-section",
-        None,
-        "Settings",
-        Some("A change applies to every environment that is connected and allows it."),
-        None,
-        None,
-        rows,
-        p,
-    )
+    SettingsSection::new("access-settings-section", "Settings")
+        .description("A change applies to every environment that is connected and allows it.")
+        .rows(rows)
+        .build(p)
 }

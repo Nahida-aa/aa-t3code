@@ -82,81 +82,100 @@ pub fn settings_group(key: &str, rows: Vec<El>, p: Palette) -> El {
 }
 
 /// t3code `SettingsSection`：`space-y-2.5` + 16px 半粗标题行 `min-h-7 px-3 sm:px-4`，
-/// 下方是带圆角边框的 `SettingsGroup`。
-pub fn settings_section(
+/// 下方是带圆角边框的 `SettingsGroup`。支持 `icon` / `description` /
+/// `titleAction` / `headerAction`，对齐上游 `SettingsSection` 的同名属性。
+pub struct SettingsSection {
     key: &'static str,
-    title: &str,
-    header_action: Option<El>,
-    rows: Vec<El>,
-    p: Palette,
-) -> El {
-    settings_section_with_title_action(key, title, None, header_action, rows, p)
-}
-
-/// 对齐 `SettingsSection` 的 `titleAction`（标题右侧，如 Map/List 切换）+ `headerAction`（最右侧）。
-pub fn settings_section_with_title_action(
-    key: &'static str,
-    title: &str,
-    title_action: Option<El>,
-    header_action: Option<El>,
-    rows: Vec<El>,
-    p: Palette,
-) -> El {
-    settings_section_with_icon(key, None, title, None, title_action, header_action, rows, p)
-}
-
-/// 与 `settings_section_with_title_action` 相同，但支持标题前 16pt 图标与标题下说明，
-/// 对齐上游 `SettingsSection` 的 `icon` / `description`
-/// （如单环境 Sharing & access 的 `EnvironmentMachineIcon` + `Clients` 说明）。
-#[allow(clippy::too_many_arguments)]
-pub fn settings_section_with_icon(
-    key: &'static str,
+    title: String,
     icon: Option<&'static Icon>,
-    title: &str,
-    description: Option<&str>,
+    description: Option<String>,
     title_action: Option<El>,
     header_action: Option<El>,
     rows: Vec<El>,
-    p: Palette,
-) -> El {
-    let mut heading = row().gap(8.0).items_center();
-    if let Some(icon) = icon {
-        heading = heading.child(rune::icon(icon, 16.0).color(p.icon_muted));
+}
+
+impl SettingsSection {
+    pub fn new(key: &'static str, title: impl Into<String>) -> Self {
+        Self {
+            key,
+            title: title.into(),
+            icon: None,
+            description: None,
+            title_action: None,
+            header_action: None,
+            rows: Vec::new(),
+        }
     }
-    heading = heading.child(
-        text(title.to_owned())
-            .font(theme::ui_font(SECTION_TITLE, false))
-            .color(p.fg)
-            .selectable(true)
-            .selection_color(selection_color(p)),
-    );
-    let mut header = row()
-        .key(format!("{key}-header"))
-        .w_full()
-        .min_h(28.0)
-        .px(16.0)
-        .gap(8.0)
-        .items_center()
-        .child(heading);
-    if let Some(action) = title_action {
-        header = header.child(action);
+
+    /// 标题前 16pt 图标（上游 `SettingsSection.icon`）。
+    pub fn icon(mut self, icon: &'static Icon) -> Self {
+        self.icon = Some(icon);
+        self
     }
-    header = header.child(el().grow(1.0));
-    if let Some(action) = header_action {
-        header = header.child(action);
+
+    /// 标题下说明（上游 `SettingsSection.description`）。
+    pub fn description(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
     }
-    let mut section = col().key(key).w_full().gap(10.0).child(header);
-    if let Some(description) = description {
-        section = section.child(
-            text(description.to_owned())
-                .font(theme::ui_font(type_::LABEL, false))
-                .color(p.muted)
-                .wrap()
+
+    /// 标题右侧动作（上游 `titleAction`，如 Map/List 切换）。
+    pub fn title_action(mut self, action: El) -> Self {
+        self.title_action = Some(action);
+        self
+    }
+
+    /// 最右侧动作（上游 `headerAction`，如 Add environment / Create link）。
+    pub fn header_action(mut self, action: El) -> Self {
+        self.header_action = Some(action);
+        self
+    }
+
+    pub fn rows(mut self, rows: Vec<El>) -> Self {
+        self.rows = rows;
+        self
+    }
+
+    pub fn build(self, p: Palette) -> El {
+        let mut heading = row().gap(8.0).items_center();
+        if let Some(icon) = self.icon {
+            heading = heading.child(rune::icon(icon, 16.0).color(p.icon_muted));
+        }
+        heading = heading.child(
+            text(self.title)
+                .font(theme::ui_font(SECTION_TITLE, false))
+                .color(p.fg)
                 .selectable(true)
                 .selection_color(selection_color(p)),
         );
+        let mut header = row()
+            .key(format!("{}-header", self.key))
+            .w_full()
+            .min_h(28.0)
+            .px(16.0)
+            .gap(8.0)
+            .items_center()
+            .child(heading);
+        if let Some(action) = self.title_action {
+            header = header.child(action);
+        }
+        header = header.child(el().grow(1.0));
+        if let Some(action) = self.header_action {
+            header = header.child(action);
+        }
+        let mut section = col().key(self.key).w_full().gap(10.0).child(header);
+        if let Some(description) = self.description {
+            section = section.child(
+                text(description)
+                    .font(theme::ui_font(type_::LABEL, false))
+                    .color(p.muted)
+                    .wrap()
+                    .selectable(true)
+                    .selection_color(selection_color(p)),
+            );
+        }
+        section.child(settings_group(&format!("{}-group", self.key), self.rows, p))
     }
-    section.child(settings_group(&format!("{key}-group"), rows, p))
 }
 
 /// t3code `SettingsRow`：`rounded-xl px-3 sm:px-4 py-3`，

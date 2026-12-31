@@ -8,8 +8,7 @@ use rune::{El, Tx, icon, row, text};
 
 use crate::app::AppState;
 use crate::settings::{
-    environments::rename_environment_dialog, selection_color, settings_row,
-    settings_section_with_icon,
+    SettingsSection, environments::rename_environment_dialog, selection_color, settings_row,
 };
 use crate::theme::{self, Palette};
 use aa_ui_rune::icons;
@@ -51,23 +50,18 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
             s.server_info.server_version, s.server_info.hostname
         )
     };
-    settings_section_with_icon(
-        "access-connections-section",
-        Some(s.server_info.machine_kind.icon()),
-        &label,
-        None,
-        None,
-        Some(more_actions_button(p)),
-        vec![settings_row(
+    SettingsSection::new("access-connections-section", &label)
+        .icon(s.server_info.machine_kind.icon())
+        .header_action(more_actions_button(p))
+        .rows(vec![settings_row(
             "access-connections-version",
             "Version",
             &version,
             None,
             None,
             p,
-        )],
-        p,
-    )
+        )])
+        .build(p)
 }
 
 /// `More actions for this machine` 的 `MenuPopup`，复用环境的 Rename 对话框。

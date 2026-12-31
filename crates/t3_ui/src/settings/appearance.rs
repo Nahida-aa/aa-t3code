@@ -5,8 +5,8 @@ use rune::tok::type_;
 use rune::{El, TextStyle, Tx, col, el, icon, row, text, text_input};
 
 use crate::settings::{
-    action_button, custom_row, number_stepper, selection_color, setting_row,
-    settings_page_container, settings_row, settings_section, switch_el_default,
+    SettingsSection, action_button, custom_row, number_stepper, selection_color, setting_row,
+    settings_page_container, settings_row, switch_el_default,
 };
 use crate::theme::{self, Palette};
 use aa_ui_rune::icons;
@@ -223,11 +223,8 @@ pub(crate) fn view(s: &AppState, p: Palette, resolved_appearance: theme::Appeara
             card
         }));
 
-    let colors_section = settings_section(
-        "appearance-colors-section",
-        "Colors & themes",
-        None,
-        vec![
+    let colors_section = SettingsSection::new("appearance-colors-section", "Colors & themes")
+        .rows(vec![
             settings_row(
                 "appearance-mode-row",
                 "Appearance mode",
@@ -246,9 +243,8 @@ pub(crate) fn view(s: &AppState, p: Palette, resolved_appearance: theme::Appeara
                 p,
             ),
             custom_row("appearance-theme-picker", theme_cards),
-        ],
-        p,
-    );
+        ])
+        .build(p);
 
     let contrast = settings_row(
         "appearance-contrast-row",
@@ -360,11 +356,8 @@ pub(crate) fn view(s: &AppState, p: Palette, resolved_appearance: theme::Appeara
         )),
         p,
     );
-    let interface_section = settings_section(
-        "appearance-interface-section",
-        "Interface",
-        None,
-        vec![
+    let interface_section = SettingsSection::new("appearance-interface-section", "Interface")
+    .rows(vec![
             contrast,
             glass,
             shared_panel,
@@ -385,15 +378,11 @@ pub(crate) fn view(s: &AppState, p: Palette, resolved_appearance: theme::Appeara
                 &p.divider.hex(),
                 p,
             ),
-        ],
-        p,
-    );
+        ])
+    .build(p);
 
-    let typography_section = settings_section(
-        "appearance-typography-section",
-        "Typography",
-        None,
-        vec![
+    let typography_section = SettingsSection::new("appearance-typography-section", "Typography")
+    .rows(vec![
             font_family_row(s, FontFamilySlot::Interface, p),
             font_family_row(s, FontFamilySlot::Monospace, p),
             font_family_row(s, FontFamilySlot::Prompt, p),
@@ -509,9 +498,8 @@ pub(crate) fn view(s: &AppState, p: Palette, resolved_appearance: theme::Appeara
                 )),
                 p,
             ),
-        ],
-        p,
-    );
+        ])
+    .build(p);
 
     settings_page_container(
         "appearance-page",

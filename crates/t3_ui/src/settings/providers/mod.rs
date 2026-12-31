@@ -17,8 +17,8 @@ use rune::{Color, El, TextEdit, Tx, col, el, icon, row, text};
 
 use crate::app::AppState;
 use crate::settings::primitives::{
-    ROW_DESC, SECTION_TITLE, selection_color, settings_group, settings_page_container,
-    settings_section, switch_el_default,
+    ROW_DESC, SECTION_TITLE, SettingsSection, selection_color, settings_group,
+    settings_page_container, switch_el_default,
 };
 use crate::settings::send_settings_update;
 use crate::theme::{self, Palette};
@@ -130,13 +130,12 @@ pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
             .key("providers-page")
             .w(crate::settings::SETTINGS_PAGE_W)
             .gap(32.0)
-            .child(settings_section(
-                "providers-section",
-                "Providers",
-                Some(provider_refresh_action(s, p)),
-                vec![panes],
-                p,
-            ))
+            .child(
+                SettingsSection::new("providers-section", "Providers")
+                    .header_action(provider_refresh_action(s, p))
+                    .rows(vec![panes])
+                    .build(p),
+            )
             .child(advanced::view(s, p)),
     )
 }
@@ -231,12 +230,13 @@ pub(crate) fn sync_provider_environment(s: &mut AppState) {
 
 /// 当前 Providers 详情选中项变化时切换 `provider.auth.subscribe` 流。
 pub(crate) fn sync_provider_auth_subscription(s: &mut AppState) {
-    let desired =
-        if s.settings_open && s.settings_section == crate::settings::SettingsSection::Providers {
-            resolved_selected_provider(s)
-        } else {
-            None
-        };
+    let desired = if s.settings_open
+        && s.settings_section == crate::settings::SettingsNavSection::Providers
+    {
+        resolved_selected_provider(s)
+    } else {
+        None
+    };
     if s.provider_auth_subscribed == desired {
         return;
     }

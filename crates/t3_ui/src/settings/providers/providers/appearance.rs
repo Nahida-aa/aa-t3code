@@ -9,7 +9,7 @@ use t3_contracts::provider::ProviderInstanceConfig;
 use t3_shared::provider::ProviderRow;
 
 use crate::app::AppState;
-use crate::settings::primitives::{settings_row, settings_section};
+use crate::settings::primitives::{SettingsSection, settings_row};
 use crate::settings::send_settings_update;
 use crate::theme::{self, Palette};
 use aa_ui_rune::icons;
@@ -226,20 +226,16 @@ pub(crate) fn view(s: &AppState, item: &ProviderRow, p: Palette, overlays: &mut 
                 .key(format!("provider-display-name-save-{}", item.instance_id)),
         );
 
-    settings_section(
-        "provider-appearance-section",
-        "Appearance",
-        None,
-        vec![settings_row(
+    SettingsSection::new("provider-appearance-section", "Appearance")
+        .rows(vec![settings_row(
             "provider-display-name-row",
             "Display name",
             "Shown in the model picker and in threads.",
             None,
             Some(name_control),
             p,
-        )],
-        p,
-    )
+        )])
+        .build(p)
 }
 
 #[cfg(test)]

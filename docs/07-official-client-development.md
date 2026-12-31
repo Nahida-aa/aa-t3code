@@ -963,3 +963,12 @@
         `require_connect_device_approval` 与 `preview_tunnel` 字段及单测）。
       - `check_tree.py` 的 `--sharing-access` 断言改为单环境结构；组件细节与待接线
         协议见 `docs/t3code/settings/sharing_access/components.md` 与 `todo.md`。
+
+- [x] `SettingsSection` 改为构建器式（2026-12-31）：
+      - 合并 `settings_section` / `settings_section_with_title_action` /
+        `settings_section_with_icon` 为 `primitives::SettingsSection`（无 `Builder` 后缀），
+        提供 `new(key, title)` + `.icon()` / `.description()` / `.title_action()` /
+        `.header_action()` / `.rows()` / `.build(p)`，对齐 `rune-kit` 的 `.build(&kit)` 约定，
+        消除 8 参数函数与 `*_with_*` 家族。
+      - 导航枚举 `SettingsSection` 更名为 `SettingsNavSection`，避免与构建器同名；
+        同步更新全部 17 处调用点与导入。

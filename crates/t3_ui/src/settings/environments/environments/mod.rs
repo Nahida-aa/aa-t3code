@@ -15,8 +15,8 @@ use crate::settings::load_balancing::{
     LoadBalancingEnvironment, LoadBalancingSettings, LoadPreference,
 };
 use crate::settings::{
-    GROUP_HEADING, ROW_DESC, ROW_TITLE, environment_row_shell, folded_settings_section,
-    selection_color, settings_section_with_title_action, styled_action_button, switch_el,
+    GROUP_HEADING, ROW_DESC, ROW_TITLE, SettingsSection, environment_row_shell,
+    folded_settings_section, selection_color, styled_action_button, switch_el,
 };
 use crate::theme::{self, Palette};
 use aa_ui_rune::icons;
@@ -370,17 +370,14 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
 
     // Map 与 List 共用同一个 `SettingsSection` 标题行（titleAction = Map/List，
     // headerAction = Add environment），只替换 section 的内容体。
-    let env_section = settings_section_with_title_action(
-        "env-section",
-        "Environments",
-        Some(environments_view_toggle(s, p)),
-        Some(add_action),
-        match s.env_view {
+    let env_section = SettingsSection::new("env-section", "Environments")
+        .title_action(environments_view_toggle(s, p))
+        .header_action(add_action)
+        .rows(match s.env_view {
             EnvironmentsView::Map => vec![map::view(s, p)],
             EnvironmentsView::List => rows,
-        },
-        p,
-    );
+        })
+        .build(p);
     let mut sections = vec![env_section];
 
     // t3code `LoadBalancingSettings`：组件在 `t3_ui`，宿主只负责环境数据与持久化回调。

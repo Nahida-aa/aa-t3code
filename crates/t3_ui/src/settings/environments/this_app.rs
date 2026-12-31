@@ -5,7 +5,7 @@ use rune_kit::headless;
 
 use crate::app::{AppState, persist_ui};
 use crate::settings::{
-    glass_scrim_alpha, selection_color, settings_row, settings_section, switch_el_default,
+    SettingsSection, glass_scrim_alpha, selection_color, settings_row, switch_el_default,
 };
 use crate::theme::{self, Palette, color};
 
@@ -49,20 +49,16 @@ pub(crate) fn section(s: &AppState, p: Palette) -> El {
             s.local_env_confirm_open = true;
         },
     );
-    settings_section(
-        "this-app",
-        "This app",
-        None,
-        vec![settings_row(
+    SettingsSection::new("this-app", "This app")
+        .rows(vec![settings_row(
             "local-environment",
             "Local environment",
             description,
             None,
             Some(control),
             p,
-        )],
-        p,
-    )
+        )])
+        .build(p)
 }
 
 /// t3code `LocalEnvironmentSetting` 的确认弹窗（`AlertDialog`）：

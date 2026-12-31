@@ -6,7 +6,7 @@ use rune::{El, Tx, col};
 
 use crate::app::AppState;
 use crate::settings::primitives::{
-    settings_page_container, settings_row, settings_section, switch_el_default,
+    SettingsSection, settings_page_container, settings_row, switch_el_default,
 };
 use crate::settings::send_settings_update;
 use crate::theme::Palette;
@@ -14,11 +14,8 @@ use crate::theme::Palette;
 pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<rune::El>) -> El {
     let info = &s.server_info;
 
-    let updates = settings_section(
-        "maintenance-updates-section",
-        "Updates",
-        None,
-        vec![
+    let updates = SettingsSection::new("maintenance-updates-section", "Updates")
+    .rows(vec![
             settings_row(
                 "maintenance-provider-update-checks",
                 "Provider update checks",
@@ -63,15 +60,11 @@ pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<rune::El>) -> El
                 )),
                 p,
             ),
-        ],
-        p,
-    );
+        ])
+    .build(p);
 
-    let background = settings_section(
-        "maintenance-background-section",
-        "Background",
-        None,
-        vec![
+    let background = SettingsSection::new("maintenance-background-section", "Background")
+    .rows(vec![
             background_activity::view_row(s, p, overlays),
             settings_row(
                 "maintenance-keep-awake",
@@ -95,15 +88,11 @@ pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<rune::El>) -> El
                 )),
                 p,
             ),
-        ],
-        p,
-    );
+        ])
+    .build(p);
 
-    let diagnostics = settings_section(
-        "maintenance-section",
-        "Diagnostics",
-        None,
-        vec![
+    let diagnostics = SettingsSection::new("maintenance-section", "Diagnostics")
+        .rows(vec![
             settings_row(
                 "maintenance-connection-status",
                 "Connection status",
@@ -144,9 +133,8 @@ pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<rune::El>) -> El
                 None,
                 p,
             ),
-        ],
-        p,
-    );
+        ])
+        .build(p);
 
     settings_page_container(
         "maintenance-page",

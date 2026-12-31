@@ -57,7 +57,7 @@ pub(crate) const NAV_GROUP_HEADING: TextStyle = TextStyle::new(12.0, 500.0);
 pub const SETTINGS_NAV_W: f32 = 240.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SettingsSection {
+pub enum SettingsNavSection {
     General,
     Appearance,
     Environments,
@@ -68,7 +68,7 @@ pub enum SettingsSection {
     About,
 }
 
-impl SettingsSection {
+impl SettingsNavSection {
     fn id(self) -> &'static str {
         match self {
             Self::General => "general",
@@ -132,25 +132,25 @@ impl SettingsSection {
 
 /// 对齐 v0.1.18 `settingsSearch.ts` `ALL_SETTINGS_NAV_GROUPS`：
 /// Preferences（隐藏标题）→ Connections → More（隐藏标题）。
-pub(crate) const NAV_GROUPS: &[(Option<&str>, &[SettingsSection])] = &[
+pub(crate) const NAV_GROUPS: &[(Option<&str>, &[SettingsNavSection])] = &[
     (
         None,
-        &[SettingsSection::General, SettingsSection::Appearance],
+        &[SettingsNavSection::General, SettingsNavSection::Appearance],
     ),
-    (Some("Agents"), &[SettingsSection::Providers]),
+    (Some("Agents"), &[SettingsNavSection::Providers]),
     (
         Some("Connections"),
         &[
-            SettingsSection::Environments,
-            SettingsSection::SharingAccess,
+            SettingsNavSection::Environments,
+            SettingsNavSection::SharingAccess,
         ],
     ),
     (
         None,
         &[
-            SettingsSection::Maintenance,
-            SettingsSection::Labs,
-            SettingsSection::About,
+            SettingsNavSection::Maintenance,
+            SettingsNavSection::Labs,
+            SettingsNavSection::About,
         ],
     ),
 ];
@@ -180,7 +180,7 @@ pub enum ConnectLaunch {
 
 pub fn open(s: &mut AppState) {
     s.settings_open = true;
-    s.settings_section = SettingsSection::General;
+    s.settings_section = SettingsNavSection::General;
     s.settings_search.text.clear();
     s.local_env_confirm_open = false;
     s.background_activity_dialog_open = false;
@@ -196,7 +196,7 @@ pub fn close(s: &mut AppState) {
     s.background_activity_dialog_open = false;
 }
 
-pub(crate) fn section_matches(section: SettingsSection, query: &str) -> bool {
+pub(crate) fn section_matches(section: SettingsNavSection, query: &str) -> bool {
     if query.is_empty() {
         return true;
     }
@@ -212,7 +212,7 @@ pub(crate) fn section_matches(section: SettingsSection, query: &str) -> bool {
 
 pub(crate) fn nav_button(
     key: String,
-    section: SettingsSection,
+    section: SettingsNavSection,
     label: String,
     selected: bool,
     p: Palette,
@@ -344,7 +344,7 @@ pub(crate) fn settings_nav(s: &AppState, p: Palette) -> El {
 
     let mut found = 0usize;
     for (group_idx, (heading, sections)) in NAV_GROUPS.iter().enumerate() {
-        let visible: Vec<SettingsSection> = sections
+        let visible: Vec<SettingsNavSection> = sections
             .iter()
             .copied()
             .filter(|sec| section_matches(*sec, &query))
@@ -476,36 +476,30 @@ pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mu
         .gap(32.0)
         .py(24.0);
     match s.settings_section {
-        SettingsSection::General => {
+        SettingsNavSection::General => {
             body = body.child(general::view(s, p));
         }
-        SettingsSection::Appearance => {
+        SettingsNavSection::Appearance => {
             body = body.child(appearance::view(s, p, theme.appearance));
         }
-        SettingsSection::Environments => {
+        SettingsNavSection::Environments => {
             body = body.child(environments::view(s, p, overlays));
         }
-        SettingsSection::Providers => {
+        SettingsNavSection::Providers => {
             body = body.child(providers::view(s, p, overlays));
         }
-        SettingsSection::SharingAccess => {
+        SettingsNavSection::SharingAccess => {
             body = body.child(sharing_access::view(s, p, overlays));
         }
-        SettingsSection::Maintenance => {
+        SettingsNavSection::Maintenance => {
             body = body.child(maintenance::view(s, p, overlays));
         }
-        SettingsSection::Labs => {
+        SettingsNavSection::Labs => {
             body = body.child(settings_page_container(
                 "labs-page",
-                col()
-                    .key("labs-page")
-                    .w(SETTINGS_PAGE_W)
-                    .gap(32.0)
-                    .child(settings_section(
-                        "labs-section",
-                        "Labs",
-                        None,
-                        vec![
+                col().key("labs-page").w(SETTINGS_PAGE_W).gap(32.0).child(
+                    SettingsSection::new("labs-section", "Labs")
+                        .rows(vec![
                             setting_row(
                                 "Experimental features",
                                 "对齐 t3code /settings/labs：实验性能力开关在此集中展示。",
@@ -524,23 +518,17 @@ pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mu
                                 "Enabled",
                                 p,
                             ),
-                        ],
-                        p,
-                    )),
+                        ])
+                        .build(p),
+                ),
             ));
         }
-        SettingsSection::About => {
+        SettingsNavSection::About => {
             body = body.child(settings_page_container(
                 "about-page",
-                col()
-                    .key("about-page")
-                    .w(SETTINGS_PAGE_W)
-                    .gap(32.0)
-                    .child(settings_section(
-                        "about-section",
-                        "About",
-                        None,
-                        vec![
+                col().key("about-page").w(SETTINGS_PAGE_W).gap(32.0).child(
+                    SettingsSection::new("about-section", "About")
+                        .rows(vec![
                             setting_row(
                                 "aa-t3code",
                                 "直连 t3code server 的 Rune 原生 GUI 客户端。",
@@ -553,9 +541,9 @@ pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mu
                                 "t3code v0.1.18",
                                 p,
                             ),
-                        ],
-                        p,
-                    )),
+                        ])
+                        .build(p),
+                ),
             ));
         }
     }
@@ -632,10 +620,10 @@ pub fn build_dialog(s: &AppState, theme: &theme::Theme, layer: &mut Vec<El>) {
 }
 
 /// 初始设置状态（供 `base_state` 构造）。
-pub fn default_state() -> (bool, SettingsSection, TextEdit, ServerInfo) {
+pub fn default_state() -> (bool, SettingsNavSection, TextEdit, ServerInfo) {
     (
         false,
-        SettingsSection::General,
+        SettingsNavSection::General,
         TextEdit::default(),
         ServerInfo::default(),
     )
@@ -716,31 +704,37 @@ mod tests {
         assert_eq!(NAV_GROUPS.len(), 4);
         assert_eq!(NAV_GROUPS[0].0, None);
         assert_eq!(NAV_GROUPS[1].0, Some("Agents"));
-        assert_eq!(NAV_GROUPS[1].1, &[SettingsSection::Providers]);
+        assert_eq!(NAV_GROUPS[1].1, &[SettingsNavSection::Providers]);
         assert_eq!(NAV_GROUPS[2].0, Some("Connections"));
         assert_eq!(
             NAV_GROUPS[2].1,
             &[
-                SettingsSection::Environments,
-                SettingsSection::SharingAccess
+                SettingsNavSection::Environments,
+                SettingsNavSection::SharingAccess
             ]
         );
         assert_eq!(NAV_GROUPS[3].0, None);
         assert_eq!(
             NAV_GROUPS[3].1,
             &[
-                SettingsSection::Maintenance,
-                SettingsSection::Labs,
-                SettingsSection::About
+                SettingsNavSection::Maintenance,
+                SettingsNavSection::Labs,
+                SettingsNavSection::About
             ]
         );
-        assert_eq!(SettingsSection::General.icon().name, "settings-2");
-        assert_eq!(SettingsSection::SharingAccess.icon().name, "shield-check");
-        assert_eq!(SettingsSection::Environments.id(), "connections");
-        assert_eq!(SettingsSection::Providers.id(), "providers");
-        assert_eq!(SettingsSection::Providers.label(), "Providers");
-        assert_eq!(SettingsSection::SharingAccess.id(), "access");
-        assert_eq!(SettingsSection::SharingAccess.label(), "Sharing & access");
+        assert_eq!(SettingsNavSection::General.icon().name, "settings-2");
+        assert_eq!(
+            SettingsNavSection::SharingAccess.icon().name,
+            "shield-check"
+        );
+        assert_eq!(SettingsNavSection::Environments.id(), "connections");
+        assert_eq!(SettingsNavSection::Providers.id(), "providers");
+        assert_eq!(SettingsNavSection::Providers.label(), "Providers");
+        assert_eq!(SettingsNavSection::SharingAccess.id(), "access");
+        assert_eq!(
+            SettingsNavSection::SharingAccess.label(),
+            "Sharing & access"
+        );
     }
 
     #[test]

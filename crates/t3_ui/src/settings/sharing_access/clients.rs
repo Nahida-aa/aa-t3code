@@ -8,25 +8,21 @@
 use rune::El;
 
 use crate::app::AppState;
-use crate::settings::{settings_row, settings_section_with_icon};
+use crate::settings::{SettingsSection, settings_row};
 use crate::theme::Palette;
 
 pub(crate) fn view(s: &AppState, p: Palette, _overlays: &mut Vec<El>) -> El {
-    settings_section_with_icon(
-        "access-clients-section",
-        None,
-        "Clients",
-        Some("Every device and browser that can connect, and when each environment last saw it."),
-        None,
-        None,
-        vec![settings_row(
+    SettingsSection::new("access-clients-section", "Clients")
+        .description(
+            "Every device and browser that can connect, and when each environment last saw it.",
+        )
+        .rows(vec![settings_row(
             "access-clients-empty",
             &super::super::info_label(s),
             "Waiting for access list from the environment.",
             None,
             None,
             p,
-        )],
-        p,
-    )
+        )])
+        .build(p)
 }

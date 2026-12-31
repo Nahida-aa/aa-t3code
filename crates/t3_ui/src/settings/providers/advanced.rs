@@ -6,8 +6,8 @@ use rune::{El, Tx, row, text};
 
 use crate::app::AppState;
 use crate::settings::primitives::{
-    IntervalFieldLabels, ROW_DESC, action_button, interval_seconds_field, settings_row,
-    settings_section, switch_el_default,
+    IntervalFieldLabels, ROW_DESC, SettingsSection, action_button, interval_seconds_field,
+    settings_row, switch_el_default,
 };
 use crate::settings::send_settings_update;
 use crate::theme::{self, Palette};
@@ -58,11 +58,8 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
         ));
     }
 
-    settings_section(
-        "providers-advanced-section",
-        "Advanced",
-        None,
-        vec![
+    SettingsSection::new("providers-advanced-section", "Advanced")
+    .rows(vec![
             settings_row(
                 "provider-auto-update",
                 "Automatically update provider CLIs",
@@ -93,9 +90,8 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
                 Some(interval_control),
                 p,
             ),
-        ],
-        p,
-    )
+        ])
+    .build(p)
     .key("providers-advanced")
 }
 

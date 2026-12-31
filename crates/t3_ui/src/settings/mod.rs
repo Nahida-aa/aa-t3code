@@ -340,7 +340,10 @@ pub(crate) fn settings_nav(s: &AppState, p: Palette) -> El {
                 .color(p.fg)
                 .placeholder("Search", p.icon_muted)
                 .label("Search settings")
-                .on_edit(|s: &mut AppState| &mut s.settings_search),
+                .on_edit(|s: &mut AppState| {
+                    appearance::typography::reveal_advanced_for_search(s);
+                    &mut s.settings_search
+                }),
         );
     if !query.is_empty() {
         search = search.child(

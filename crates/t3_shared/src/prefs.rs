@@ -15,6 +15,8 @@ pub const MIN_INTERFACE_FONT_SIZE: u8 = 12;
 pub const MAX_INTERFACE_FONT_SIZE: u8 = 20;
 /// t3code `DEFAULT_UNIFIED_SETTINGS.wordWrap` / 其它 Typography 默认值。
 pub const DEFAULT_WORD_WRAP: bool = true;
+/// t3code `DEFAULT_UNIFIED_SETTINGS.fontSmoothing`（仅 macOS 显示设置行）。
+pub const DEFAULT_FONT_SMOOTHING: bool = true;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -49,6 +51,9 @@ pub struct UiPrefs {
     pub font_family_terminal: String,
     pub word_wrap: bool,
     pub separate_fonts: bool,
+    /// `fontSmoothing`：macOS 上启用更细的灰度字体平滑，默认 true。
+    #[serde(default = "default_true")]
+    pub font_smoothing: bool,
     pub shared_panel_width: bool,
     /// `chatWidth`：`comfortable` / `wide` / `full`。
     pub chat_width: String,
@@ -214,6 +219,7 @@ impl Default for UiPrefs {
             font_family_terminal: String::new(),
             word_wrap: true,
             separate_fonts: false,
+            font_smoothing: DEFAULT_FONT_SMOOTHING,
             shared_panel_width: false,
             chat_width: "comfortable".to_owned(),
             right_panel_width: 240.0,
@@ -285,6 +291,7 @@ impl UiPrefs {
             font_size_prompt: clamp(self.font_size_prompt, 12, 20, 14),
             font_size_code: clamp(self.font_size_code, 10, 18, 13),
             font_size_terminal: clamp(self.font_size_terminal, 8, 20, 12),
+            font_smoothing: self.font_smoothing,
             chat_width,
             right_panel_width: if self.right_panel_width.is_finite()
                 && (180.0..=480.0).contains(&self.right_panel_width)
@@ -389,5 +396,16 @@ mod tests {
         assert_eq!(wire["sendShortcut"], "enter");
         assert_eq!(wire["toolCallVisibility"], "zen");
         assert_eq!(wire["resizeImageAttachments"], true);
+    }
+
+    #[test]
+    fn font_smoothing_defaults_true_and_survives_validation() {
+        let default = UiPrefs::default();
+        assert_eq!(default.font_smoothing, DEFAULT_FONT_SMOOTHING);
+        assert!(default.validated().font_smoothing);
+        let loaded: UiPrefs = serde_json::from_str(r#"{"font_smoothing":false}"#).unwrap();
+        assert!(!loaded.validated().font_smoothing);
+        let legacy: UiPrefs = serde_json::from_str(r#"{}"#).unwrap();
+        assert!(legacy.validated().font_smoothing);
     }
 }

@@ -22,13 +22,16 @@
       提供 `FontCatalog`（`discover` / `from_families` / `is_available` / `is_monospace` / `search`）；
       `t3_ui` 用 `rune_kit::Combobox` 展示默认项 + 已安装字体族（每项按自身字体渲染、
       `requireMonospace` 非等宽 disabled），自定义值或枚举不可用时回退自由文本输入。
-- [ ] **Typography macOS FontSmoothing 行**：`UiPrefs` 增加 `font_smoothing`（默认 true）、
-      接入 `advanced_settings_row` 显示 `FontSmoothing` 开关与 reset，映射到
-      `Tx::set_font_smoothing` / `App::font_smoothing`（rune 已支持 `FontSmoothing::On/Off`）。
-- [ ] **Typography 运行时消费**：`font_size_code` / `font_size_terminal` / `word_wrap` 在代码、终端、
-      文件预览中的实际生效；预览文案与上游逐字保真。
-- [ ] **Typography 搜索跳转自动展开 Advanced**：命中 Prompt / Terminal 字体、Separate fonts、
-      Font smoothing 时展开折叠并持久化 `t3code:typography-advanced`。
+- [x] **Typography macOS FontSmoothing 行**：`UiPrefs::font_smoothing`（默认 true）、
+      `typography-font-smoothing` 开关与 reset；macOS 启动 `App::font_smoothing` 与运行时
+      `poll` → `Tx::set_font_smoothing`（`On` / `Off`）。
+- [x] **Typography 运行时消费与预览保真**：`font_size_code` / `word_wrap` 经
+      `theme::code_font_style`、`MarkdownStyle::code_block_font` 与 `Markdown::wrap_code`
+      作用于聊天代码块/内联代码；预览文案对齐 `PROMPT_PREVIEW_TEXT` / `DIFF_PREVIEW_PATCH` /
+      `TERMINAL_PREVIEW_TRANSCRIPT`。真正的终端模拟视图未落地，`font_size_terminal` 目前仅用于设置预览。
+- [x] **Typography 搜索联动 Advanced 折叠**：`typography::reveal_advanced_for_search`
+      命中 Prompt / Terminal / Separate fonts / Font smoothing 时展开折叠并持久化
+      `typography_advanced_open` / `separate_fonts`（当前搜索仅按 section 过滤，无逐条设置滚动跳转）。
 - [ ] **自定义主题**：`ThemeLibrary` 的主题导入、编辑、删除与 `themeHalves` 分段配色。
 - [ ] **面板动画时长**：`panelAnimationDurationMs` 滑块。
 - [ ] **环境标识模式**：`environmentIdentificationMode` 与 Dev/Nightly 侧边栏 artwork。

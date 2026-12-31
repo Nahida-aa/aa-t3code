@@ -152,6 +152,10 @@ pub struct AppState {
     pub(crate) font_picker_states: [rune_kit::ComboboxState; 5],
     pub(crate) word_wrap: bool,
     pub(crate) separate_fonts: bool,
+    /// `fontSmoothing`：macOS 灰度字体平滑开关，默认 true（上游 `FontSmoothingRow`）。
+    pub(crate) font_smoothing: bool,
+    /// 最近一次应用到 Rune `Tx` 的字体平滑值，避免每轮 poll 重复触发字形重栅格化。
+    pub(crate) applied_font_smoothing: Option<bool>,
     /// Settings → Appearance → Typography 的 Advanced 折叠态（上游 `t3code:typography-advanced`）。
     pub(crate) typography_advanced_open: bool,
     pub(crate) typography_advanced_hover: bool,
@@ -498,6 +502,8 @@ fn state_from_prefs(
         font_picker_states: std::array::from_fn(|_| rune_kit::ComboboxState::default()),
         word_wrap: prefs.word_wrap,
         separate_fonts: prefs.separate_fonts,
+        font_smoothing: prefs.font_smoothing,
+        applied_font_smoothing: None,
         shared_panel_width: prefs.shared_panel_width,
         chat_width: prefs.chat_width.clone(),
         right_panel_width: prefs.right_panel_width,
@@ -634,6 +640,7 @@ pub(crate) fn persist_ui(s: &AppState) {
         font_family_terminal: s.font_family_terminal.clone(),
         word_wrap: s.word_wrap,
         separate_fonts: s.separate_fonts,
+        font_smoothing: s.font_smoothing,
         shared_panel_width: s.shared_panel_width,
         chat_width: s.chat_width.clone(),
         right_panel_width: s.right_panel_width,
@@ -990,6 +997,17 @@ fn apply_discovery_updated(s: &mut AppState, payload: &serde_json::Value) -> boo
 pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     changed |= poll_font_picker(s, tx);
+    if s.applied_font_smoothing != Some(s.font_smoothing) {
+        s.applied_font_smoothing = Some(s.font_smoothing);
+        #[cfg(target_os = "macos")]
+        tx.set_font_smoothing(if s.font_smoothing {
+            rune::FontSmoothing::On
+        } else {
+            rune::FontSmoothing::Off
+        });
+        #[cfg(not(target_os = "macos"))]
+        let _ = tx;
+    }
     changed |= drain_voice_results(s, tx);
     sync_environment_pool(s);
     changed |= drain_environment_pool(s);
@@ -1912,6 +1930,26 @@ mod tests {
         assert!(s.settings_search.text.is_empty());
         settings::open(&mut s);
         assert_eq!(s.settings_section, SettingsNavSection::General);
+    }
+
+    #[test]
+    fn settings_search_advanced_targets_open_typography_fold() {
+        use crate::settings::appearance::typography::reveal_advanced_for_search;
+
+        let mut s = empty_state();
+        assert!(!s.typography_advanced_open);
+        assert!(!s.separate_fonts);
+
+        s.settings_search.text = "separate fonts".into();
+        reveal_advanced_for_search(&mut s);
+        assert!(s.typography_advanced_open);
+        assert!(!s.separate_fonts);
+
+        let mut s = empty_state();
+        s.settings_search.text = "prompt font".into();
+        reveal_advanced_for_search(&mut s);
+        assert!(s.typography_advanced_open);
+        assert!(s.separate_fonts);
     }
 
     #[test]

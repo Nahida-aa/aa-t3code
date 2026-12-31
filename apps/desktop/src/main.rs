@@ -27,13 +27,19 @@ fn main() {
         use t3_ui::theme::{AppearanceMode, color_scheme};
         color_scheme(AppearanceMode::from_pref(&prefs::load().appearance_mode))
     };
-    App::new(spec)
+    let app = App::new(spec)
         .init(move || ui_app::initial(Box::new(host::DesktopHost)))
         .titlebar(
             Titlebar::new(ui_app::TITLEBAR_H)
                 .controls(false)
                 .own_frame(true),
         )
-        .color_scheme(color_scheme)
-        .run();
+        .color_scheme(color_scheme);
+    #[cfg(target_os = "macos")]
+    let app = app.font_smoothing(if prefs::load().font_smoothing {
+        rune::FontSmoothing::On
+    } else {
+        rune::FontSmoothing::Off
+    });
+    app.run();
 }

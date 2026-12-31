@@ -96,17 +96,25 @@
      `family_combobox` 用 `rune_kit::Combobox` 展示默认项 + 已安装字体族，
      每项用 `Family::try_intern` 按自身字体渲染、`requireMonospace` 非等宽项 disabled；
      枚举不可用或当前为自定义字体时回退 `family_text_input` 并做可用性/等宽校验。
-3. **macOS `FontSmoothing` 行（上游设置与本地偏好缺口，rune 能力已具备）**：
+3. **[已实现] macOS `FontSmoothing` 行**：
    - 上游 `FontSmoothingRow`（`TypographySettings.tsx:224-248`）仅 macOS 显示，描述为
      `Use thinner grayscale text smoothing instead of the macOS default.`，默认 `fontSmoothing=true`，
      带独立 `SettingResetButton`（`Reset font smoothing to default`）。
-   - rune `5f6a44bebf` **已支持**：`rune::FontSmoothing`（`rune-text-types/src/raster.rs:228`，
-     `On` = CoreText 默认平滑，`Off` = 更细的 `-webkit-font-smoothing: antialiased` 灰度）、
-     `Tx::set_font_smoothing`（`el/tx/appearance.rs:65`）、`El::font_smoothing`（`el/visuals/font_smoothing.rs:15`）、
-     `App::font_smoothing`（`rune-host/src/app/options.rs:358`）。
-     因此缺口在 `UiPrefs` 未持久化 `fontSmoothing`、未接 `advanced_settings_row` 行、
-     未把偏好映射到 `Tx::set_font_smoothing` / `App::font_smoothing`，而非 rune 不支持。
-4. **预览保真度**：预览文案/排版与上游逐字对齐仍在细化；`UiPrefs` 中字号字段运行时消费未完全打通。
-5. **搜索跳转自动展开 Advanced**：上游 `settingsSearch.ts` 的 `isAdvancedTypographyTarget` /
-   `revealSettingsSearchTarget` 在命中高级项（Prompt / Terminal 字体、Separate fonts、Font smoothing）
-   时自动展开 `TypographySection` 并持久化 `t3code:typography-advanced`；当前 Rust 搜索尚未联动该折叠态。
+   - 接线：`UiPrefs::font_smoothing`（`DEFAULT_FONT_SMOOTHING = true`，`#[serde(default)]` 兼容旧文件）、
+     `AppState::font_smoothing` / `applied_font_smoothing`、`typography-font-smoothing` 开关与 reset；
+     macOS 启动时 `App::font_smoothing`，运行时 `poll` 里 `Tx::set_font_smoothing`
+     （`On` / `Off`，均为 rune 跨平台的轮廓算术，非 CoreText 私有调用）。
+4. **[已实现] 预览保真度与运行时消费**：
+   - 预览文本对齐上游 `SettingsFontPreviews.tsx` 的 `PROMPT_PREVIEW_TEXT`、
+     `DIFF_PREVIEW_PATCH`（按 `+/-/@@` 着色）与 `TERMINAL_PREVIEW_TRANSCRIPT`（去 ANSI 可见文本）。
+   - `theme::kit` 的 `ty.mono` 读取 `ACTIVE_FONTS.code`，`theme::code_font_style` 把 `font_size_code`
+     与字体族应用到代码块；`chat::timeline` 用 `MarkdownStyle::from_kit(&kit).code_block_font(...)`
+     + `Markdown::wrap_code(s.word_wrap)` 让 `font_size_code` / `word_wrap` 真正生效。
+   - Composer 已消费 `font_size_prompt` 与 `FontSlot::Prompt`；`font_size_terminal` 作用于终端预览。
+   - 终端实际输出视图尚未落地（当前仅 Settings 预览），故终端字号未作用于真正的终端模拟器。
+5. **[已实现] 搜索联动 Advanced 折叠**：
+   - `typography::is_advanced_typography_query` / `is_advanced_settings_query` /
+     `reveal_advanced_for_search` 对应上游 `isAdvancedTypographyTarget` / `revealSettingsSearchTarget`
+     与 `AdvancedSettings::targetIds`：命中 Prompt / Terminal 字体时打开并持久化 `typography_advanced_open`
+     与 `separate_fonts`；命中 Separate fonts / Font smoothing 时仅展开 Advanced 折叠。
+   - 当前搜索框只按 section 过滤导航（尚无逐条设置结果的页面内滚动跳转），因此联动在输入搜索词时触发。

@@ -11,7 +11,7 @@ use crate::chat::draft_hero::draft_hero;
 use crate::theme;
 use rune::tok::type_;
 use rune::{Color, El, col, row, text};
-use rune_kit::{Kit, Markdown};
+use rune_kit::{Markdown, MarkdownStyle};
 use t3_shared::timeline::{TimelineRow, TimelineRowKind, derive_timeline_minimap_items};
 
 use super::timeline_minimap::{observe_timeline_scroll, observe_turn_visibility};
@@ -20,6 +20,9 @@ const USER_BUBBLE_MAX_W: f32 = 560.0;
 
 pub(crate) fn timeline(s: &AppState, theme: &theme::Theme, rows: &[TimelineRow]) -> El {
     let kit = theme::kit(&theme.palette);
+    // Typography：`font_size_code` / `word_wrap` 真正作用于代码块与内联代码。
+    let code_font = theme::code_font_style(kit.ty.mono, s.font_size_code);
+    let md_style = MarkdownStyle::from_kit(&kit).code_block_font(code_font);
     let mut col_el = col()
         .key("timeline")
         .w_full()
@@ -37,7 +40,7 @@ pub(crate) fn timeline(s: &AppState, theme: &theme::Theme, rows: &[TimelineRow])
             .iter()
             .position(|item| item.row_index == row_index);
         col_el = col_el.child(observe_turn_visibility(
-            row_el(row, theme, &kit),
+            row_el(row, theme, &md_style, s.word_wrap),
             item_index,
         ));
     }
@@ -54,7 +57,12 @@ fn row_bottom_pad(timeline_row: &TimelineRow) -> f32 {
     }
 }
 
-fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
+fn row_el(
+    timeline_row: &TimelineRow,
+    theme: &theme::Theme,
+    md_style: &MarkdownStyle,
+    word_wrap: bool,
+) -> El {
     let t = theme.tok();
     let p = &theme.palette;
     let key = timeline_row.dom_key();
@@ -76,14 +84,14 @@ fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
                     .radius(radius)
                     .fill(p.card)
                     .gap(4.0)
-                    .child(content_el(&md, kit, t.text_secondary)),
+                    .child(content_el(&md, md_style, word_wrap, t.text_secondary)),
             )
         }
         TimelineRowKind::AssistantMessage => col()
             .w_full()
             .gap(4.0)
             .child(row_header(timeline_row, t.text_secondary, t.indicator))
-            .child(content_el(&md, kit, t.text_secondary)),
+            .child(content_el(&md, md_style, word_wrap, t.text_secondary)),
         TimelineRowKind::Reasoning => {
             // 思考过程是过程类工作项：低对比度紧凑卡片。
             col()
@@ -94,7 +102,7 @@ fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
                 .fill(p.surface_raised)
                 .gap(3.0)
                 .child(row_header(timeline_row, t.text_secondary, t.indicator))
-                .child(content_el(&md, kit, t.text_secondary))
+                .child(content_el(&md, md_style, word_wrap, t.text_secondary))
         }
         TimelineRowKind::ProposedPlan => col()
             .w_full()
@@ -105,7 +113,7 @@ fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
             .fill(p.accent_surface)
             .gap(4.0)
             .child(row_header(timeline_row, p.accent, p.accent))
-            .child(content_el(&md, kit, t.text_secondary)),
+            .child(content_el(&md, md_style, word_wrap, t.text_secondary)),
         TimelineRowKind::TodoList
         | TimelineRowKind::FileChange
         | TimelineRowKind::CommandExecution => col()
@@ -116,7 +124,7 @@ fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
             .fill(p.card)
             .gap(3.0)
             .child(row_header(timeline_row, t.text_secondary, t.indicator))
-            .child(content_el(&md, kit, t.text_secondary)),
+            .child(content_el(&md, md_style, word_wrap, t.text_secondary)),
         TimelineRowKind::Notification => col()
             .w_full()
             .px(12.0)
@@ -126,7 +134,7 @@ fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
             .fill(p.surface_overlay)
             .gap(3.0)
             .child(row_header(timeline_row, t.text_secondary, t.indicator))
-            .child(content_el(&md, kit, t.text_secondary)),
+            .child(content_el(&md, md_style, word_wrap, t.text_secondary)),
         TimelineRowKind::SystemNotice => row().w_full().justify_center().child(
             label_text(
                 if md.trim().is_empty() {
@@ -147,7 +155,7 @@ fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
             .fill(p.destructive.alpha(0.08))
             .gap(3.0)
             .child(row_header(timeline_row, p.destructive, p.destructive))
-            .child(content_el(&md, kit, t.text_secondary)),
+            .child(content_el(&md, md_style, word_wrap, t.text_secondary)),
         TimelineRowKind::Other => col()
             .w_full()
             .px(10.0)
@@ -156,7 +164,7 @@ fn row_el(timeline_row: &TimelineRow, theme: &theme::Theme, kit: &Kit) -> El {
             .fill(p.card)
             .gap(3.0)
             .child(row_header(timeline_row, t.text_secondary, t.indicator))
-            .child(content_el(&md, kit, t.text_secondary)),
+            .child(content_el(&md, md_style, word_wrap, t.text_secondary)),
     };
     row().key(key).w_full().pb(pad_bottom).child(inner)
 }
@@ -182,10 +190,13 @@ fn label_text(value: String, color: Color) -> El {
         .color(color)
 }
 
-fn content_el(md: &str, kit: &Kit, empty_color: Color) -> El {
+fn content_el(md: &str, md_style: &MarkdownStyle, word_wrap: bool, empty_color: Color) -> El {
     if md.trim().is_empty() {
         label_text("—".to_owned(), empty_color)
     } else {
-        Markdown::new(md.to_owned()).selectable(true).build(kit)
+        Markdown::new(md.to_owned())
+            .selectable(true)
+            .wrap_code(word_wrap)
+            .render(md_style)
     }
 }

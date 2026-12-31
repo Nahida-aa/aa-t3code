@@ -452,66 +452,111 @@ fn interface_preview(s: &AppState, p: Palette) -> El {
     )
 }
 
+/// 上游 `SettingsFontPreviews.tsx` `PROMPT_PREVIEW_TEXT`。
+const PROMPT_PREVIEW_TEXT: &str = "Use $frontend-design to fix the flaky test in [surface.test.ts](apps/web/src/terminal/ghostty/surface.test.ts) and align the header with [SettingsPanels.tsx](apps/web/src/components/settings/SettingsPanels.tsx) before shipping.";
+
+/// 上游 `SettingsFontPreviews.tsx` `DIFF_PREVIEW_PATCH`。
+const DIFF_PREVIEW_PATCH: &str = "diff --git a/src/formatUser.ts b/src/formatUser.ts\n--- a/src/formatUser.ts\n+++ b/src/formatUser.ts\n@@ -1,3 +1,3 @@\n export function formatUser(user: User) {\n-  return user.name.toUpperCase();\n+  return `${user.name} <${user.email}>`; // 0O 1lI\n }";
+
+/// 上游 `SettingsFontPreviews.tsx` `TERMINAL_PREVIEW_TRANSCRIPT`（去除 ANSI 转义后的可见文本）。
+const TERMINAL_PREVIEW_TEXT: &str = "→ t3code git:(main) ✗ vpr dev\n\n  VITE v7.1.1  ready in 1.24s\n\n  →  Local:    http://127.0.0.1:5173/\n  →  Network:  http://192.168.1.24:5173/\n\n  ✓ 85 passed   △ 2 warnings   ✗ 0 failed\n\n  READY watching for changes, press q to quit\n\n→ t3code git:(main) ✗ ";
+
 fn prompt_preview(s: &AppState, p: Palette) -> El {
-    let size = if s.typography_advanced_open || s.separate_fonts {
+    let advanced = s.typography_advanced_open || s.separate_fonts;
+    let size = if advanced {
         s.font_size_prompt
     } else {
         s.interface_font_size
     } as f32;
-    let style = if s.typography_advanced_open || s.separate_fonts {
+    let style = if advanced {
         theme::ui_font_slot(type_::BODY, theme::FontSlot::Prompt)
     } else {
         theme::ui_font(type_::BODY, false)
     };
     preview_box(
         p,
-        vec![preview_line(
-            "Use $frontend-design to fix the flaky test and align the header before shipping.",
-            size,
-            style,
-            p.fg,
-        )],
+        vec![preview_line(PROMPT_PREVIEW_TEXT, size, style, p.fg)],
     )
 }
 
 fn code_preview(s: &AppState, p: Palette) -> El {
     let size = s.font_size_code as f32;
-    preview_box(
-        p,
-        vec![preview_line(
-            "const fontSize = clamp(size, min, max); // code, diffs, file previews",
-            size,
-            theme::ui_font(type_::BODY, true),
-            p.fg,
-        )],
-    )
+    let style = theme::code_font_style(type_::BODY, s.font_size_code);
+    let lines = DIFF_PREVIEW_PATCH
+        .lines()
+        .map(|line| {
+            let color = if line.starts_with('+') && !line.starts_with("+++") {
+                p.success
+            } else if line.starts_with('-') && !line.starts_with("---") {
+                p.destructive
+            } else if line.starts_with("@@") {
+                p.accent
+            } else {
+                p.fg
+            };
+            preview_line(line, size, style, color)
+        })
+        .collect();
+    preview_box(p, lines)
 }
 
 fn terminal_preview(s: &AppState, p: Palette) -> El {
-    let size = if s.typography_advanced_open || s.separate_fonts {
+    let advanced = s.typography_advanced_open || s.separate_fonts;
+    let size = if advanced {
         s.font_size_terminal
     } else {
         s.font_size_code
     } as f32;
-    let style = if s.typography_advanced_open || s.separate_fonts {
+    let style = if advanced {
         theme::ui_font_slot(type_::BODY, theme::FontSlot::Terminal)
     } else {
         theme::ui_font(type_::BODY, true)
     };
     preview_box(
         p,
-        vec![preview_line(
-            "$ cargo check --all-targets",
-            size,
-            style,
-            p.fg,
-        )],
+        TERMINAL_PREVIEW_TEXT
+            .lines()
+            .map(|line| preview_line(line, size, style, p.fg))
+            .collect(),
     )
 }
 
 /// 带预览的字体行：上游 `FontFamilySettingsRow` 的 `preview` 子节点位于行下方。
 fn row_with_preview(row: El, preview: El) -> El {
     col().w_full().gap(8.0).child(row).child(preview)
+}
+
+/// 上游 `settingsSearch.ts` `isAdvancedTypographyTarget`：
+/// 搜索命中 Prompt / Terminal 字体时自动打开并持久化 `t3code:typography-advanced`。
+pub(crate) fn is_advanced_typography_query(query: &str) -> bool {
+    let q = query.trim().to_lowercase();
+    q.contains("prompt font")
+        || q.contains("prompt-font")
+        || q.contains("terminal font")
+        || q.contains("terminal-font")
+        || (q.contains("prompt") && q.contains("font"))
+        || (q.contains("terminal") && q.contains("font"))
+}
+
+/// 上游 `AdvancedSettings` 的 `targetIds`：命中 Separate fonts / Font smoothing 时展开 Advanced 折叠。
+pub(crate) fn is_advanced_settings_query(query: &str) -> bool {
+    let q = query.trim().to_lowercase();
+    q.contains("separate fonts")
+        || q.contains("separate-fonts")
+        || q.contains("font smoothing")
+        || q.contains("font-smoothing")
+        || (q.contains("grayscale") && q.contains("macos"))
+}
+
+/// 搜索框编辑时联动 Advanced 折叠态（对应 `revealSettingsSearchTarget` + `AdvancedSettings`）。
+pub(crate) fn reveal_advanced_for_search(s: &mut AppState) {
+    if is_advanced_typography_query(&s.settings_search.text) {
+        s.typography_advanced_open = true;
+        s.separate_fonts = true;
+        persist_ui(s);
+    } else if is_advanced_settings_query(&s.settings_search.text) {
+        s.typography_advanced_open = true;
+    }
 }
 
 pub(crate) fn section(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
@@ -575,7 +620,7 @@ pub(crate) fn section(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
     ));
     // 上游 `AdvancedSettings`：Separate fonts + FontSmoothing(macOS only)，默认折叠。
     let advanced_body = if s.typography_advanced_open {
-        Some(col().w_full().child(settings_row_with_reset(
+        let body = col().w_full().child(settings_row_with_reset(
             "typography-separate-fonts",
             "Separate fonts",
             "Set the prompt, code, and terminal fonts separately instead of one monospace font.",
@@ -599,7 +644,32 @@ pub(crate) fn section(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
                 s.typography_advanced_open = false;
                 persist_ui(s);
             },
-        )))
+        ));
+        #[cfg(target_os = "macos")]
+        let body = body.child(settings_row_with_reset(
+            "typography-font-smoothing",
+            "Font smoothing",
+            "Use thinner grayscale text smoothing instead of the macOS default.",
+            Switch::new(s.font_smoothing)
+                .key("typography-font-smoothing-switch")
+                .label("Font smoothing")
+                .hide_label()
+                .control_size(ControlSize::Small)
+                .track_on_color(p.action)
+                .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
+                    s.font_smoothing = !s.font_smoothing;
+                    persist_ui(s);
+                })
+                .build(&k),
+            s.font_smoothing == crate::prefs::DEFAULT_FONT_SMOOTHING,
+            "Reset font smoothing to default",
+            p,
+            |s: &mut AppState, _: &mut Tx| {
+                s.font_smoothing = crate::prefs::DEFAULT_FONT_SMOOTHING;
+                persist_ui(s);
+            },
+        ));
+        Some(body)
     } else {
         None
     };
@@ -621,4 +691,32 @@ pub(crate) fn section(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
     SettingsSection::new("appearance-typography-section", "Typography")
         .rows(rows)
         .build(&k)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn advanced_typography_search_queries_match_upstream_targets() {
+        assert!(is_advanced_typography_query("Prompt font"));
+        assert!(is_advanced_typography_query("prompt-font"));
+        assert!(is_advanced_typography_query("terminal font"));
+        assert!(is_advanced_typography_query("Terminal font size"));
+        assert!(!is_advanced_typography_query("Interface font"));
+        assert!(!is_advanced_typography_query("Word wrap"));
+
+        assert!(is_advanced_settings_query("Separate fonts"));
+        assert!(is_advanced_settings_query("font-smoothing"));
+        assert!(is_advanced_settings_query("grayscale macos"));
+        assert!(!is_advanced_settings_query("font"));
+    }
+
+    #[test]
+    fn preview_text_matches_upstream_copy() {
+        assert!(PROMPT_PREVIEW_TEXT.starts_with("Use $frontend-design to fix the flaky test"));
+        assert!(PROMPT_PREVIEW_TEXT.contains("[surface.test.ts]("));
+        assert!(DIFF_PREVIEW_PATCH.contains("return `${user.name} <${user.email}>`; // 0O 1lI"));
+        assert!(TERMINAL_PREVIEW_TEXT.contains("VITE v7.1.1  ready in 1.24s"));
+    }
 }

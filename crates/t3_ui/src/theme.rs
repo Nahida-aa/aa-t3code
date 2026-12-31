@@ -440,6 +440,13 @@ pub fn ui_font_slot(style: rune::TextStyle, slot: FontSlot) -> rune::TextStyle {
     }
 }
 
+/// 应用 Typography 的 `font_size_code` 与 `FontSlot::Code` 字体族，保留调用点字重。
+/// 供 Markdown 代码块、内联代码与字体预览统一使用。
+pub fn code_font_style(mut style: rune::TextStyle, size: u8) -> rune::TextStyle {
+    style.size = size as f32;
+    ui_font_slot(style, FontSlot::Code)
+}
+
 /// 把 t3code 调色板适配成 `rune-kit` 的语义 token。
 ///
 /// rune-kit 的 `Select` / `Combobox` / `Dialog` 等组件统一读取 `Kit`；应用侧不直接
@@ -524,6 +531,9 @@ pub fn kit(p: &Palette) -> Kit {
     k.ty.ui_compact = ui_font(rune::TextStyle::new(13.0, 400.0), false);
     k.ty.ui = ui_font(rune::TextStyle::new(13.0, 400.0), false);
     k.ty.ui_medium = ui_font(rune::TextStyle::new(13.0, 500.0), false);
+    // rune-kit 的 mono 槽位与 Markdown 代码块/inline code 均读取 k.ty.mono；
+    // 让 Typography 的 Code 字体族设置真正作用于全局等宽文本。
+    k.ty.mono = ui_font_slot(k.ty.mono, FontSlot::Code);
     // t3code `Switch`：`size="sm"` 为 30×18 + 14×14（环境行/模型行），
     // 默认（桌面 sm 断点）为 38×22 + 18×18；纯色轨道无渐变/阴影。
     let base_switch = k

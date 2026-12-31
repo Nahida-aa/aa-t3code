@@ -5,11 +5,15 @@
 
 ## 结构/命名核对
 
-- [x] **第二个区块名字**：上游 `AccessSettingsSection.tsx:125` 确实叫 `Settings`
-      （id `access-settings`，说明 `A change applies to every environment that is connected and allows it.`），
-      不是 `Access` 或 `Permissions`。但其中的**行标题**来自 `settingsSearch.ts:1713-1766`，
-      与 `ACCESS_SETTINGS` 的短标签不同；我们当前写的 `Require device approval` 也不对，
-      上游是 `Require approval for new devices`。
+- [x] **第二个区块名字（按分支区分）**：
+  - 单环境 / 选中某环境时带图标的那个区块标题是
+    `accessEnvironment?.label ?? (desktopBridge ? "This machine" : "Primary environment")`
+    （`ConnectionsSettings.tsx:1185-1199`，`EnvironmentMachineIcon` +
+    `More actions for this machine` 菜单），不是 `Settings`。
+  - 多环境且未选中时才是 `AccessSettingsSection.tsx:125` 的无图标 `Settings` 区块
+    （id `access-settings`，说明 `A change applies to every environment that is connected and allows it.`）。
+    其中行标题来自 `settingsSearch.ts:1713-1766`，与 `ACCESS_SETTINGS` 短标签不同；
+    我们当前写的 `Require device approval` 也不对，上游是 `Require approval for new devices`。
 - [ ] **单环境 / 多环境分支**：上游 `AccessSettings` 在 `candidates.length > 1 && machine === null`
       时只渲染 `Clients` + `Settings` 两个区块；单环境或选中某环境时走
       `ConnectionsSettingsContent view="access"`，包含单环境 Clients 子表、

@@ -20,10 +20,23 @@
     该分支内依次渲染单环境的 `Clients` 子表、`ConnectDeviceApprovalSettings`、
     `SharedThreadsSettings`，以及以环境 label 为标题的 `SettingsSection`（`connections-environment`），
     里面是「本机 / 主环境」的设置（MCP URL、网络访问、WSL、重启等）。
-- 所以「第二个区块叫什么」：在**多环境**视图里它确实叫 `Settings`
-  （`AccessSettingsSection.tsx:125` `title={gt\`Settings\`}`），副标题是
-  `A change applies to every environment that is connected and allows it.`
-  （`:126`）；但其中每一行的**开关标题**来自 `settingsSearch.ts:1713-1766`，
+- **「第二个区块」有两个答案，取决于走哪条分支**（这是最容易看错的地方）：
+  - **单环境 / 选中环境**（`candidates.length <= 1` 或 URL 带 `?machine=`）：走
+    `ConnectionsSettingsContent view="access"`。其最后一个区块是
+    [ConnectionsSettings.tsx:1185](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/ConnectionsSettings.tsx:1185)
+    的 `SettingsSection`，**带图标** `EnvironmentMachineIcon`（16pt），
+    标题是 `accessEnvironment?.label ?? (desktopBridge ? "This machine" : "Primary environment")`
+    （`settingsSearch.ts:1771` 中 `connections-environment` 的标题也是 `This machine`），
+    不是 `Settings`；右侧 `headerAction` 是 `More actions for this machine` 的
+    `EllipsisIcon` 菜单（Pin/Unpin、`EnvironmentIconMenu`、Rename…）。
+    该分支的区块顺序：`Clients`（单环境子表，带 `createLink` 与 `Use in another app (MCP)`）
+    → `ConnectDeviceApprovalSettings`（有等待批准的请求时）
+    → `SharedThreadsSettings`（已连接时）→ 上述带机器图标的环境区块。
+  - **多环境且未选中**（`several && machine === null`）：只渲染 `Clients` + `Settings`
+    两个区块，其中 `Settings` 即 `AccessSettingsSection.tsx:125`
+    `title={gt\`Settings\`}`，**无图标**，副标题
+    `A change applies to every environment that is connected and allows it.`（`:126`）。
+- 在 `Settings` 区块里，每一行的**开关标题**来自 `settingsSearch.ts:1713-1766`，
   不是 `ACCESS_SETTINGS` 的短标签：
 
   | `ACCESS_SETTINGS` 短标签 | 实际显示标题（`settingsSearch.ts`） | 搜索 id |
@@ -36,9 +49,10 @@
 
   顺序固定为 `ACCESS_SETTINGS`（`accessSettings.ts:50-81`）：approval → tunnel → preview → activity → webhooks。
 
-- 我们当前 `crates/t3_ui/src/settings/sharing_access/mod.rs` 把第二个区块也命名为
-  `Settings`，但行标题写成了 `Require device approval` / `Preview tunnel` /
-  `Publish agent activity`，且是只读文本 `"Off"`、缺少 `Managed tunnel (T3 Connect)` 与
+- 我们当前 `crates/t3_ui/src/settings/sharing_access/mod.rs` 把第二个区块写死为
+  `Settings`（无图标、无环境标签/机器图标/更多菜单），行标题写成
+  `Require device approval` / `Preview tunnel` / `Publish agent activity`，
+  且是只读文本 `"Off"`、缺少 `Managed tunnel (T3 Connect)` 与
   `Hold webhooks while offline`；另外 `Clients` 区块的构造直接写在 `mod.rs` 里，
   应迁到 `sharing_access/clients.rs`（目前是空文件）。
 

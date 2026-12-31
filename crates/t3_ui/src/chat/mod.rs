@@ -17,8 +17,16 @@ use self::timeline_minimap::timeline_minimap;
 
 const CHAT_PAD: f32 = 12.0;
 
-pub(crate) fn chat_view(s: &AppState, main_width: f32, theme: &theme::Theme) -> El {
-    let inner_w = (main_width - CHAT_PAD * 2.0).max(0.0);
+pub(crate) fn chat_view(
+    s: &AppState,
+    main_width: f32,
+    reserved_right: f32,
+    theme: &theme::Theme,
+) -> El {
+    // 上游 `chatCanvasLayout` 的 `liveCardReserve`：内联详情卡占据右侧宽度，
+    // 聊天 lane 在剩余区域居中，避免与详情卡重叠。
+    let available = (main_width - reserved_right).max(0.0);
+    let inner_w = (available - CHAT_PAD * 2.0).max(0.0);
     let lane_max = match s.chat_width.as_str() {
         "wide" => 1024.0,
         "full" => f32::MAX,

@@ -1,0 +1,3 @@
+[
+  {"t": 0.50, "type": "wait", "key": "shell-ready", "wait_s": 30.0}
+]

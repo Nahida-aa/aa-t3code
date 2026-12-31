@@ -1243,3 +1243,16 @@
       `chrome/thread_details.rs` 据此渲染 Environment / Workspace / Branch & PR / Issue /
       Lineage / Tags 分区与 `Choose what to show` 显示项子菜单，点击即时切换并持久化。
       新增 `--thread-details-items` proof 用例（46 条全绿），`just check` 通过。
+
+- [x] 线程详情按宽度自动内联打开且不因外部点击关闭（2026-12-31）：用户指出此前把
+      详情当成「点击切换的 Popover」漏掉了上游 `rightPanelStore.ts` 的
+      `DEFAULT_THREAD_PANEL_VISIBILITY = { inlineOpen: true, popoverOpen: false }`
+      与 `threadDetailsCardLayout.ts` 的宽度阈值（280 + 12 + 32 + 12 + 640 = 976pt）。
+      `t3_shared::thread_details` 补齐 `resolve_thread_details_card_layout` 与
+      `ThreadPanelVisibility`（含 `migrate_to_inline`），`UiPrefs` 按线程持久化可见性；
+      `chrome/thread_details.rs` 宽屏以内联卡片常驻右侧、聊天 lane 预留
+      `liveCardReserve`、点击外部不关闭，窄屏退化为 popover 并沿用外部点击关闭；
+      标题栏切换按钮按当前模式切换 `inlineOpen` / `popoverOpen`。
+      新增 `--thread-details-narrow` / `--thread-details-inline` /
+      `--thread-details-inline-toggle` proof 场景，justfile 支持按场景 `--size`，
+      共 49 条全绿。

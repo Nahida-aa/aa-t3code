@@ -1,23 +1,91 @@
-//! 标题栏「切换线程详情」弹层（对齐上游 `PanelLayoutControls` 的 thread details toggle
-//! 与 `ThreadDetailsPanel` / `ThreadDetailsItemsMenuItems`）。
+//! 标题栏「切换线程详情」弹层/内联卡（对齐上游 `PanelLayoutControls`、
+//! `ThreadDetailsCard` 与 `ThreadDetailsItemsMenuItems`）。
 //!
-//! 内容全部来自 `AppState` 中已订阅的 shell 线程与偏好数据；显示项与顺序与上游
-//! `threadDetailsItems.ts` 同源并在 `t3_shared::thread_details` 中纯逻辑化。
+//! 宽度足够时默认内联自动打开（上游 `DEFAULT_THREAD_PANEL_VISIBILITY.inlineOpen = true`），
+//! 作为卡片常驻在聊天区右侧、不因点击其他区域关闭；宽度不足时退化为 popover，
+//! 按上游 `Popover` 语义点击外部关闭。显示项与顺序在 `t3_shared::thread_details` 纯逻辑化。
 
-use rune::{Align, El, Side, Tx, text};
+use rune::{Align, El, Side, Tx, el, text};
 use rune_kit::{PopupItem, PopupList};
-
-use crate::app::{AppState, persist_ui};
-use crate::theme::{Theme, kit};
+use t3_shared::sidebar_width::clamp_sidebar_width;
 use t3_shared::thread_details::{
-    THREAD_DETAILS_BLOCKS, THREAD_DETAILS_ITEMS, ThreadDetailsData, is_visible, set_item_visibility,
+    THREAD_DETAILS_BLOCKS, THREAD_DETAILS_ITEMS, ThreadDetailsCardPlacement, ThreadDetailsData,
+    ThreadPanelVisibility, is_visible, resolve_thread_details_card_layout, set_item_visibility,
 };
+
+use crate::app::{AppState, TITLEBAR_H, persist_ui};
+use crate::theme::{Theme, kit};
 
 pub(crate) const TOGGLE_KEY: &str = "titlebar-thread-details-toggle";
 const POPOVER_KEY: &str = "thread-details-popover";
+const INLINE_KEY: &str = "thread-details-inline-card";
 const ITEMS_MENU_KEY: &str = "thread-details-items-menu";
 const CHOOSE_KEY: &str = "thread-details-choose-items";
 const MAX_TEXT: usize = 72;
+
+pub(crate) fn main_width(s: &AppState, viewport_w: f32) -> f32 {
+    let sidebar_w = if s.sidebar_open {
+        clamp_sidebar_width(s.sidebar_width, viewport_w, s.interface_font_size)
+    } else {
+        0.0
+    };
+    let right_panel_w = if s.right_panel_open {
+        crate::chrome::right_panel::panel_width(s)
+    } else {
+        0.0
+    };
+    (viewport_w - sidebar_w - right_panel_w).max(0.0)
+}
+
+/// 与 `view` 中 `chat_view` 高度一致的聊天容器高度（窗口高 - 标题栏）。
+pub(crate) fn placement_for(
+    s: &AppState,
+    viewport_w: f32,
+    viewport_h: f32,
+) -> Option<ThreadDetailsCardPlacement> {
+    resolve_thread_details_card_layout(main_width(s, viewport_w), viewport_h - TITLEBAR_H)
+}
+
+/// 当前视口下是否处于内联模式（上游 `detailsCardMode === "inline"`）。
+pub(crate) fn is_inline_mode(s: &AppState, viewport_w: f32, viewport_h: f32) -> bool {
+    placement_for(s, viewport_w, viewport_h).is_some()
+}
+
+/// 内联卡片占据的右侧宽度（上游 `liveCardReserve`），未打开或 popover 模式为 0。
+pub(crate) fn inline_reserve(s: &AppState, viewport_w: f32, viewport_h: f32) -> f32 {
+    let Some(p) = placement_for(s, viewport_w, viewport_h) else {
+        return 0.0;
+    };
+    if visibility_for(s).for_mode(true) {
+        p.width + p.right + t3_shared::thread_details::DETAILS_CARD_CLEARANCE
+    } else {
+        0.0
+    }
+}
+
+pub(crate) fn visibility_for(s: &AppState) -> ThreadPanelVisibility {
+    s.thread_details_prefs
+        .panel_visibility
+        .get(s.selected_thread.as_deref().unwrap_or(""))
+        .copied()
+        .unwrap_or(ThreadPanelVisibility::DEFAULT)
+        .migrate_to_inline()
+}
+
+pub(crate) fn is_open(s: &AppState, inline: bool) -> bool {
+    visibility_for(s).for_mode(inline)
+}
+
+/// 标题栏切换按钮：内联模式切换 `inlineOpen`，popover 模式切换 `popoverOpen`。
+pub(crate) fn toggle_open(s: &mut AppState, inline: bool) {
+    let key = s.selected_thread.clone().unwrap_or_default();
+    let next = visibility_for(s).with_mode(inline, !is_open(s, inline));
+    s.thread_details_prefs.panel_visibility.insert(key, next);
+    if !inline {
+        s.thread_details_items_open = false;
+    }
+    persist_ui(s);
+}
 
 fn truncate_text(s: &str) -> String {
     let s = s.trim();
@@ -39,12 +107,7 @@ fn section(id: &str, title: &str) -> PopupItem {
     PopupItem::section_header(id, title)
 }
 
-/// 标题栏切换按钮锚定的线程详情弹层。
-pub(crate) fn thread_details(s: &AppState, theme: &Theme, layer: &mut Vec<El>) {
-    if !s.thread_details_open {
-        return;
-    }
-    let kit = kit(&theme.palette);
+fn build_items(s: &AppState, theme: &Theme) -> Vec<PopupItem> {
     let prefs = &s.thread_details_prefs;
     let selected = s
         .selected_thread
@@ -191,28 +254,83 @@ pub(crate) fn thread_details(s: &AppState, theme: &Theme, layer: &mut Vec<El>) {
     };
     items.push(PopupItem::divider("divider-choose"));
     items.push(choose);
+    items
+}
 
-    PopupList::<AppState>::new(POPOVER_KEY, TOGGLE_KEY)
-        .anchored(TOGGLE_KEY, Side::Bottom, Align::End, 4.0)
-        .width(320.0)
-        .max_height(440.0)
-        .open(true)
-        .label("Thread details")
-        .items(items)
-        .exclude_dismiss_key(ITEMS_MENU_KEY)
-        .on_choose(|s: &mut AppState, id: &str, _: &mut Tx| {
-            if id == "choose" || id == "choose-open" {
-                s.thread_details_items_open = !s.thread_details_items_open;
-            } else {
-                s.thread_details_open = false;
+fn choose_action(s: &mut AppState, id: &str, viewport_w: f32, viewport_h: f32) {
+    if id == "choose" || id == "choose-open" {
+        s.thread_details_items_open = !s.thread_details_items_open;
+    } else {
+        let key = s.selected_thread.clone().unwrap_or_default();
+        let next = visibility_for(s).with_mode(is_inline_mode(s, viewport_w, viewport_h), false);
+        s.thread_details_prefs.panel_visibility.insert(key, next);
+        s.thread_details_items_open = false;
+    }
+}
+
+/// 渲染当前视口下的线程详情：内联卡片（默认自动打开，不因外部点击关闭）或 popover。
+pub(crate) fn thread_details(
+    s: &AppState,
+    theme: &Theme,
+    viewport_w: f32,
+    viewport_h: f32,
+    layer: &mut Vec<El>,
+) {
+    let placement = placement_for(s, viewport_w, viewport_h);
+    let inline = placement.is_some();
+    if !visibility_for(s).for_mode(inline) {
+        return;
+    }
+    let kit = kit(&theme.palette);
+    let items = build_items(s, theme);
+
+    if inline {
+        let p = placement.unwrap();
+        let right_panel_w = if s.right_panel_open {
+            crate::chrome::right_panel::panel_width(s)
+        } else {
+            0.0
+        };
+        let card_left = viewport_w - right_panel_w - p.right - p.width;
+        let card = PopupList::<AppState>::new(INLINE_KEY, TOGGLE_KEY)
+            .items(items)
+            .width(p.width)
+            .max_height(p.height)
+            .label("Thread details")
+            .on_choose(move |s: &mut AppState, id: &str, _: &mut Tx| {
+                choose_action(s, id, viewport_w, viewport_h);
+            })
+            .build_list(&kit);
+        let surface = el()
+            .key("thread-details-inline-surface")
+            .pin(Some(card_left), Some(TITLEBAR_H + p.y), None, None)
+            .w(p.width)
+            .max_h(p.height)
+            .fill(theme.palette.surface_overlay)
+            .border(1.0, theme.palette.border)
+            .radius(12.0)
+            .child(card);
+        layer.push(surface);
+    } else {
+        PopupList::<AppState>::new(POPOVER_KEY, TOGGLE_KEY)
+            .anchored(TOGGLE_KEY, Side::Bottom, Align::End, 4.0)
+            .width(320.0)
+            .max_height(440.0)
+            .open(true)
+            .label("Thread details")
+            .items(items)
+            .exclude_dismiss_key(ITEMS_MENU_KEY)
+            .on_choose(move |s: &mut AppState, id: &str, _: &mut Tx| {
+                choose_action(s, id, viewport_w, viewport_h);
+            })
+            .on_close(|s: &mut AppState| {
+                let key = s.selected_thread.clone().unwrap_or_default();
+                let next = visibility_for(s).with_mode(false, false);
+                s.thread_details_prefs.panel_visibility.insert(key, next);
                 s.thread_details_items_open = false;
-            }
-        })
-        .on_close(|s: &mut AppState| {
-            s.thread_details_open = false;
-            s.thread_details_items_open = false;
-        })
-        .build(&kit, layer);
+            })
+            .build(&kit, layer);
+    }
 
     if s.thread_details_items_open {
         items_menu(s, theme, layer);

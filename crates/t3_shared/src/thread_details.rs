@@ -8,6 +8,98 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+/// 对齐上游 `threadDetailsCardLayout.ts` 与 `chatCanvasLayout.ts` / `index.css` 的常量。
+pub const THREAD_DETAILS_CARD_GAP: f32 = 12.0;
+pub const DETAILS_CARD_CLEARANCE: f32 = 32.0;
+pub const THREAD_DETAILS_PANEL_WIDTH: f32 = 280.0;
+pub const MIN_CHAT_WIDTH: f32 = 640.0;
+pub const MIN_CARD_HEIGHT: f32 = 160.0;
+pub const CHAT_PADDING: f32 = 12.0;
+
+/// 上游 `resolveThreadDetailsCardLayout` 的返回：内联卡片在聊天容器中的绝对位置。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ThreadDetailsCardPlacement {
+    pub x: f32,
+    pub right: f32,
+    pub width: f32,
+    pub y: f32,
+    pub height: f32,
+}
+
+/// 对齐上游 `resolveThreadDetailsCardLayout`：宽度不足时返回 `None`，切到 popover 模式。
+pub fn resolve_thread_details_card_layout(
+    container_width: f32,
+    container_height: f32,
+) -> Option<ThreadDetailsCardPlacement> {
+    let gap = THREAD_DETAILS_CARD_GAP;
+    let width = THREAD_DETAILS_PANEL_WIDTH;
+    let padding = CHAT_PADDING;
+    if container_width - width - gap - DETAILS_CARD_CLEARANCE - padding < MIN_CHAT_WIDTH {
+        return None;
+    }
+    let y = gap;
+    let height = container_height - y - gap;
+    if height < MIN_CARD_HEIGHT {
+        return None;
+    }
+    Some(ThreadDetailsCardPlacement {
+        x: container_width - width - gap,
+        right: gap,
+        width,
+        y,
+        height,
+    })
+}
+
+/// 上游 `rightPanelStore.ts` 的 `ThreadPanelVisibility`：默认内联打开、popover 关闭。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ThreadPanelVisibility {
+    pub inline_open: bool,
+    pub popover_open: bool,
+}
+
+impl ThreadPanelVisibility {
+    pub const DEFAULT: Self = Self {
+        inline_open: true,
+        popover_open: false,
+    };
+
+    pub fn for_mode(self, inline: bool) -> bool {
+        if inline {
+            self.inline_open
+        } else {
+            self.popover_open
+        }
+    }
+
+    pub fn with_mode(self, inline: bool, open: bool) -> Self {
+        if inline {
+            Self {
+                inline_open: open,
+                ..self
+            }
+        } else {
+            Self {
+                popover_open: open,
+                ..self
+            }
+        }
+    }
+
+    /// 上游 `ThreadDetailsCard.tsx:99-104`：从 popover 切回 inline 时把打开态迁移过去。
+    pub fn migrate_to_inline(self) -> Self {
+        if self.popover_open && !self.inline_open {
+            Self {
+                inline_open: true,
+                popover_open: false,
+            }
+        } else {
+            self
+        }
+    }
+}
+
 /// 对齐上游 `THREAD_DETAILS_ITEMS` 的 id 与默认可见性；id 已存进设置，永不重命名。
 pub const THREAD_DETAILS_ITEMS: &[(&str, &str, bool)] = &[
     ("environment", "Environment", true),
@@ -246,6 +338,8 @@ impl ThreadDetailsData {
 pub struct ThreadDetailsPrefs {
     pub items: ThreadDetailsItemVisibility,
     pub order: Vec<String>,
+    /// 每个线程的详情面板可见性（对齐上游 `threadPanelVisibilityByThreadKey`）。
+    pub panel_visibility: BTreeMap<String, ThreadPanelVisibility>,
 }
 
 impl ThreadDetailsPrefs {
@@ -261,6 +355,7 @@ impl ThreadDetailsPrefs {
                 .into_iter()
                 .filter(|id| THREAD_DETAILS_BLOCKS.iter().any(|(block, _)| block == id))
                 .collect(),
+            panel_visibility: self.panel_visibility,
         }
     }
 }
@@ -268,6 +363,31 @@ impl ThreadDetailsPrefs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn card_layout_auto_fits_only_when_chat_lane_has_minimum_width() {
+        // 280 + 12 + 32 + 12 + 640 = 976
+        assert!(resolve_thread_details_card_layout(976.0, 700.0).is_some());
+        assert!(resolve_thread_details_card_layout(975.0, 700.0).is_none());
+        assert!(resolve_thread_details_card_layout(1200.0, 172.0).is_none());
+        let placement = resolve_thread_details_card_layout(1200.0, 700.0).unwrap();
+        assert_eq!(placement.x, 908.0);
+        assert_eq!(placement.right, 12.0);
+        assert_eq!(placement.width, 280.0);
+        assert_eq!(placement.y, 12.0);
+        assert_eq!(placement.height, 676.0);
+    }
+
+    #[test]
+    fn panel_visibility_defaults_to_inline_open_and_migrates_on_mode_switch() {
+        let v = ThreadPanelVisibility::DEFAULT;
+        assert!(v.for_mode(true));
+        assert!(!v.for_mode(false));
+        let popover = v.with_mode(true, false).with_mode(false, true);
+        assert_eq!(popover.migrate_to_inline(), ThreadPanelVisibility::DEFAULT);
+        let closed = v.with_mode(true, false);
+        assert_eq!(closed.migrate_to_inline(), closed);
+    }
 
     #[test]
     fn defaults_match_upstream_thread_details_items() {

@@ -27,8 +27,11 @@ def main() -> int:
     projects_menu = "--projects-menu" in sys.argv[1:]
     labs = "--labs" in sys.argv[1:]
     right_panel = "--right-panel" in sys.argv[1:]
+    thread_details_narrow = "--thread-details-narrow" in sys.argv[1:]
     thread_details = "--thread-details" in sys.argv[1:]
     thread_details_items = "--thread-details-items" in sys.argv[1:]
+    thread_details_inline = "--thread-details-inline" in sys.argv[1:]
+    thread_details_inline_toggle = "--thread-details-inline-toggle" in sys.argv[1:]
     environments = "--environments" in sys.argv[1:]
     environments_load_balancing = "--environments-load-balancing" in sys.argv[1:]
     environments_menu = "--environments-menu" in sys.argv[1:]
@@ -111,6 +114,12 @@ def main() -> int:
                 btn.get("fill") == "#00000000",
                 f"窗口按钮 {name} 默认状态不应有背景色: {btn.get('fill')}",
             )
+    if thread_details_narrow:
+        check(
+            "thread-details-inline-surface" not in by_key
+            and "thread-details-popover-content" not in by_key,
+            "窄屏下线程详情不应默认打开（上游 popoverOpen=false）",
+        )
     if thread_details:
         toggle = by_key.get("titlebar-thread-details-toggle")
         content = by_key.get("thread-details-popover-content")
@@ -153,6 +162,37 @@ def main() -> int:
             and "thread-details-row-provider" not in by_key
             and "thread-details-row-model" not in by_key,
             "关闭 Environment 显示项后线程详情仍显示 Environment 区块",
+        )
+    if thread_details_inline:
+        check(
+            "thread-details-inline-surface" in by_key
+            and "thread-details-inline-card-content" in by_key,
+            "宽屏下线程详情未自动以内联卡片打开",
+        )
+        for row in [
+            "thread-details-row-title",
+            "thread-details-row-project",
+            "thread-details-row-environment",
+            "thread-details-row-model",
+            "thread-details-choose-items",
+        ]:
+            check(row in by_key, f"内联线程详情缺少元数据行 {row}")
+        surface = by_key.get("thread-details-inline-surface")
+        toggle = by_key.get("titlebar-thread-details-toggle")
+        if surface and toggle:
+            check(
+                abs(surface["rect"][0] + surface["rect"][2] - (toggle["rect"][0] + toggle["rect"][2])) < 1.0,
+                "内联线程详情右缘未与切换按钮右缘对齐",
+            )
+        check(
+            "thread-details-popover-content" not in by_key,
+            "宽屏下不应同时显示 popover 线程详情",
+        )
+    if thread_details_inline_toggle:
+        check(
+            "thread-details-inline-surface" not in by_key
+            and "thread-details-popover-content" not in by_key,
+            "点击切换按钮后内联线程详情未关闭",
         )
     if right_panel:
         check("right-panel" in by_key, "点击切换后未显示右面板")
@@ -1550,6 +1590,9 @@ def main() -> int:
             (right_panel, " + 右面板展开"),
             (thread_details, " + 线程详情弹层"),
             (thread_details_items, " + 线程详情显示项菜单"),
+            (thread_details_narrow, " + 窄屏线程详情默认关闭"),
+            (thread_details_inline, " + 宽屏线程详情内联自动打开/外部点击不关闭"),
+            (thread_details_inline_toggle, " + 宽屏线程详情按钮关闭"),
             (environments, " + Environments 交互"),
             (environments_load_balancing, " + Load balancing 交互"),
             (environments_menu, " + Environments 菜单"),

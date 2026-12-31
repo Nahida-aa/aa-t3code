@@ -137,8 +137,6 @@ pub struct AppState {
     pub(crate) projects_menu_open: bool,
     /// Projects 弹出菜单的锚点 key（侧边栏 Projects 按钮或空会话 hero 的项目选择器）。
     pub(crate) projects_menu_anchor: &'static str,
-    /// 标题栏「切换线程详情」弹层是否打开（对齐上游 `PanelLayoutControls` 的 thread details toggle）。
-    pub(crate) thread_details_open: bool,
     /// 线程详情面板的显示项与顺序（对齐上游 `threadDetailsItems` / `threadDetailsOrder`）。
     pub(crate) thread_details_prefs: t3_shared::thread_details::ThreadDetailsPrefs,
     /// 「Choose what to show」子菜单是否打开（对齐上游 `ThreadDetailsItemsMenuItems`）。
@@ -441,7 +439,6 @@ fn state_from_prefs(
         project_scope: None,
         projects_menu_open: false,
         projects_menu_anchor: "sidebar-projects",
-        thread_details_open: false,
         thread_details_prefs: prefs.thread_details.clone(),
         thread_details_items_open: false,
         settings_open,
@@ -849,13 +846,14 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     // 与 `:root` 深色变量），视觉层次由 `surface-grain` 噪点与侧边栏行/边框提供，
     // 中间 1px 分割线全高。
     // 设置以模态对话框叠在会话之上（t3code AppRouteModal），会话内容仍在背景中。
+    let (viewport_w, viewport_h) = cx.window_size();
+    let inline_reserve = crate::chrome::thread_details::inline_reserve(s, viewport_w, viewport_h);
     let mut layer = Vec::new();
     crate::sidebar::header::projects_menu::projects_menu(s, &theme, &mut layer);
-    crate::chrome::thread_details::thread_details(s, &theme, &mut layer);
+    crate::chrome::thread_details::thread_details(s, &theme, viewport_w, viewport_h, &mut layer);
     if s.settings_open {
         settings::build_dialog(s, &theme, &mut layer);
     }
-    let viewport_w = cx.window_size().0;
     let sidebar_w = if s.sidebar_open {
         clamp_sidebar_width(s.sidebar_width, viewport_w, s.interface_font_size)
     } else {
@@ -885,7 +883,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 .min_w(0.0)
                 .fill(t.bg)
                 .child(crate::chrome::titlebar::titlebar(s, cx, &theme))
-                .child(crate::chat::chat_view(s, main_w, &theme)),
+                .child(crate::chat::chat_view(s, main_w, inline_reserve, &theme)),
         )
         .child(if s.right_panel_open {
             crate::chrome::right_panel::right_panel(s, &theme)

@@ -81,8 +81,11 @@ proof_cases := " \
     projects_menu:projects_menu:--projects-menu \
     settings_labs:settings_labs:--labs \
     right_panel:right_panel:--right-panel \
+    thread_details_narrow:thread_details_narrow:--thread-details-narrow \
     thread_details:thread_details:--thread-details \
     thread_details_items:thread_details_items:--thread-details-items \
+    thread_details_inline:thread_details_inline:--thread-details-inline:1400x760 \
+    thread_details_inline_toggle:thread_details_inline_toggle:--thread-details-inline-toggle:1400x760 \
     environments:environments:--environments \
     environments_menu:environments_menu:--environments-menu \
     env_view_toggle:env_view_toggle:--env-view-toggle \
@@ -116,8 +119,11 @@ prove base="":
         --token="$(cat {{token_file}})"
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/tree.json"
     set -e; for entry in {{proof_cases}}; do \
-        script=${entry%%:*}; rest=${entry#*:}; tree=${rest%%:*}; check=${rest#*:}; \
+        script=${entry%%:*}; rest=${entry#*:}; tree=${rest%%:*}; rest=${rest#*:}; \
+        check=${rest%%:*}; extra=${rest#*:}; \
+        if [ "$extra" = "$rest" ]; then extra=""; else extra="--size=$extra"; fi; \
         ./target/debug/aa-t3code-desktop \
+            $extra \
             --script "{{justfile_directory()}}/scripts/proof/$script.json" \
             --tree "{{justfile_directory()}}/tmp/proof/$tree.json" \
             --at 30.0 \
@@ -181,7 +187,7 @@ prove base="":
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/maintenance_background_dialog.json" "--maintenance-background-demo"
-    @echo "proof: head.png + tree.json + 46 条 --script 断言全部通过"
+    @echo "proof: head.png + tree.json + 49 条 --script 断言全部通过"
     if [ -n "{{base}}" ]; then \
         git show "{{base}}:apps/desktop/src/main.rs" > /dev/null; \
         echo "base={{base}} (compare manually with head.png)"; \

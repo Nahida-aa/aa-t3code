@@ -32,6 +32,7 @@
 | Chat 设置 | `t3_ui::settings::chat` + `t3_shared::chat_settings` + `t3_shared::prefs::ChatSettingsPrefs` | 8 个 `SettingsSection`、11 项；6 个 Select 共用 `chat_select`；`/settings/chat` 属 device-only，不显示范围句 |
 | 环境行壳 | `t3_ui::settings::environment_row_shell` | Environments 列表行与 `LoadBalancingSettings` 行 |
 | Load balancing 设置区块 | `t3_ui::settings::load_balancing::{LoadBalancingSettings, LoadPreference, summarize_load_preferences}`（key 派生 `-header` / `-switch` / `-body` / `-row-{idx}` / `-select-{idx}`） | Environments 页；选项走 `rune_kit::Select`，权重按桶归一（`loadPreferenceForWeight`）；环境数 < 2 时隐藏（对齐上游） |
+| 主区域 Composer 卡片与主操作 | `t3_ui::chat::composer::composer` + `t3_shared::chat_settings::{DEFAULT_COMPOSER_PLACEHOLDER, composer_submit_key, resolve_composer_dispatch_mode}` + `t3_client::commands::send_user_message_with_dispatch` | `rounded-2xl` 玻璃卡片、32pt 圆形 `message-action` 箭头按钮；`sendShortcut` / `followUpBehavior` 只在此处解释并映射到 `message.dispatch`，不要在视图里重复解析快捷键 |
 
 **踩坑记录**：项目图标先改成 `project_tile`，但线程行仍是早期占位符 `◆`；
 用户指出后才发现两处没同步。两侧面板切换按钮也因分别手写，出现 28×28 与 22×22 不一致。

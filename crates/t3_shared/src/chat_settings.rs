@@ -64,6 +64,71 @@ pub const SIDE_THREAD_OPEN_TARGET_OPTIONS: &[(&str, &str)] =
 pub const FILE_LINK_OPEN_TARGET_OPTIONS: &[(&str, &str)] =
     &[("dialog", "Dialog"), ("panel", "Side panel")];
 
+/// 上游 `composerRequiresModifier`：Enter 单独是否不发送。
+///
+/// - `mod-enter`：任何输入都需要修饰键 + Enter；
+/// - `mod-enter-multiline`：仅当草稿含换行时需要修饰键 + Enter。
+pub fn composer_requires_modifier(send_shortcut: &str, prompt: &str) -> bool {
+    send_shortcut == "mod-enter"
+        || (send_shortcut == "mod-enter-multiline" && prompt.contains(['\r', '\n']))
+}
+
+/// 一次 Enter 按键是否应发送（对齐上游 `composerSubmissionIntentForKey` 的 foreground/alternate）。
+///
+/// 返回 `None` 表示仅换行；`Some(alternate)` 表示这次发送要用与默认相反的
+/// `followUpBehavior`（`⌘/Ctrl + Enter`）。
+pub fn enter_submission_intent(
+    send_shortcut: &str,
+    prompt: &str,
+    modifier: bool,
+    shift_or_alt: bool,
+) -> Option<bool> {
+    if shift_or_alt {
+        return None;
+    }
+    if modifier {
+        return Some(true);
+    }
+    if composer_requires_modifier(send_shortcut, prompt) {
+        None
+    } else {
+        Some(false)
+    }
+}
+
+/// 上游 `resolveComposerDispatchMode`：运行时默认 queue / steer，修饰键取反。
+/// 非运行态一律返回 `auto`（即 `start_immediately`）。
+pub fn resolve_composer_dispatch_mode(
+    running: bool,
+    can_steer: bool,
+    follow_up_behavior: &str,
+    alternate_modifier: bool,
+) -> &'static str {
+    if !running {
+        return "auto";
+    }
+    if !can_steer {
+        return "queue";
+    }
+    let default_action = if follow_up_behavior == "queue" {
+        "queue"
+    } else {
+        "steer"
+    };
+    if alternate_modifier {
+        if default_action == "queue" {
+            "steer"
+        } else {
+            "queue"
+        }
+    } else {
+        default_action
+    }
+}
+
+/// 上游 `DEFAULT_COMPOSER_PLACEHOLDER`（`apps/web/src/composerPlaceholder.ts`）。
+pub const DEFAULT_COMPOSER_PLACEHOLDER: &str = "Ask anything. @ files, $ skills, / commands";
+
 /// 供 `settingsSearch.ts` 同步的 Chat 设置项 id / 标题 / 搜索词。
 pub const CHAT_SEARCH_TERMS: &str = "chat composer rich text tiptap bold italic markdown styled wysiwyg send shortcut enter return command ctrl multiline prompt new line resize image attachments downscale scale 2000px original full resolution photo screenshot upload follow-up behavior follow-ups queue steer running turn default side-thread-open-target subagent side chat linked thread click right panel main view middle click file-link-open-target click file path chip preview dialog popup modal open threads at your last message tool-call-visibility hide tool calls commands edits searches work log activity quiet zen final answers only screen-reader-announcements status messages everything window title needs approval taskbars shared screens time trackers";
 
@@ -132,6 +197,78 @@ mod tests {
                 ("messages", "Status and messages"),
                 ("everything", "Everything"),
             ]
+        );
+    }
+
+    #[test]
+    fn composer_requires_modifier_matches_upstream() {
+        assert!(!composer_requires_modifier("enter", "hello"));
+        assert!(composer_requires_modifier("mod-enter", "hello"));
+        assert!(!composer_requires_modifier("mod-enter-multiline", "hello"));
+        assert!(composer_requires_modifier(
+            "mod-enter-multiline",
+            "line1\nline2"
+        ));
+        assert!(composer_requires_modifier(
+            "mod-enter-multiline",
+            "line1\rline2"
+        ));
+    }
+
+    #[test]
+    fn enter_submission_intent_respects_shortcut_and_modifier() {
+        assert_eq!(
+            enter_submission_intent("enter", "hi", false, false),
+            Some(false)
+        );
+        assert_eq!(
+            enter_submission_intent("enter", "hi", true, false),
+            Some(true)
+        );
+        assert_eq!(enter_submission_intent("enter", "hi", false, true), None);
+        assert_eq!(
+            enter_submission_intent("mod-enter", "hi", false, false),
+            None
+        );
+        assert_eq!(
+            enter_submission_intent("mod-enter", "hi", true, false),
+            Some(true)
+        );
+        assert_eq!(
+            enter_submission_intent("mod-enter-multiline", "a\nb", false, false),
+            None
+        );
+        assert_eq!(
+            enter_submission_intent("mod-enter-multiline", "a\nb", true, false),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn composer_dispatch_mode_flips_with_alternate_modifier() {
+        assert_eq!(
+            resolve_composer_dispatch_mode(false, true, "queue", false),
+            "auto"
+        );
+        assert_eq!(
+            resolve_composer_dispatch_mode(true, true, "queue", false),
+            "queue"
+        );
+        assert_eq!(
+            resolve_composer_dispatch_mode(true, true, "queue", true),
+            "steer"
+        );
+        assert_eq!(
+            resolve_composer_dispatch_mode(true, true, "steer", false),
+            "steer"
+        );
+        assert_eq!(
+            resolve_composer_dispatch_mode(true, true, "steer", true),
+            "queue"
+        );
+        assert_eq!(
+            resolve_composer_dispatch_mode(true, false, "steer", true),
+            "queue"
         );
     }
 }

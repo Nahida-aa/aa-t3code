@@ -162,7 +162,22 @@ pub fn new_command_id() -> String {
 ///
 /// `commandId` 用于幂等：传入同一个 ID 重试不会重复创建消息。
 pub fn send_user_message(command_id: &str, thread_id: &str, message_id: &str, text: &str) -> Value {
-    json!({
+    send_user_message_with_dispatch(command_id, thread_id, message_id, text, "auto")
+}
+
+/// 上游 `resolveComposerDispatchMode` 的结果到 `message.dispatch` payload。
+///
+/// - `auto` / `steer`：由服务端按当前活跃 run 决定 steer 或 restart；
+///   `steer` 额外带 `deliveryIntent: "steer"`（对齐上游 `CommandPolicy.resolveDeliveryIntent`）。
+/// - `queue`：`queue_after_active`，等待当前轮结束。
+pub fn send_user_message_with_dispatch(
+    command_id: &str,
+    thread_id: &str,
+    message_id: &str,
+    text: &str,
+    mode: &str,
+) -> Value {
+    let mut payload = json!({
         "type": "message.dispatch",
         "commandId": command_id,
         "threadId": thread_id,
@@ -171,8 +186,16 @@ pub fn send_user_message(command_id: &str, thread_id: &str, message_id: &str, te
         "createdBy": "user",
         "creationSource": "web",
         "attachments": [],
-        "dispatchMode": { "type": "start_immediately" },
-    })
+        "dispatchMode": if mode == "queue" {
+            json!({ "type": "queue_after_active" })
+        } else {
+            json!({ "type": "start_immediately" })
+        },
+    });
+    if mode == "steer" {
+        payload["deliveryIntent"] = json!("steer");
+    }
+    payload
 }
 
 #[cfg(test)]
@@ -201,6 +224,21 @@ mod tests {
         assert_eq!(payload["creationSource"], "web");
         assert_eq!(payload["attachments"], json!([]));
         assert_eq!(payload["dispatchMode"]["type"], "start_immediately");
+    }
+
+    #[test]
+    fn send_user_message_dispatch_modes_match_upstream_contract() {
+        let queued = send_user_message_with_dispatch("cmd-1", "thread-1", "msg-1", "hi", "queue");
+        assert_eq!(queued["dispatchMode"]["type"], "queue_after_active");
+        assert!(queued.get("deliveryIntent").is_none());
+
+        let steered = send_user_message_with_dispatch("cmd-2", "thread-1", "msg-2", "hi", "steer");
+        assert_eq!(steered["dispatchMode"]["type"], "start_immediately");
+        assert_eq!(steered["deliveryIntent"], "steer");
+
+        let auto = send_user_message_with_dispatch("cmd-3", "thread-1", "msg-3", "hi", "auto");
+        assert_eq!(auto["dispatchMode"]["type"], "start_immediately");
+        assert!(auto.get("deliveryIntent").is_none());
     }
 
     #[test]

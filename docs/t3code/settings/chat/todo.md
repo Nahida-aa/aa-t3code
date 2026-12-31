@@ -40,8 +40,12 @@
 
 ## 3. 行为接线
 
-- [ ] `sendShortcut` 接入 GUI composer：Enter / `<mod>+Enter` 的发送与多行行为。
-- [ ] `followUpBehavior` 接入 composer 发送态：agent 运行时 queue 与 steer 的选择。
+- [x] `sendShortcut` 接入 GUI composer：Enter / `<mod>+Enter` 的发送与多行行为
+      （`t3_shared::chat_settings::composer_requires_modifier` / `enter_submission_intent`
+      + `t3_ui::chat::composer::composer_submit_key`；2026-12-31）。
+- [x] `followUpBehavior` 接入 composer 发送态：agent 运行时 queue 与 steer 的选择
+      （`resolve_composer_dispatch_mode` + `send_user_message_with_dispatch`；运行态暂以
+      时间线 streaming 项近似，待活跃 `runId` / `phase` 投影后细化；2026-12-31）。
 - [ ] `resizeImageAttachments` 接入图片附件处理：最长边 2000px 缩放或保留原图（<=10 MB）。
 - [ ] `openThreadsAtLastUserMessage` 接入会话打开时的滚动锚点。
 - [ ] `toolCallVisibility` 接入时间线渲染（含 `Zen` 仅显示最终回答；审批/提问/错误始终显示）。

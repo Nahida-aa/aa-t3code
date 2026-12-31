@@ -480,6 +480,81 @@ pub(crate) fn send_settings_update(s: &mut AppState, payload: serde_json::Value,
     }
 }
 
+/// 对齐上游 `SettingsScopeSentence` 的「Applying settings for … across …」句子。
+/// 所有非 device-only 设置页共用这一个构造器；项目轴复用侧边栏唯一 `projects_menu`。
+fn settings_scope_sentence(s: &AppState, p: Palette) -> El {
+    let project = s
+        .projects
+        .iter()
+        .find(|p| s.project_scope.as_deref() == Some(p.id.as_str()))
+        .map(|p| p.title.as_str())
+        .unwrap_or("All projects");
+    let environment = if s.server_info.label.trim().is_empty() {
+        "All environments"
+    } else {
+        s.server_info.label.as_str()
+    };
+    row()
+        .key("settings-scope-sentence")
+        .w_full()
+        .gap(6.0)
+        .items_center()
+        .child(
+            text("Applying settings for")
+                .font(theme::ui_font(type_::BODY, false))
+                .color(p.muted)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        )
+        .child(
+            row()
+                .key("settings-scope-project")
+                .gap(6.0)
+                .px(8.0)
+                .py(4.0)
+                .radius(6.0)
+                .border(1.0, p.input)
+                .hover(p.hover)
+                .role("button")
+                .label("Project scope")
+                .on_press(|s: &mut AppState, _: &mut Tx| {
+                    s.projects_menu_open = true;
+                    s.projects_menu_anchor = "settings-scope-project";
+                })
+                .child(
+                    text(project.to_owned())
+                        .font(theme::ui_font(type_::BODY, false))
+                        .color(p.fg),
+                )
+                .child(icon(&icons::CHEVRON_DOWN_1, 14.0).color(p.icon_muted)),
+        )
+        .child(
+            text("across")
+                .font(theme::ui_font(type_::BODY, false))
+                .color(p.muted)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        )
+        .child(
+            text(environment.to_owned())
+                .font(theme::ui_font(type_::BODY, false))
+                .color(p.fg)
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        )
+}
+
+/// 对齐上游 `SETTINGS_DEVICE_ONLY_PATHS`：这些页面不显示 scope 选择器。
+fn shows_settings_scope(section: SettingsNavSection) -> bool {
+    matches!(
+        section,
+        SettingsNavSection::Providers
+            | SettingsNavSection::Projects
+            | SettingsNavSection::Maintenance
+            | SettingsNavSection::Labs
+    )
+}
+
 pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mut Vec<El>) -> El {
     let p = theme.palette;
     let mut body = col()
@@ -489,6 +564,12 @@ pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mu
         .min_h(0.0)
         .gap(32.0)
         .py(24.0);
+    if shows_settings_scope(s.settings_section) {
+        body = body.child(settings_page_container(
+            "settings-scope-wrap",
+            settings_scope_sentence(s, p),
+        ));
+    }
     match s.settings_section {
         SettingsNavSection::General => {
             body = body.child(general::view(s, p));

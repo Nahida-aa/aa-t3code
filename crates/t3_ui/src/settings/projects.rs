@@ -11,75 +11,10 @@ use rune::{Color, El, Tx, col, el, icon, row, text};
 use crate::app::AppState;
 use crate::chrome::project_tile_for;
 use crate::settings::primitives::{
-    SettingsSection, action_button, action_button_with_glyph, selection_color,
-    settings_page_container, settings_row,
+    SettingsSection, action_button, action_button_with_glyph, settings_page_container, settings_row,
 };
 use crate::theme::{self, Palette};
 use rune::tok::type_;
-
-/// 对齐上游 `SettingsScopeSentence` 的「Applying settings for … across …」句子。
-/// 项目与环境两轴复用同一个 `projects_menu` 构造器，避免第二份选择器实现。
-fn scope_sentence(s: &AppState, p: Palette) -> El {
-    let project = s
-        .projects
-        .iter()
-        .find(|p| s.project_scope.as_deref() == Some(p.id.as_str()))
-        .map(|p| p.title.as_str())
-        .unwrap_or("All projects");
-    let environment = if s.server_info.label.trim().is_empty() {
-        "All environments"
-    } else {
-        s.server_info.label.as_str()
-    };
-    row()
-        .key("settings-scope-sentence")
-        .w_full()
-        .gap(6.0)
-        .items_center()
-        .child(
-            text("Applying settings for")
-                .font(theme::ui_font(type_::BODY, false))
-                .color(p.muted)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        )
-        .child(
-            row()
-                .key("settings-scope-project")
-                .gap(6.0)
-                .px(8.0)
-                .py(4.0)
-                .radius(6.0)
-                .border(1.0, p.input)
-                .hover(p.hover)
-                .role("button")
-                .label("Project scope")
-                .on_press(|s: &mut AppState, _: &mut Tx| {
-                    s.projects_menu_open = true;
-                    s.projects_menu_anchor = "settings-scope-project";
-                })
-                .child(
-                    text(project.to_owned())
-                        .font(theme::ui_font(type_::BODY, false))
-                        .color(p.fg),
-                )
-                .child(icon(&icons::CHEVRON_DOWN_1, 14.0).color(p.icon_muted)),
-        )
-        .child(
-            text("across")
-                .font(theme::ui_font(type_::BODY, false))
-                .color(p.muted)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        )
-        .child(
-            text(environment.to_owned())
-                .font(theme::ui_font(type_::BODY, false))
-                .color(p.fg)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        )
-}
 
 /// 上游 `PageEmptyState` 的「Choose a project」空态 + `Add project` 按钮。
 fn choose_project_empty(p: Palette) -> El {
@@ -201,7 +136,6 @@ pub(crate) fn view(s: &AppState, p: Palette) -> El {
         .key("projects-page")
         .w(super::SETTINGS_PAGE_W)
         .gap(20.0);
-    page = page.child(scope_sentence(s, p));
     if s.project_scope.is_some() {
         page = page.child(action_button(
             "projects-show-all",

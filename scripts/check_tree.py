@@ -188,6 +188,7 @@ def main() -> int:
         # 上游 ThreadDetailsCard.tsx:209-213 相对聊天 canvas 定位：
         # right = THREAD_DETAILS_CARD_GAP(12)、top = TITLEBAR_H(34) + gap(12)、width = 280。
         surface = by_key.get("thread-details-inline-surface")
+        toggle = by_key.get("titlebar-thread-details-toggle")
         main = by_key.get("main")
         titlebar = by_key.get("titlebar")
         if surface and main and titlebar:
@@ -1463,6 +1464,9 @@ def main() -> int:
     if provider_demo:
         check("settings-view" in by_key, "Providers 场景未打开设置模态")
         check("settings-nav-providers" in by_key, "设置导航缺少 Providers 入口")
+        check("settings-scope-sentence" in by_key, "Providers 页缺少 Applying settings for 范围句")
+        check("Applying settings for" in " ".join(texts),
+              "Providers 页缺少 Applying settings for 文案")
         check("providers-page" in by_key, "Providers 页未渲染")
         check("providers-refresh" in by_key, "Providers 页缺少刷新按钮")
         for row in ("codex", "claudeAgent", "cursor"):

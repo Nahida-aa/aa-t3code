@@ -1288,3 +1288,11 @@
       `chrome::SidebarIconButton::build(..., active, handler)` 接入 `.pressed(active)`，
       pressed 底色对齐 `st.hover`。新增 `--thread-details-inline-reopen` 与
       `--thread-details-popover-toggle` proof 场景及 pressed 态断言，共 51 条。
+
+- [x] `Applying settings for` 抽为公共范围句并接入 Providers（2026-12-31）：
+      上游 `settingsLayout.tsx` 的 `SettingsPageContainer` 统一渲染
+      `<SettingsScopeSentence />`，我们之前只在 `settings/projects.rs` 里写了局部
+      `scope_sentence`，导致 Providers 页看不到。按「同一概念只能有一份构造器」，
+      抽到 `settings/mod.rs::settings_scope_sentence`，由 `shows_settings_scope`
+      统一在 `Providers / Projects / Maintenance / Labs` 页顶部插入；
+      `projects.rs` 不再持有副本。新增 `--providers-demo` 范围句断言。

@@ -10,8 +10,9 @@ use rune::{El, Tx, icon, row};
 
 use crate::app::{AppState, persist_env_catalog};
 use crate::settings::{
-    SettingsMenu, SettingsSection, environments::EnvironmentKind,
-    environments::rename_environment_dialog, send_settings_update, settings_row,
+    SettingsMenu, SettingsSection,
+    environments::{EnvironmentKind, environment_machine_icon, rename_environment_dialog},
+    send_settings_update, settings_row,
 };
 use crate::theme::{self, Palette};
 use aa_ui_rune::icons;
@@ -136,7 +137,7 @@ fn menu_trigger(s: &AppState, p: Palette, layer: &mut Vec<El>) -> El {
             let id = kind.as_setting_str().unwrap_or("desktop").to_owned();
             let mut item = MenuItem::new(kind.label())
                 .key(format!("access-machine-icon-menu-option-{id}"))
-                .icon(kind.icon())
+                .lead(environment_machine_icon(*kind, 14.0, p.icon_muted))
                 .radio(*kind == resolved);
             if let Some(suffix) = suffix {
                 // 上游 `EnvironmentIconPicker.tsx:74-80` 把 `detected` / `default`
@@ -163,7 +164,11 @@ fn menu_trigger(s: &AppState, p: Palette, layer: &mut Vec<El>) -> El {
     items.push(
         MenuItem::new("Icon")
             .key("access-machine-menu-option-icon")
-            .icon(s.server_info.machine_kind.icon())
+            .lead(environment_machine_icon(
+                s.server_info.machine_kind,
+                14.0,
+                p.icon_muted,
+            ))
             .submenu(icon_entries, *icon_open)
             .on_submenu(|s: &mut AppState, open| {
                 if let Some(SettingsMenu::MachineMore { icon_open }) = &mut s.settings_menu {

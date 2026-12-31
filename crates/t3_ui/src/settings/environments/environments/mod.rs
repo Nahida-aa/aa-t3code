@@ -42,6 +42,14 @@ pub enum EnvironmentKind {
     MacStudio,
 }
 
+/// 全应用唯一的机器图标构造器，对齐 t3code `EnvironmentMachineIcon`
+/// （`apps/web/src/components/EnvironmentMachineIcon.tsx`）：侧边栏线程行、
+/// Settings 区块标题、Icon 菜单等所有位置都由 `EnvironmentKind` 派生，
+/// 不各自写死 `ServerIcon` / `MonitorIcon`。
+pub(crate) fn environment_machine_icon(kind: EnvironmentKind, size: f32, color: rune::Color) -> El {
+    icon(kind.icon(), size).color(color)
+}
+
 impl EnvironmentKind {
     pub(crate) const ALL: &'static [Self] = &[
         Self::Server,

@@ -798,6 +798,17 @@ def main() -> int:
         check("access-connections-section" in by_key, "单环境 Sharing & access 缺少机器图标环境区块")
         check("access-machine-more" in by_key, "环境区块缺少 More actions for this machine")
         check("Version" in texts, "环境区块缺少 Version 行")
+        sidebar_env_icons = [
+            e for e in elements
+            if e.get("role") == "icon"
+            and "/sidebar/" in e.get("path", "")
+            and "/#2/#0" in e.get("path", "")
+            and e.get("rect", [0, 0, 0, 0])[2] == 12.0
+        ]
+        check(
+            bool(sidebar_env_icons),
+            "线程侧边栏环境图标未与 Settings 共用 EnvironmentMachineIcon（应为 size-3）",
+        )
         check(
             "access-settings-section" not in by_key,
             "单环境 Sharing & access 不应渲染多环境 Settings 区块",

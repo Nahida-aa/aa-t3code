@@ -373,7 +373,13 @@ fn thread_list_row(
                 .w_full()
                 .gap(6.0)
                 .items_center()
-                .child(icon(&icons::SERVER, 14.0).color(st.muted))
+                // 对齐 SidebarThreadRow.tsx:398 的 EnvironmentMachineIcon size-3：
+                // 与 Settings 共用同一构造器，不写死 SERVER。
+                .child(settings::environments::environment_machine_icon(
+                    s.server_info.machine_kind,
+                    12.0,
+                    st.muted,
+                ))
                 .child(
                     text(label.to_owned())
                         .font(theme::ui_font(type_::LABEL, false))

@@ -1026,3 +1026,15 @@
       - `EnvironmentIconMenu` 的 `detected` / `default` 后缀上游是同行右侧小字
         （`EnvironmentIconPicker.tsx:74-80`），`MenuItem::description` 会换行改为第二行；
         改用 `MenuItem::shortcut` 在同一行单选指示器左侧渲染纯文本，行高与其他项一致。
+
+- [x] 统一线程侧边栏与 Settings 的机器图标（2026-12-31）：
+      - 上游 `state/presentation.ts:396` 的 `machineByIdAtom` 对每个环境统一调用
+        `resolveEnvironmentMachineKind(serverConfig)`，侧边栏 `SidebarThreadRow.tsx:398`、
+        `SidebarEnvironmentFilter.tsx:84` 与 Settings 都渲染同一个 `EnvironmentMachineIcon`
+        组件（仅 `className` 尺寸不同）。我们此前在 `sidebar/mod.rs` 写死 `icons::SERVER`，
+        与 Sharing & access 的 `EnvironmentKind::icon()` 不一致。
+      - 新增 `settings::environments::environment_machine_icon(kind, size, color)` 作为
+        唯一构造器；侧边栏线程行（`size-3` = 12pt，对齐 `SidebarThreadRow.tsx:398`）与
+        `connections.rs` 的 `Icon` 菜单项均改用它，与 Settings 区块标题共用
+        `server_info.machine_kind` 派生结果；`settings/mod.rs` 单测锁定 7 种图标映射，
+        `check_tree.py --sharing-access` 断言侧边栏环境图标为 12pt。

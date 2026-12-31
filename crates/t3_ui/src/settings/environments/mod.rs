@@ -8,6 +8,7 @@ mod environments;
 mod this_app;
 
 pub use self::environments::EnvironmentKind;
+pub(crate) use self::environments::environment_machine_icon;
 #[cfg(test)]
 pub(crate) use self::environments::map;
 pub(crate) use self::environments::{

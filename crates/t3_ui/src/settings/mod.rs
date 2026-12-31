@@ -6,7 +6,7 @@
 //! `load_balancing`。
 
 mod appearance;
-mod environments;
+pub(crate) mod environments;
 mod general;
 mod maintenance;
 mod primitives;
@@ -792,9 +792,21 @@ mod tests {
                 Some("mac-studio"),
             ]
         );
-        assert_eq!(EnvironmentKind::Desktop.icon().name, "monitor");
-        assert_eq!(EnvironmentKind::Laptop.icon().name, "laptop");
-        assert_eq!(EnvironmentKind::MacStudio.icon().name, "machine_mac_studio");
+        assert_eq!(
+            EnvironmentKind::ALL
+                .iter()
+                .map(|kind| kind.icon().name)
+                .collect::<Vec<_>>(),
+            vec![
+                "server",
+                "cloud",
+                "linux",
+                "monitor",
+                "laptop",
+                "machine_mac_mini",
+                "machine_mac_studio",
+            ]
+        );
         assert_eq!(
             parse_machine_kind(Some(&serde_json::json!("linux"))),
             Some(EnvironmentKind::Linux)

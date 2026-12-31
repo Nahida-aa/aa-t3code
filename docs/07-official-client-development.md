@@ -1296,3 +1296,10 @@
       抽到 `settings/mod.rs::settings_scope_sentence`，由 `shows_settings_scope`
       统一在 `Providers / Projects / Maintenance / Labs` 页顶部插入；
       `projects.rs` 不再持有副本。新增 `--providers-demo` 范围句断言。
+
+- [x] Environments 模型/呈现对齐（2026-12-31）：`t3_client::connection::model` 补
+      `connection_projection_phase`（对齐上游 `connectionProjectionPhase`），
+      `catalog` 补 `load_balancing_environments`（排除 disabled/unsupported、pinned
+      优先），`pull_request_routing` 补 `summarize_pull_request_routing`（read-write
+      组先于 read 组、组内 `, `、组间 ` · `）。`Environments` 页的 Load balancing 与
+      Pull request sharing 共用过滤后的环境列表；各补纯逻辑单测，proof 断言摘要文案。

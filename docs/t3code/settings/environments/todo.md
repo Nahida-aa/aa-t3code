@@ -50,11 +50,12 @@
 当前 `AppState` 只有 `rx: Option<Receiver<ClientEvent>>` + 单个 `ServerInfo`，只能表达
 「当前环境已连接/未连接」。
 
-- [ ] `SupervisorConnectionState` / `EnvironmentConnectionPresentation` 映射：
+- [x] `SupervisorConnectionState` / `EnvironmentConnectionPresentation` 映射：
       `available/offline/connecting/reconnecting/connected/error/unsupported`，
       `error`/`trace_id`/`awaiting_approval`/`sign_in_missing`/`refused_route_ids`；
       `connection_status_text/title` 文案；`SupervisorConnectionState` 的
-      `ConnectionTransientReason` / `ConnectionBlockedReason`。
+      `ConnectionTransientReason` / `ConnectionBlockedReason`；
+      `connection_projection_phase` 映射（`model.rs`）。
 - [ ] 多环境连接管理：允许已保存且启用的环境各自维持 supervisor 连接（上游由
       client-runtime 为每个 catalog environment 管理 connection；`Environments` 页面
       依赖 `useEnvironments()` 读取每个环境的 `phase/serverConfig/refusedRouteIds`）。
@@ -132,9 +133,11 @@
       - [ ] peer link/cloud 节点与列、拖动/平移/框选/键盘、`warn/refused/trying/offered`
         路线、字面虚线卡片边框、视口感知 fit。
 - [x] `LoadBalancingSettings`：Switch + prefer 选项/摘要/桶归一/持久化。
-      - [ ] 传给组件的环境列表按上游 `loadBalancingEnvironments` 过滤/排序（排除
-        unsupported，pinned 在前）。
+      - [x] 传给组件的环境列表按上游 `loadBalancingEnvironments` 过滤/排序（排除
+        disabled 与 unsupported，pinned 在前；LB 与 PR routing 共用）。
 - [x] `PullRequestRoutingSettings` 折叠/标题/说明/摘要文本。
+      - [x] 摘要按上游 `summarizePullRequestRouting` 分组：read-write 组先于
+        read 组，组内 `", "` 拼接、组间 `" · "` 拼接。
       - [ ] 行改成 `Select`（Off/Read PRs/Read and act），禁用条件
         `!catalog_ready || saving || connection_key_none`，失败 toast；
         connectionKey 规则与 learned route 过滤。

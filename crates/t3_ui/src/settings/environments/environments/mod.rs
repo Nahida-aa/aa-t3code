@@ -21,7 +21,10 @@ use crate::settings::{
 };
 use crate::theme::{self, Palette};
 use aa_ui_rune::icons;
-use t3_client::connection::pull_request_routing::PullRequestRoutingPermission;
+use t3_client::connection::catalog::load_balancing_environments;
+use t3_client::connection::pull_request_routing::{
+    PullRequestRoutingPermission, summarize_pull_request_routing,
+};
 use t3_client::platform::storage_document::RemoveConnectionOptions;
 
 use crate::app::{AppState, persist_client_settings, persist_env_catalog};
@@ -356,8 +359,13 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
         .build(&crate::theme::kit(&p));
     let mut sections = vec![env_section];
 
+    // t3code `loadBalancingEnvironments`：排除 disabled / unsupported，pinned 在前。
+    // LB 与 PR routing 共用同一份列表。
+    let filtered_entries =
+        load_balancing_environments(entries.clone(), |entry| entry.unsupported_reason.is_some());
+
     // t3code `LoadBalancingSettings`：组件在 `t3_ui`，宿主只负责环境数据与持久化回调。
-    let lb_environments: Vec<LoadBalancingEnvironment> = entries
+    let lb_environments: Vec<LoadBalancingEnvironment> = filtered_entries
         .iter()
         .map(|entry| {
             let environment_id = entry.target.environment_id();
@@ -406,18 +414,12 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
 
     // t3code `PullRequestRoutingSettings`：折叠标题 + 摘要，展开后是说明段 +
     // 每个环境的 `EnvironmentRow`（权限 Select）。
-    let mut pr_summary = "Off".to_owned();
-    for entry in &entries {
-        let perm = s.env_catalog.pr_permission_for(entry);
-        if perm != PullRequestRoutingPermission::Off {
-            pr_summary = if perm == PullRequestRoutingPermission::ReadWrite {
-                format!("{} read and act", entry.target.label())
-            } else {
-                format!("{} read PRs", entry.target.label())
-            };
-            break;
-        }
-    }
+    let pr_summary = summarize_pull_request_routing(
+        filtered_entries
+            .iter()
+            .map(|entry| (entry.target.label(), s.env_catalog.pr_permission_for(entry))),
+    )
+    .unwrap_or_else(|| "Off".to_owned());
     let pr_body = if s.env_pr_routing_open {
         let mut pr_rows: Vec<El> = vec![
             row()
@@ -438,7 +440,7 @@ pub(crate) fn sections(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> Vec<
                     .selection_color(selection_color(p)),
                 ),
         ];
-        for (idx, entry) in entries.iter().enumerate() {
+        for (idx, entry) in filtered_entries.iter().enumerate() {
             let perm = s.env_catalog.pr_permission_for(entry);
             let label = match perm {
                 PullRequestRoutingPermission::Read => "Read PRs",

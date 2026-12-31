@@ -275,6 +275,25 @@ impl ConnectionCatalogEntry {
     }
 }
 
+/// `orderPinnedEnvironmentsFirst`：稳定排序，pinned 在前，其余保持原顺序。
+pub fn order_pinned_environments_first(entries: &mut [ConnectionCatalogEntry]) {
+    entries.sort_by_key(|entry| std::cmp::Reverse(entry.pinned));
+}
+
+/// `ConnectionsSettings.tsx` 传给 `LoadBalancingSettings` / `PullRequestRoutingSettings`
+/// 的 `loadBalancingEnvironments` 过滤：排除 disabled 与 unsupported，pinned 在前。
+pub fn load_balancing_environments(
+    entries: Vec<ConnectionCatalogEntry>,
+    is_unsupported: impl Fn(&ConnectionCatalogEntry) -> bool,
+) -> Vec<ConnectionCatalogEntry> {
+    let mut filtered: Vec<ConnectionCatalogEntry> = entries
+        .into_iter()
+        .filter(|entry| entry.enabled && !is_unsupported(entry))
+        .collect();
+    order_pinned_environments_first(&mut filtered);
+    filtered
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -330,5 +349,43 @@ mod tests {
         assert_eq!(value["target"]["hostname"], "box.example");
         let parsed: ConnectionProfile = serde_json::from_value(value).unwrap();
         assert_eq!(parsed, profile);
+    }
+
+    #[test]
+    fn load_balancing_environments_excludes_disabled_and_unsupported_and_pins_first() {
+        let mut entries = vec![
+            ConnectionCatalogEntry::new(
+                ConnectionTarget::bearer("env-off", "Off", "conn-off"),
+                None,
+                false,
+            ),
+            ConnectionCatalogEntry::new(
+                ConnectionTarget::bearer("env-plain", "Plain", "conn-plain"),
+                None,
+                true,
+            ),
+            ConnectionCatalogEntry::new(
+                ConnectionTarget::bearer("env-unsupported", "Old", "conn-old"),
+                None,
+                true,
+            ),
+            ConnectionCatalogEntry::new(
+                ConnectionTarget::bearer("env-pinned", "Pinned", "conn-pinned"),
+                None,
+                true,
+            ),
+        ];
+        entries[3].pinned = true;
+        entries[2].unsupported_reason = Some("Client not supported".into());
+
+        let filtered =
+            load_balancing_environments(entries, |entry| entry.unsupported_reason.is_some());
+        assert_eq!(
+            filtered
+                .iter()
+                .map(|entry| entry.target.environment_id())
+                .collect::<Vec<_>>(),
+            vec!["env-pinned", "env-plain"]
+        );
     }
 }

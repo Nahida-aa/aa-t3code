@@ -1179,6 +1179,7 @@ def main() -> int:
         check("env-other-heading" not in by_key, "全未 pinned 时不应显示 Other environments 分组")
         check("env-pr-routing-body" in by_key, "Pull request sharing 展开后缺少内容")
         check("env-pr-row-0" in by_key, "Pull request sharing 缺少环境行")
+        check("garuda read PRs" in texts, "Pull request sharing 摘要未按分组文案渲染")
         check("Read PRs" in texts, "Pull request sharing 权限未从 Off 切换到 Read PRs")
         check("env-add-dialog-layer" in by_key and "env-add-panel" in by_key,
               "点击 Add environment 后未打开 Add Environment 模态")

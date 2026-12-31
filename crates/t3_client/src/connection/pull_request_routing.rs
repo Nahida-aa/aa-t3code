@@ -145,6 +145,38 @@ pub fn pull_request_routing_permission_for(
         .unwrap_or(PullRequestRoutingPermission::Off)
 }
 
+/// `summarizePullRequestRouting`（`PullRequestRoutingSettings.tsx:27-47`）：
+/// 先 `read-write` 组再 `read` 组，组内标签用 `", "` 拼接，两组用 `" · "` 拼接。
+pub fn summarize_pull_request_routing<'a>(
+    entries: impl IntoIterator<Item = (&'a str, PullRequestRoutingPermission)>,
+) -> Option<String> {
+    let entries: Vec<(&str, PullRequestRoutingPermission)> = entries.into_iter().collect();
+    let mut groups = Vec::new();
+    for permission in [
+        PullRequestRoutingPermission::ReadWrite,
+        PullRequestRoutingPermission::Read,
+    ] {
+        let labels: Vec<&str> = entries
+            .iter()
+            .filter(|(_, value)| *value == permission)
+            .map(|(label, _)| *label)
+            .collect();
+        if labels.is_empty() {
+            continue;
+        }
+        let suffix = match permission {
+            PullRequestRoutingPermission::ReadWrite => "read and act",
+            _ => "read PRs",
+        };
+        groups.push(format!("{} {suffix}", labels.join(", ")));
+    }
+    if groups.is_empty() {
+        None
+    } else {
+        Some(groups.join(" · "))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -290,6 +322,21 @@ mod tests {
                 &permissions
             ),
             PullRequestRoutingPermission::Off
+        );
+    }
+
+    #[test]
+    fn summary_groups_read_write_before_read_and_joins_labels() {
+        use PullRequestRoutingPermission::{Off, Read, ReadWrite};
+        assert_eq!(summarize_pull_request_routing([("A", Off)]), None);
+        assert_eq!(
+            summarize_pull_request_routing([
+                ("A", Read),
+                ("B", ReadWrite),
+                ("C", Read),
+                ("D", ReadWrite),
+            ]),
+            Some("B, D read and act · A, C read PRs".to_owned())
         );
     }
 }

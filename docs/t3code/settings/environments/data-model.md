@@ -371,13 +371,13 @@ StoredPullRequestRoutingPermission = {
 | --- | --- | --- |
 | `ConnectionCatalogDocument` | schema_version/targets/disabled/removed/pinned/github_routing_permissions | profiles/credentials/remote_dpop_tokens/unlisted/last_connected_routes |
 | `ConnectionTarget` | `StoredTarget { environment_id, label, http_base_url }` | tag（local/bearer/relay/ssh）、connectionId、wsBaseUrl、多 alternate routes、profile/credential |
-| `EnvironmentPresentation` | `AppState.rx/server_info` 派生的简化连接状态 | phase/error/traceId/refusedRouteIds/awaitingApproval/signInMissing/unsupported |
+| `EnvironmentPresentation` | `AppState.rx/server_info` 派生的简化连接状态 + `connection::presentation` 的 phase/status/mcpUrl 纯逻辑与 `connection_projection_phase` | 多环境运行时按环境维护 supervisor 状态与 refusedRouteIds |
 | 连接失败/诊断 | 无 | `SupervisorConnectionState` 的 transient/blocked reason、诊断摘要与 traceId |
 | routes | 无 | kind 分类/排序/增删/探测/activeRouteId/refusedRouteIds |
 | peer links | 无 | `PeerLinkSummary`/health/outgoing/FleetLinking + RPC 与状态刷新 |
 | cloud link / T3 Connect | 无 | 账号发现/CloudLink/removed/unlisted/relay target 持久化 |
 | Fleet graph | `map.rs` 内 `MapNode` 直构 | 独立 `FleetGraph`（node kinds connect/target, edges route/link, FleetRouteState, summary/search） |
 | server update | 无 | `ServerUpdateTarget`/状态/进度/capability 驱动 |
-| PR routing | 环境 id + 循环按钮 | connectionKey 推导、learned route 过滤、Select + capability/权限禁用 |
+| PR routing | connectionKey 推导 + `summarize_pull_request_routing` 分组摘要 + 循环按钮 | learned route 过滤、Select + capability/权限禁用 |
 | 图标设置 | 仅解析 `environmentIcon` → `EnvironmentKind` | 写入 `EnvironmentIconMenu`、`environmentIcon` capability/lock |
 | 自动环境 label | `ServerInfo.label` 来自 snapshot | `environmentName` 更新后 label 跟随与本地 target label 同步 |

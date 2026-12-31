@@ -331,6 +331,28 @@ pub enum SupervisorConnectionPhase {
     Blocked,
 }
 
+/// `ConnectionProjectionPhase`：supervisor 状态到投影订阅状态的粗粒度映射。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnectionProjectionPhase {
+    Disconnected,
+    Synchronizing,
+    Ready,
+}
+
+/// `connectionProjectionPhase(state)`。
+pub const fn connection_projection_phase(
+    state: &SupervisorConnectionState,
+) -> ConnectionProjectionPhase {
+    match state.phase {
+        SupervisorConnectionPhase::Connecting => ConnectionProjectionPhase::Synchronizing,
+        SupervisorConnectionPhase::Connected => ConnectionProjectionPhase::Ready,
+        SupervisorConnectionPhase::Available
+        | SupervisorConnectionPhase::Offline
+        | SupervisorConnectionPhase::Backoff
+        | SupervisorConnectionPhase::Blocked => ConnectionProjectionPhase::Disconnected,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConnectionAttemptStage {
     Preparing,
@@ -379,6 +401,38 @@ impl SupervisorConnectionState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn projection_phase_matches_upstream_supervisor_mapping() {
+        for phase in [
+            SupervisorConnectionPhase::Available,
+            SupervisorConnectionPhase::Offline,
+            SupervisorConnectionPhase::Backoff,
+            SupervisorConnectionPhase::Blocked,
+        ] {
+            assert_eq!(
+                connection_projection_phase(&SupervisorConnectionState {
+                    phase,
+                    ..SupervisorConnectionState::available()
+                }),
+                ConnectionProjectionPhase::Disconnected
+            );
+        }
+        assert_eq!(
+            connection_projection_phase(&SupervisorConnectionState {
+                phase: SupervisorConnectionPhase::Connecting,
+                ..SupervisorConnectionState::available()
+            }),
+            ConnectionProjectionPhase::Synchronizing
+        );
+        assert_eq!(
+            connection_projection_phase(&SupervisorConnectionState {
+                phase: SupervisorConnectionPhase::Connected,
+                ..SupervisorConnectionState::available()
+            }),
+            ConnectionProjectionPhase::Ready
+        );
+    }
 
     #[test]
     fn target_serde_matches_upstream_tagged_wire_shape() {

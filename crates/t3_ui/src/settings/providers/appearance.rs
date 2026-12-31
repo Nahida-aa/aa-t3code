@@ -53,7 +53,7 @@ fn instance_with_accent_color(
     next
 }
 
-fn persist_instance(
+pub(super) fn persist_instance(
     s: &mut AppState,
     instance_id: &str,
     next: ProviderInstanceConfig,

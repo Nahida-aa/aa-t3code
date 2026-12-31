@@ -144,10 +144,28 @@ pub struct AppState {
     pub(crate) provider_display_name: TextEdit,
     pub(crate) provider_display_name_for: Option<String>,
     pub(crate) provider_accent_picker_open: bool,
-    /// 当前连接环境的显示名（上游 `environmentLabelById`），用于线程行第三行。
-    pub(crate) environment_label: Option<String>,
+    pub(crate) provider_model_filter: TextEdit,
+    pub(crate) provider_model_add_open: bool,
+    pub(crate) provider_model_add_slug: TextEdit,
+    pub(crate) provider_model_add_error: String,
+    pub(crate) provider_add_open: bool,
+    pub(crate) provider_add_driver: String,
+    pub(crate) provider_add_name: TextEdit,
+    pub(crate) provider_add_id: TextEdit,
+    pub(crate) provider_add_color: Option<String>,
+    pub(crate) provider_add_color_open: bool,
+    pub(crate) provider_add_error: String,
+    pub(crate) provider_auth_states:
+        std::collections::HashMap<String, t3_contracts::provider_setup::ProviderAuthState>,
+    pub(crate) provider_auth_subscribed: Option<String>,
+    pub(crate) provider_env_rows: Vec<crate::settings::EnvironmentDraftRow>,
+    pub(crate) provider_env_for: Option<String>,
+    pub(crate) provider_env_dirty: bool,
+    pub(crate) provider_env_error: String,
     /// t3code `ConnectionCatalogDocument` 与 `ClientSettings` 的本地持久化状态。
     pub(crate) env_catalog: ConnectionCatalogDocument,
+    /// 当前连接环境的显示名（上游 `environmentLabelById`），用于线程行第三行。
+    pub(crate) environment_label: Option<String>,
     pub(crate) env_client_settings: ClientSettings,
     pub(crate) env_view: EnvironmentsView,
     pub(crate) env_map_query: TextEdit,
@@ -421,8 +439,25 @@ fn state_from_prefs(
         provider_display_name: TextEdit::default(),
         provider_display_name_for: None,
         provider_accent_picker_open: false,
-        environment_label: None,
+        provider_model_filter: TextEdit::default(),
+        provider_model_add_open: false,
+        provider_model_add_slug: TextEdit::default(),
+        provider_model_add_error: String::new(),
+        provider_add_open: false,
+        provider_add_driver: "codex".into(),
+        provider_add_name: TextEdit::default(),
+        provider_add_id: TextEdit::default(),
+        provider_add_color: None,
+        provider_add_color_open: false,
+        provider_add_error: String::new(),
+        provider_auth_states: std::collections::HashMap::new(),
+        provider_auth_subscribed: None,
+        provider_env_rows: Vec::new(),
+        provider_env_for: None,
+        provider_env_dirty: false,
+        provider_env_error: String::new(),
         env_catalog,
+        environment_label: None,
         env_client_settings,
         env_view: EnvironmentsView::from_pref(&prefs.environments_view),
         env_map_query: TextEdit::default(),
@@ -722,16 +757,27 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
             ClientEvent::State(RpcState::Connecting) => {
                 s.status = "正在连接…".to_owned();
             }
-            ClientEvent::State(_)
-            | ClientEvent::Config(_)
-            | ClientEvent::Cancelled { .. }
-            | ClientEvent::Raw { .. } => {}
+            ClientEvent::Raw { tag, value } => {
+                if tag == t3_client::commands::PROVIDER_AUTH_SUBSCRIBE
+                    && let Ok(state) = serde_json::from_value::<
+                        t3_contracts::provider_setup::ProviderAuthState,
+                    >(value)
+                    && !state.instance_id.is_empty()
+                {
+                    s.provider_auth_states
+                        .insert(state.instance_id.clone(), state);
+                    changed = true;
+                }
+            }
+            ClientEvent::State(_) | ClientEvent::Config(_) | ClientEvent::Cancelled { .. } => {}
         }
     }
     s.rx = Some(rx);
     changed |= update_sidebar_clocks(s, now_ms());
     if s.settings_open && s.settings_section == crate::settings::SettingsSection::Providers {
         changed |= crate::settings::sync_provider_display_name(s);
+        crate::settings::sync_provider_auth_subscription(s);
+        crate::settings::sync_provider_environment(s);
     }
     if s.rx.is_some() {
         tx.wake_after(std::time::Duration::from_millis(POLL_MS));
@@ -975,6 +1021,23 @@ fn scene_provider_demo(s: &mut AppState) {
     s.providers_refreshing = false;
     s.provider_display_name_for = None;
     s.provider_accent_picker_open = false;
+    s.provider_model_filter = TextEdit::default();
+    s.provider_model_add_open = false;
+    s.provider_model_add_slug = TextEdit::default();
+    s.provider_model_add_error.clear();
+    s.provider_add_open = false;
+    s.provider_add_driver = "codex".into();
+    s.provider_add_name = TextEdit::default();
+    s.provider_add_id = TextEdit::default();
+    s.provider_add_color = None;
+    s.provider_add_color_open = false;
+    s.provider_add_error.clear();
+    s.provider_auth_states.clear();
+    s.provider_auth_subscribed = None;
+    s.provider_env_rows.clear();
+    s.provider_env_for = None;
+    s.provider_env_dirty = false;
+    s.provider_env_error.clear();
     let providers: Vec<t3_contracts::provider::ServerProvider> =
         serde_json::from_value(serde_json::json!([
             {
@@ -988,8 +1051,10 @@ fn scene_provider_demo(s: &mut AppState) {
                 "auth": {
                     "status": "authenticated",
                     "type": "chatgpt",
-                    "label": "ChatGPT Pro Subscription"
+                    "label": "ChatGPT Pro Subscription",
+                    "email": "dev@example.test"
                 },
+                "setup": { "canAuthenticate": true, "canInstall": false },
                 "models": [
                     { "slug": "gpt-5.4", "name": "GPT-5.4", "isCustom": false, "isDefault": true },
                     { "slug": "gpt-5.4-mini", "name": "GPT-5.4 mini", "isCustom": false }
@@ -1003,6 +1068,7 @@ fn scene_provider_demo(s: &mut AppState) {
                 "installed": false,
                 "status": "warning",
                 "auth": { "status": "unauthenticated", "type": "oauth" },
+                "setup": { "canAuthenticate": true, "canInstall": true },
                 "models": []
             },
             {
@@ -1014,6 +1080,7 @@ fn scene_provider_demo(s: &mut AppState) {
                 "version": "1.2.3",
                 "status": "ready",
                 "auth": { "status": "authenticated", "type": "cursor" },
+                "setup": { "canAuthenticate": true, "canInstall": false },
                 "models": []
             }
         ]))
@@ -1026,7 +1093,11 @@ fn scene_provider_demo(s: &mut AppState) {
             "driver": "codex",
             "displayName": "Work Codex",
             "enabled": true,
-            "usageAccess": "allowed"
+            "usageAccess": "allowed",
+            "environment": [
+                { "name": "OPENAI_API_KEY", "value": "", "sensitive": true, "valueRedacted": true },
+                { "name": "CODEX_HOME", "value": "/tmp/codex", "sensitive": false }
+            ]
         }
     }))
     .unwrap();
@@ -1047,6 +1118,7 @@ fn scene_provider_demo(s: &mut AppState) {
         ..Default::default()
     };
     crate::settings::sync_provider_display_name(s);
+    crate::settings::sync_provider_environment(s);
 }
 
 /// 演示/快照场景：打开 Maintenance 设置页并预置 server settings。

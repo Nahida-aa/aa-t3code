@@ -882,3 +882,25 @@
         不再只在 `status + provider` 假行与无第三行之间摇摆。
       - `check_tree.py` 补「Working/Snoozed 为 0 不显示，Settled 始终显示」断言；
         `just check`、`just prove` 与 `head.png` 核对通过。
+
+- [x] Providers 组件逐项对齐（Add provider / Account / Launch settings / Models，2026-12-31）：
+      - 按 t3code 组件拆分补全 `/settings/providers` 缺失组件：
+        `AddProviderInstanceDialog`（`providers/add_provider.rs`，顶部 `Add provider` 打开模态、
+        provider 选项/Display name/ID/Accent color，通过 `providerInstanceMutation { operation: "create" }`
+        创建并选中；校验 ID 规则、默认名字/后缀与 codex `setupMode: "existing"` 对齐
+        `newProvider.ts`）、`ProviderAuthenticationSection`（`providers/authentication.rs`，
+        账号状态文案与 Sign in/Cancel/Sign out，基于 `provider.auth.subscribe` 流与
+        `provider.auth.start|cancel|logout`；`t3_client` 新增订阅控制与 Raw 事件单测）、
+        `ProviderEnvironmentSection`（`providers/environment.rs`，Launch settings 下
+        environment 变量增删改、secret 引用保留与 upsert 写回）、
+        `ProviderModelsSection`（`providers/models.rs`，收藏/可见/隐藏分组、过滤/批量隐藏、
+        上下移动、可见开关、Add/Remove custom model 写入 `instance.config.customModels`；
+        纯逻辑在 `t3_shared::provider_models`，偏好走 `setModelFavorites` /
+        `setModelsHidden` / `setProviderModelOrder`，`ServerSettingsSnapshot` 新增解析
+        `favorites` 与 `providerModelPreferences`）。
+      - `ServerProvider` 新增 `setup`、`ServerProviderModel.capabilities`、`ServerProviderAuth.can_logout`；
+        新增 `t3_contracts::provider_setup::{ServerProviderSetup, ProviderAuthState, ProviderAuthMethod}`。
+      - 单测覆盖模型分组/排序/过滤/批量隐藏/自定义模型校验与配置保留、添加校验与默认值、
+        账号文案、环境变量解析与 secret 保留、settings 解析与 auth Raw 事件；
+        `check_tree.py --providers-demo` 增加 Account/Launch settings/Models/Add 按钮断言，
+        新增 `providers_codex` proof（收藏模型、环境变量行、Sign out、Add provider 弹窗）。

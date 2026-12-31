@@ -14,7 +14,10 @@ mod primitives;
 mod providers;
 mod sharing_access;
 
-pub(crate) use self::providers::{parse_refreshed_providers, sync_provider_display_name};
+pub(crate) use self::providers::{
+    EnvironmentDraftRow, parse_refreshed_providers, sync_provider_auth_subscription,
+    sync_provider_display_name, sync_provider_environment,
+};
 
 pub mod load_balancing;
 pub use load_balancing::{

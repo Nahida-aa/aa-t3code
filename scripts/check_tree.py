@@ -43,6 +43,7 @@ def main() -> int:
     general_select_open = "--general-select-open" in sys.argv[1:]
     timeline_demo = "--timeline-demo" in sys.argv[1:]
     provider_demo = "--providers-demo" in sys.argv[1:]
+    providers_codex = "--providers-codex" in sys.argv[1:]
     maintenance_demo = "--maintenance-demo" in sys.argv[1:]
     maintenance_background_demo = "--maintenance-background-demo" in sys.argv[1:]
     path = next(a for a in sys.argv[1:] if not a.startswith("--"))
@@ -365,6 +366,7 @@ def main() -> int:
         or general_select_open
         or timeline_demo
         or provider_demo
+        or providers_codex
         or maintenance_demo
         or maintenance_background_demo
     )
@@ -1170,6 +1172,16 @@ def main() -> int:
               "Appearance 缺少 Display name 输入框")
         check("provider-accent-trigger-claudeAgent" in by_key,
               "Appearance 缺少 Accent color 按钮")
+        check("providers-add" in by_key, "Providers 页缺少 Add provider 按钮")
+        check("provider-account-section" in by_key, "详情缺少 Account 分组")
+        check("provider-account-row" in by_key, "Account 分组缺少账号行")
+        check("Install Claude Code to sign in." in " ".join(texts),
+              "Account 行未展示未安装时的登录说明")
+        check("provider-launch-settings-section" in by_key, "详情缺少 Launch settings 分组")
+        check("provider-env-add" in by_key, "Launch settings 缺少 Add variable 按钮")
+        check("provider-models-section" in by_key, "详情缺少 Models 分组")
+        check("provider-models-add" in by_key, "Models 分组缺少 Add custom model 按钮")
+        check("provider-models-body" in by_key, "Models 分组缺少列表主体")
         check("Work Codex" in " ".join(texts), "provider 列表未展示自定义 displayName")
         check("Not installed" in " ".join(texts), "Claude 详情未展示未安装状态")
         check("0 available" in " ".join(texts), "Claude 详情未展示模型数量")
@@ -1190,6 +1202,30 @@ def main() -> int:
         if row_el and detail_el:
             check(detail_el["rect"][0] >= row_el["rect"][0] + row_el["rect"][2] - 0.01,
                   f"provider 详情未位于列表右侧双栏: row={row_el['rect']} detail={detail_el['rect']}")
+    if providers_codex:
+        check("provider-detail-codex" in by_key, "未展示 Codex 详情")
+        check("provider-account-sign-out" in by_key, "已登录 provider 缺少 Sign out 按钮")
+        check("Signed in. dev@example.test" in " ".join(texts),
+              "Account 行未展示已登录邮箱")
+        check("provider-env-row-0" in by_key and "provider-env-row-1" in by_key,
+              "Launch settings 未渲染 environment 变量行")
+        check("provider-env-remove-0" in by_key, "environment 变量行缺少移除按钮")
+        check("provider-model-row-codex-gpt-5.4" in by_key,
+              "Models 分组缺少 gpt-5.4 行")
+        check("provider-model-favorite-codex-gpt-5.4" in by_key,
+              "Models 行缺少收藏按钮")
+        check("provider-model-hidden-codex-gpt-5.4-mini" in by_key,
+              "Models 行缺少显示/隐藏开关")
+        check("provider-model-group-codex-Favorite" in by_key,
+              "点击收藏后未出现 Favorites 分组")
+        check("provider-models-bulk" in by_key, "Models 分组缺少批量隐藏按钮")
+        check("provider-add-dialog-layer" in by_key, "点击 Add provider 后未打开创建对话框")
+        check("provider-add-panel" in by_key, "Add provider 对话框缺少面板")
+        check("provider-add-option-codex" in by_key, "Add provider 缺少 provider 选项")
+        check("provider-add-name-input" in by_key, "Add provider 缺少 Display name 输入框")
+        check("provider-add-id-input" in by_key, "Add provider 缺少 ID 输入框")
+        check("provider-add-submit" in by_key, "Add provider 缺少提交按钮")
+        check("provider-add-cancel" in by_key, "Add provider 缺少取消按钮")
     if timeline_demo:
         expected = [
             "turn-item-demo-user",
@@ -1273,6 +1309,7 @@ def main() -> int:
             (appearance_light, " + Light 外观"),
             (timeline_demo, " + 时间线分类与 minimap"),
             (provider_demo, " + Providers 设置"),
+            (providers_codex, " + Providers Codex 详情/创建弹窗"),
             (maintenance_demo, " + Maintenance 设置"),
             (maintenance_background_demo, " + Background activity 弹窗"),
         ] if flag),

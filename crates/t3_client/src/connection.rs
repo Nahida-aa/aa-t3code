@@ -170,6 +170,18 @@ impl Connection {
         )
     }
 
+    /// 订阅某个 provider 的登录/安装认证状态（`provider.auth.subscribe` 流）。
+    pub fn subscribe_provider_auth(
+        &mut self,
+        instance_id: &str,
+    ) -> Result<RequestId, ConnectionError> {
+        self.request(
+            crate::commands::PROVIDER_AUTH_SUBSCRIBE,
+            serde_json::json!({ "instanceId": instance_id }),
+            None,
+        )
+    }
+
     /// 取消一个订阅/请求（`effect/rpc` 的 `Interrupt`），让 server 释放 viewer。
     pub fn interrupt(&mut self, id: &RequestId) -> Result<(), ConnectionError> {
         let msg = FromClient::interrupt(id.clone());
@@ -470,6 +482,41 @@ mod tests {
             event_queue.pop_front(),
             Some(ClientEvent::Shell(ShellStreamItem::Cursor { sequence: 6 }))
         ));
+    }
+
+    /// `provider.auth.subscribe` 的流式 `ProviderAuthState` 作为 Raw 事件透传给 UI。
+    #[test]
+    fn provider_auth_chunk_is_forwarded_as_raw_event() {
+        let mut pending = HashMap::new();
+        pending.insert(
+            RequestId::Num(2),
+            Pending {
+                tag: "provider.auth.subscribe".into(),
+                thread_id: None,
+                unary: false,
+            },
+        );
+        let mut event_queue = VecDeque::new();
+        handle_chunk_values(
+            &mut ChunkState {
+                pending: &pending,
+                event_queue: &mut event_queue,
+            },
+            RequestId::Num(2),
+            vec![serde_json::json!({
+                "instanceId": "codex",
+                "phase": "waiting",
+                "flowId": "flow-1"
+            })],
+        );
+        match event_queue.pop_front() {
+            Some(ClientEvent::Raw { tag, value }) => {
+                assert_eq!(tag, "provider.auth.subscribe");
+                assert_eq!(value["instanceId"], "codex");
+                assert_eq!(value["phase"], "waiting");
+            }
+            other => panic!("expected Raw event, got {other:?}"),
+        }
     }
 
     /// 端到端验证：先 `just dev-server`，再 `cargo test -p t3_client --offline -- --ignored`。

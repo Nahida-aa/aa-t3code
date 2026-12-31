@@ -19,6 +19,7 @@ pub mod background_activity;
 pub mod prefs;
 pub mod project;
 pub mod provider;
+pub mod provider_models;
 pub mod sidebar_width;
 pub mod theme;
 pub mod thread_status;

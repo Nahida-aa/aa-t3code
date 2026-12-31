@@ -43,6 +43,8 @@ pub enum Control {
     DispatchCommand { payload: Value },
     /// 发起任意一元 RPC（如 `server.updateSettings`）。
     RequestUnary { tag: &'static str, payload: Value },
+    /// 订阅/切换当前 provider 的认证状态流；`None` 取消订阅。
+    SubscribeProviderAuth(Option<String>),
 }
 
 /// 监管者句柄：UI 侧用它表达「当前在看哪个线程」以及发送命令。
@@ -64,6 +66,13 @@ impl SupervisorHandle {
     /// 发起一元 RPC；结果由 `ClientEvent::CommandResult` 回报。
     pub fn request_unary(&self, tag: &'static str, payload: Value) {
         let _ = self.control.send(Control::RequestUnary { tag, payload });
+    }
+
+    /// 订阅当前详情页 provider 的认证状态流。
+    pub fn subscribe_provider_auth(&self, instance_id: Option<String>) {
+        let _ = self
+            .control
+            .send(Control::SubscribeProviderAuth(instance_id));
     }
 }
 
@@ -88,6 +97,7 @@ fn run_with_control(
     let mut attempt = 0usize;
     let mut state = SupervisorState::new(config.cursor.clone());
     let mut thread_sub_id: Option<t3_protocol::RequestId>;
+    let mut provider_auth_instance: Option<String> = None;
 
     loop {
         let _ = tx.send(ClientEvent::State(RpcState::Connecting));
@@ -114,6 +124,18 @@ fn run_with_control(
         attempt = 0;
         state.on_reconnect();
         thread_sub_id = None;
+        let mut provider_auth_sub_id = if let Some(instance_id) = provider_auth_instance.as_deref()
+        {
+            match conn.subscribe_provider_auth(instance_id) {
+                Ok(id) => Some(id),
+                Err(e) => {
+                    let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
+                    None
+                }
+            }
+        } else {
+            None
+        };
 
         loop {
             // 先排空控制消息，避免频繁切换时漏掉最后一次选择。
@@ -130,6 +152,25 @@ fn run_with_control(
                     Control::RequestUnary { tag, payload } => {
                         if let Err(e) = conn.request_unary(tag, payload, None) {
                             let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
+                        }
+                    }
+                    Control::SubscribeProviderAuth(next) => {
+                        if next != provider_auth_instance {
+                            if let Some(old) = provider_auth_sub_id.take() {
+                                let _ = conn.interrupt(&old);
+                            }
+                            provider_auth_instance = next;
+                            provider_auth_sub_id = None;
+                            if let Some(instance_id) = provider_auth_instance.as_deref() {
+                                match conn.subscribe_provider_auth(instance_id) {
+                                    Ok(id) => provider_auth_sub_id = Some(id),
+                                    Err(e) => {
+                                        let _ = tx.send(ClientEvent::State(RpcState::Failed(
+                                            e.to_string(),
+                                        )));
+                                    }
+                                }
+                            }
                         }
                     }
                 }

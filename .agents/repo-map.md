@@ -43,7 +43,7 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `sidebar/mod.rs` | 左侧栏搜索、Projects 菜单入口、线程列表、拖拽宽度 rail | 过滤逻辑调用 `app::thread_visible` |
 | `sidebar/projects_menu.rs` | Projects 范围弹出菜单 | 与侧边栏 `sidebar-projects` 锚点对应 |
 | `settings/maintenance.rs` / `settings/background_activity.rs` | Settings → Maintenance：Updates（Provider update checks / Continue threads after restarts）、Background（Background activity 预设/Configure 弹窗、Keep awake while agents work）、Diagnostics（连接/版本/平台/host 真实数据） | 开关均通过 `server.updateSettings` patch 写回；写回仍依赖 `AppState.server_settings` |
-| `settings/providers/mod.rs` / `advanced.rs` | Settings → Agents → Providers 双栏列表与详情 + Advanced（自动更新 CLI、Provider health check interval 步进/Reset），读取 `ProviderSnapshot`，开关通过 `t3_client::supervisor::SupervisorHandle::request_unary("server.updateSettings")` 写回 | 对齐 t3code `ProviderSettingsPanel` / `ProviderInstanceRow`；暂不支持新增 provider、登录/安装、模型偏好编辑 |
+| `settings/providers/{mod,add_provider,authentication,environment,appearance,models,advanced}.rs` | Settings → Agents → Providers 双栏列表与详情；按 t3code 组件拆分：`AddProviderInstanceDialog`（`add_provider.rs`）、`ProviderAuthenticationSection`（`authentication.rs`）、`ProviderEnvironmentSection`（`environment.rs`）、`ProviderAppearanceSection`（`appearance.rs`）、`ProviderModelsSection`（`models.rs`）、Advanced（`advanced.rs`）；RPC 包括 `server.refreshProviders`、`providerInstanceMutation`、模型偏好 patch 与 `provider.auth.*` 订阅/操作 | 对齐 t3code `ProviderSettingsPanel` / `ProviderInstanceRow` 等组件；安装（`provider.install.*`）、Usage / Text generation、更多操作菜单尚未接入 |
 | `chat/mod.rs` / `chat/timeline.rs` / `chat/timeline_minimap.rs` / `chat/composer.rs` | 聊天统计行、居中聊天 lane、按 `TimelineRowKind` 分类渲染的 timeline、左侧轮次导航条（minimap）、消息输入与发送（`chat_view`） | 只读状态 + 回调修改；行 key 用稳定 `turn-item-{id}`；minimap 只在 lane 两侧 gutter ≥48pt 时显示，不对应 sidebar resize rail |
 | `chrome/mod.rs` / `chrome/titlebar.rs` / `chrome/right_panel.rs` | 共享窗口按钮/图标按钮/项目图标；标题栏；右面板 | 共用 `chrome` 内的唯一入口 |
 | `chrome/panel_resize.rs` | 面板分割线拖拽 rail 唯一构造（15px 命中区 + 3px 居中高亮条，`Cursor::ResizeEw`；由根视图 overlay 放置） | 中心必须等于 1px 分割线中心 `left + 0.5` |
@@ -70,8 +70,9 @@ docs/               上游源码研究、官方开发流程、UI 对齐评审清
 | `sidebar_width.rs` | 侧边栏默认/最小宽度、视口约束与拖拽折叠判断（t3code `threadSidebarWidth.ts`） |
 | `project.rs` | 项目图标配色 `PROJECT_ICON_COLORS`、`project_monogram`、`project_color_index` |
 | `timestamp.rs` | 线程行时间格式化 `format_thread_timestamp`（`locale` / `24-hour` / `12-hour`） |
-| `server_settings.rs` | Server settings 强类型子集 `ServerSettingsSnapshot`：`enableProviderUpdateChecks` / `autoUpdateProviders` / `continueThreadsAfterServerUpdate` / `keepAwakeWhileAgentsWork` / backgroundActivity 与 legacy 回退 |
+| `server_settings.rs` | Server settings 强类型子集 `ServerSettingsSnapshot`：`enableProviderUpdateChecks` / `autoUpdateProviders` / `continueThreadsAfterServerUpdate` / `keepAwakeWhileAgentsWork` / backgroundActivity / `favorites` / `providerModelPreferences` 与 legacy 回退 |
 | `provider.rs` | Provider settings 纯逻辑：`resolve_provider_instance_enabled` / `with_provider_enabled` / `toggle_provider_instance` 与 `derive_provider_rows`（状态摘要、名称、版本、模型列表，无 Rune） |
+| `provider_models.rs` | `ProviderModelsSection` 纯逻辑：收藏/可见/隐藏分组、modelOrder 排序、过滤阈值、批量隐藏、自定义模型 ID 校验与 display 合并（无 Rune/JSON） |
 | `timeline.rs` | 时间线行派生 `derive_timeline_rows` + `TimelineRowKind` / `TimelineRow`（分类、稳定行 id、流式状态、连续用户分组）与 minimap 索引 `derive_timeline_minimap_items` / rail 高度与标记位置计算（无 Rune） |
 
 ## aa_ui_rune（跨项目原语，位于 aa-stack）

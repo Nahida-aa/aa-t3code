@@ -4,15 +4,21 @@
 //! 与启用/关闭开关（通过 `server.updateSettings` 的 `providerInstanceMutation` 写回）。
 //! 新增 provider、登录/安装、模型偏好编辑等后续接入。
 
+mod add_provider;
 mod advanced;
 mod appearance;
+mod authentication;
+mod environment;
+mod models;
+
+pub(crate) use environment::EnvironmentDraftRow;
 
 use rune::tok::type_;
 use rune::{Color, El, TextEdit, Tx, col, el, icon, row, text};
 
 use crate::app::AppState;
 use crate::settings::primitives::{
-    ROW_DESC, ROW_TITLE, SECTION_TITLE, selection_color, settings_group, settings_page_container,
+    ROW_DESC, SECTION_TITLE, selection_color, settings_group, settings_page_container,
     settings_section, switch_el_default,
 };
 use crate::settings::send_settings_update;
@@ -55,17 +61,22 @@ fn provider_glyph(driver: &str) -> Option<&'static rune::Icon> {
     }
 }
 
-fn provider_title_icon(item: &ProviderRow, size: f32, p: &Palette) -> El {
-    let ink = if item.enabled {
+pub(super) fn provider_driver_icon(
+    driver: &str,
+    name: &str,
+    size: f32,
+    enabled: bool,
+    p: &Palette,
+) -> El {
+    let ink = if enabled {
         p.icon_muted
     } else {
         p.icon_muted.alpha(0.5)
     };
-    if let Some(glyph) = provider_glyph(&item.driver) {
+    if let Some(glyph) = provider_glyph(driver) {
         return icon(glyph, size).color(ink);
     }
-    let initial = item
-        .name
+    let initial = name
         .chars()
         .find(|ch| ch.is_alphanumeric())
         .map(|ch| ch.to_uppercase().to_string())
@@ -75,6 +86,10 @@ fn provider_title_icon(item: &ProviderRow, size: f32, p: &Palette) -> El {
             .font(theme::ui_font(type_::LABEL, false))
             .color(ink),
     )
+}
+
+fn provider_title_icon(item: &ProviderRow, size: f32, p: &Palette) -> El {
+    provider_driver_icon(&item.driver, &item.name, size, item.enabled, p)
 }
 
 pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
@@ -109,6 +124,7 @@ pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
         .child(list)
         .child(el().w(1.0).fill(p.divider))
         .child(detail);
+    add_provider::dialog(s, p, overlays);
     settings_page_container(
         "providers-page",
         col()
@@ -143,6 +159,27 @@ fn provider_refresh_action(s: &AppState, p: Palette) -> El {
                 .build(&k)
                 .key("providers-refresh"),
         )
+        .child(
+            row()
+                .key("providers-add")
+                .h(30.0)
+                .px(10.0)
+                .radius(8.0)
+                .border(1.0, p.input)
+                .fill(p.card)
+                .hover(p.hover)
+                .gap(6.0)
+                .items_center()
+                .role("button")
+                .label("Add provider")
+                .on_press(|s: &mut AppState, _: &mut Tx| add_provider::open(s))
+                .child(icon(&icons::PLUS_1, 14.0).color(p.fg))
+                .child(
+                    text("Add provider")
+                        .font(theme::ui_font(type_::LABEL, false))
+                        .color(p.fg),
+                ),
+        )
 }
 
 fn refresh_provider_status(s: &mut AppState) {
@@ -176,9 +213,38 @@ fn resolved_selected_provider(s: &AppState) -> Option<String> {
 pub(crate) fn select_provider_instance(s: &mut AppState, instance_id: &str) {
     if s.selected_provider_instance.as_deref() != Some(instance_id) {
         s.provider_accent_picker_open = false;
+        s.provider_model_filter.text.clear();
+        s.provider_model_filter.set_caret(0);
+        s.provider_model_add_open = false;
+        s.provider_model_add_slug.text.clear();
+        s.provider_model_add_slug.set_caret(0);
+        s.provider_model_add_error.clear();
     }
     s.selected_provider_instance = Some(instance_id.to_owned());
     sync_provider_display_name(s);
+    sync_provider_auth_subscription(s);
+    environment::sync_drafts(s);
+}
+
+pub(crate) fn sync_provider_environment(s: &mut AppState) {
+    environment::sync_drafts(s);
+}
+
+/// 当前 Providers 详情选中项变化时切换 `provider.auth.subscribe` 流。
+pub(crate) fn sync_provider_auth_subscription(s: &mut AppState) {
+    let desired =
+        if s.settings_open && s.settings_section == crate::settings::SettingsSection::Providers {
+            resolved_selected_provider(s)
+        } else {
+            None
+        };
+    if s.provider_auth_subscribed == desired {
+        return;
+    }
+    if let Some(handle) = &s.handle {
+        handle.subscribe_provider_auth(desired.clone());
+    }
+    s.provider_auth_subscribed = desired;
 }
 
 /// 选中 provider 或切换详情时同步 Display name 输入框；返回是否改写了输入内容。
@@ -421,44 +487,21 @@ fn provider_detail(s: &AppState, item: &ProviderRow, p: Palette, overlays: &mut 
         &format!("{} available", item.model_count),
         p,
     ));
+    let provider = s
+        .provider_snapshot
+        .providers
+        .iter()
+        .find(|provider| provider.instance_id == item.instance_id);
     detail = detail
         .child(settings_group(
             &format!("provider-meta-{}", item.instance_id),
             meta_rows,
             p,
         ))
-        .child(appearance::view(s, item, p, overlays));
-
-    if !item.models.is_empty() {
-        let mut model_rows = Vec::new();
-        for (idx, model) in item.models.iter().enumerate() {
-            model_rows.push(
-                row()
-                    .key(format!("provider-model-{}-{idx}", item.instance_id))
-                    .w_full()
-                    .px(16.0)
-                    .py(9.0)
-                    .child(
-                        text(model.clone())
-                            .font(theme::ui_font(ROW_TITLE, false))
-                            .color(p.fg)
-                            .selectable(true)
-                            .selection_color(selection_color(p)),
-                    ),
-            );
-        }
-        detail = detail
-            .child(
-                text("Models")
-                    .font(theme::ui_font(type_::LABEL, false))
-                    .color(p.muted),
-            )
-            .child(settings_group(
-                &format!("provider-models-{}", item.instance_id),
-                model_rows,
-                p,
-            ));
-    }
+        .child(authentication::view(s, item, provider, p))
+        .child(environment::view(s, item, p))
+        .child(appearance::view(s, item, p, overlays))
+        .child(models::view(s, item, p));
     detail
 }
 

@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::ServerConfig;
+use crate::provider_setup::ServerProviderSetup;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,6 +24,7 @@ pub struct ServerProviderAuth {
     pub label: Option<String>,
     pub email: Option<String>,
     pub endpoint: Option<String>,
+    pub can_logout: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -40,6 +42,25 @@ pub struct ServerProviderModel {
     pub is_default: bool,
     pub badge: Option<String>,
     pub notice: Option<String>,
+    pub capabilities: Option<Value>,
+}
+
+impl ServerProviderModel {
+    /// `capabilities.optionDescriptors` 是否提供推理强度控制。
+    pub fn has_reasoning_control(&self) -> bool {
+        self.capabilities
+            .as_ref()
+            .and_then(|capabilities| capabilities.get("optionDescriptors"))
+            .and_then(Value::as_array)
+            .is_some_and(|descriptors| {
+                descriptors.iter().any(|descriptor| {
+                    matches!(
+                        descriptor.get("id").and_then(Value::as_str),
+                        Some("reasoningEffort" | "effort" | "reasoning" | "thinking")
+                    )
+                })
+            })
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -66,6 +87,7 @@ pub struct ServerProvider {
     pub unavailable_reason: Option<String>,
     #[serde(default)]
     pub models: Vec<ServerProviderModel>,
+    pub setup: Option<ServerProviderSetup>,
 }
 
 /// `providerInstances` map entry；`extra` 保留未知字段以便 toggle 时无损写回。

@@ -3,10 +3,29 @@
 //! 对齐 t3code `ServerSettings`（`packages/contracts/src/settings.ts`）里的
 //! Maintenance / Providers Advanced 字段；未知设置仍留在原始 `ServerConfig.settings`。
 
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::ServerConfig;
 use crate::background_activity::{BackgroundActivitySettings, parse_optional_millis};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelFavorite {
+    pub provider: String,
+    pub model: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderModelPreferences {
+    #[serde(default)]
+    pub hidden_models: Vec<String>,
+    #[serde(default)]
+    pub model_order: Vec<String>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServerSettingsSnapshot {
@@ -21,6 +40,8 @@ pub struct ServerSettingsSnapshot {
     pub background_activity: BackgroundActivitySettings,
     pub legacy_background_activity_profile: Option<String>,
     pub legacy_provider_health_refresh_interval_ms: Option<u64>,
+    pub favorites: Vec<ModelFavorite>,
+    pub provider_model_preferences: BTreeMap<String, ProviderModelPreferences>,
 }
 
 impl Default for ServerSettingsSnapshot {
@@ -33,6 +54,8 @@ impl Default for ServerSettingsSnapshot {
             background_activity: BackgroundActivitySettings::default(),
             legacy_background_activity_profile: None,
             legacy_provider_health_refresh_interval_ms: None,
+            favorites: Vec::new(),
+            provider_model_preferences: BTreeMap::new(),
         }
     }
 }
@@ -75,6 +98,19 @@ impl ServerSettingsSnapshot {
         snapshot.legacy_provider_health_refresh_interval_ms = settings
             .and_then(|settings| settings.get("providerHealthRefreshInterval"))
             .and_then(|value| parse_optional_millis(Some(value)));
+        if let Some(favorites) = settings.and_then(|settings| settings.get("favorites"))
+            && let Ok(parsed) = serde_json::from_value::<Vec<ModelFavorite>>(favorites.clone())
+        {
+            snapshot.favorites = parsed;
+        }
+        if let Some(preferences) =
+            settings.and_then(|settings| settings.get("providerModelPreferences"))
+            && let Ok(parsed) = serde_json::from_value::<BTreeMap<String, ProviderModelPreferences>>(
+                preferences.clone(),
+            )
+        {
+            snapshot.provider_model_preferences = parsed;
+        }
         snapshot
     }
 }
@@ -132,6 +168,38 @@ mod tests {
                 .provider_health_refresh_interval,
             Some(60_000)
         );
+    }
+
+    #[test]
+    fn parses_provider_model_preferences_and_favorites() {
+        let snapshot = ServerSettingsSnapshot::from_config(&config_with_settings(
+            serde_json::json!({
+                "favorites": [
+                    { "provider": "codex", "model": "gpt-5.4" },
+                    { "provider": "codex", "model": "gpt-5.4-mini" }
+                ],
+                "providerModelPreferences": {
+                    "codex": { "hiddenModels": ["gpt-5.4-mini"], "modelOrder": ["gpt-5.4-mini", "gpt-5.4"] }
+                }
+            }),
+        ));
+        assert_eq!(snapshot.favorites.len(), 2);
+        assert_eq!(snapshot.favorites[0].provider, "codex");
+        assert_eq!(snapshot.favorites[1].model, "gpt-5.4-mini");
+        let codex = &snapshot.provider_model_preferences["codex"];
+        assert_eq!(codex.hidden_models, ["gpt-5.4-mini"]);
+        assert_eq!(codex.model_order, ["gpt-5.4-mini", "gpt-5.4"]);
+    }
+
+    #[test]
+    fn malformed_model_preferences_fall_back_to_empty() {
+        let snapshot =
+            ServerSettingsSnapshot::from_config(&config_with_settings(serde_json::json!({
+                "favorites": "bad",
+                "providerModelPreferences": { "codex": "bad" }
+            })));
+        assert!(snapshot.favorites.is_empty());
+        assert!(snapshot.provider_model_preferences.is_empty());
     }
 
     #[test]

@@ -11,6 +11,10 @@ pub const DISPATCH_COMMAND: &str = "orchestration.dispatchCommand";
 pub const UPDATE_SETTINGS: &str = "server.updateSettings";
 /// 刷新 provider 状态 / 模型 / 凭据（对齐 t3code `server.refreshProviders`）。
 pub const REFRESH_PROVIDERS: &str = "server.refreshProviders";
+pub const PROVIDER_AUTH_SUBSCRIBE: &str = "provider.auth.subscribe";
+pub const START_PROVIDER_AUTH: &str = "provider.auth.start";
+pub const LOGOUT_PROVIDER_AUTH: &str = "provider.auth.logout";
+pub const CANCEL_PROVIDER_AUTH: &str = "provider.auth.cancel";
 
 /// 生成一个 UUID v4 风格的 `commandId`（无需额外依赖）。
 pub fn new_command_id() -> String {

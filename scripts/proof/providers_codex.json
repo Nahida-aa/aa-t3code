@@ -1,0 +1,13 @@
+[
+  {"t": 0.50, "type": "wait", "key": "providers-page", "wait_s": 30.0},
+  {"t": 0.70, "type": "tap", "key": "provider-row-codex"},
+  {"t": 0.90, "type": "wait", "key": "provider-detail-codex", "wait_s": 5.0},
+  {"t": 1.05, "type": "scroll", "dx": 0, "dy": -700, "x": 800, "y": 450, "dur": 0.2},
+  {"t": 1.40, "type": "wait", "key": "provider-model-favorite-codex-gpt-5.4", "wait_s": 5.0},
+  {"t": 1.55, "type": "tap", "key": "provider-model-favorite-codex-gpt-5.4"},
+  {"t": 1.75, "type": "wait", "key": "provider-model-group-codex-Favorite", "wait_s": 5.0},
+  {"t": 1.90, "type": "scroll", "dx": 0, "dy": 900, "x": 800, "y": 450, "dur": 0.2},
+  {"t": 2.25, "type": "wait", "key": "providers-add", "wait_s": 5.0},
+  {"t": 2.40, "type": "tap", "key": "providers-add"},
+  {"t": 2.60, "type": "wait", "key": "provider-add-dialog-layer", "wait_s": 5.0}
+]

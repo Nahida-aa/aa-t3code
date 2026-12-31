@@ -20,7 +20,7 @@ use t3_protocol::ws_url;
 
 use crate::prefs::{self, UiPrefs};
 use crate::settings;
-use crate::settings::{ConnectLaunch, EnvironmentsView, ServerInfo, SettingsSection};
+use crate::settings::{ConnectLaunch, EnvironmentsView, ServerInfo, SettingsNavSection};
 use t3_shared::sidebar_width::clamp_sidebar_width;
 use t3_shared::thread_status::{
     ThreadListStatus, ThreadStatusBadge, format_working_duration_label,
@@ -130,7 +130,7 @@ pub struct AppState {
     /// Projects 按钮的弹出菜单是否打开。
     pub(crate) projects_menu_open: bool,
     pub(crate) settings_open: bool,
-    pub(crate) settings_section: SettingsSection,
+    pub(crate) settings_section: SettingsNavSection,
     pub(crate) settings_search: TextEdit,
     /// t3code `LocalEnvironmentSetting` 的开关状态（`This app` 设置区块）。
     pub(crate) local_environment_enabled: bool,
@@ -775,7 +775,7 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
     }
     s.rx = Some(rx);
     changed |= update_sidebar_clocks(s, now_ms());
-    if s.settings_open && s.settings_section == crate::settings::SettingsSection::Providers {
+    if s.settings_open && s.settings_section == crate::settings::SettingsNavSection::Providers {
         changed |= crate::settings::sync_provider_display_name(s);
         crate::settings::sync_provider_auth_subscription(s);
         crate::settings::sync_provider_environment(s);
@@ -1017,7 +1017,7 @@ fn scene_provider_demo(s: &mut AppState) {
     s.threads.clear();
     s.selected_thread = None;
     s.settings_open = true;
-    s.settings_section = crate::settings::SettingsSection::Providers;
+    s.settings_section = crate::settings::SettingsNavSection::Providers;
     s.selected_provider_instance = Some("codex".into());
     s.providers_refreshing = false;
     s.provider_display_name_for = None;
@@ -1130,7 +1130,7 @@ fn scene_maintenance_demo(s: &mut AppState) {
     s.threads.clear();
     s.selected_thread = None;
     s.settings_open = true;
-    s.settings_section = crate::settings::SettingsSection::Maintenance;
+    s.settings_section = crate::settings::SettingsNavSection::Maintenance;
     s.server_info = crate::settings::ServerInfo {
         label: "Local".into(),
         environment_id: "local".into(),
@@ -1470,13 +1470,13 @@ mod tests {
         let mut s = empty_state();
         settings::open(&mut s);
         assert!(s.settings_open);
-        assert_eq!(s.settings_section, SettingsSection::General);
-        s.settings_section = SettingsSection::About;
+        assert_eq!(s.settings_section, SettingsNavSection::General);
+        s.settings_section = SettingsNavSection::About;
         s.settings_search.text = "theme".into();
         settings::close(&mut s);
         assert!(!s.settings_open);
         assert!(s.settings_search.text.is_empty());
         settings::open(&mut s);
-        assert_eq!(s.settings_section, SettingsSection::General);
+        assert_eq!(s.settings_section, SettingsNavSection::General);
     }
 }

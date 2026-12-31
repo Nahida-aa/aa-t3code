@@ -14,6 +14,7 @@ use t3_contracts::server_settings::ServerSettingsPatch;
 use t3_shared::chat_settings::{composer_model_label, composer_model_options};
 
 use crate::app::AppState;
+use crate::provider_icon::composer_provider_icon;
 use crate::settings::send_settings_update;
 use crate::theme;
 
@@ -62,7 +63,45 @@ fn attach_button(p: theme::Palette) -> El {
         })
 }
 
-/// 上游 `ComposerModelPicker` 触发器：`ComposerControl size="sm"`（h-7、px-2、模型名 + 下拉箭头）。
+/// 从乐观选中的模型名或 server 设置中解析当前 provider 的 `instanceId`。
+fn resolve_active_instance_id<'a>(
+    override_label: Option<&str>,
+    options: &'a [t3_shared::chat_settings::ComposerModelOption],
+    settings: Option<&'a serde_json::Value>,
+) -> Option<&'a str> {
+    if let Some(label) = override_label
+        && let Some(option) = options.iter().find(|option| option.label == label)
+    {
+        return Some(&option.instance_id);
+    }
+    settings
+        .and_then(|settings| settings.get("textGenerationModelSelection"))
+        .and_then(|selection| {
+            selection
+                .get("instanceId")
+                .and_then(serde_json::Value::as_str)
+                .or_else(|| selection.as_str())
+        })
+}
+
+/// 当前 `textGenerationModelSelection` 对应的 provider（对齐上游 `activeEntry`）。
+/// 优先用乐观选中的模型名反查 `instanceId`，使图标在 server 配置快照回传前即显示。
+fn active_provider(s: &AppState) -> Option<&t3_contracts::provider::ServerProvider> {
+    let options = composer_model_options(&s.provider_snapshot);
+    let settings = s
+        .env_server_configs
+        .values()
+        .find_map(|config| config.settings.as_ref());
+    let instance_id =
+        resolve_active_instance_id(s.composer_model_override.as_deref(), &options, settings)?;
+    s.provider_snapshot
+        .providers
+        .iter()
+        .find(|provider| provider.instance_id == instance_id)
+}
+
+/// 上游 `ComposerModelPicker` 触发器：`ComposerControl size="sm"`（h-7、px-2、
+/// 16pt 圆形 provider 图标 + 模型名 + 下拉箭头，对齐 `ProviderModelPicker`）。
 fn model_button(s: &AppState, p: theme::Palette) -> El {
     let settings = s
         .env_server_configs
@@ -72,12 +111,23 @@ fn model_button(s: &AppState, p: theme::Palette) -> El {
         .composer_model_override
         .clone()
         .unwrap_or_else(|| composer_model_label(settings));
+    let provider_icon = active_provider(s).map(|provider| {
+        composer_provider_icon(
+            &provider.driver,
+            provider
+                .display_name
+                .as_deref()
+                .unwrap_or(&provider.instance_id),
+            provider.accent_color.as_deref(),
+            &p,
+        )
+    });
     let label_color = if s.composer_model_picker_open {
         p.fg
     } else {
         p.fg.alpha(0.80)
     };
-    row()
+    let mut button = row()
         .key("composer-model-picker")
         .h(CONTROL_H)
         .shrink()
@@ -89,7 +139,11 @@ fn model_button(s: &AppState, p: theme::Palette) -> El {
         .label(label.clone())
         .selection_enabled(false)
         .cursor(Cursor::Pointer)
-        .hover_fill(p.hover)
+        .hover_fill(p.hover);
+    if let Some(provider_icon) = provider_icon {
+        button = button.child(provider_icon);
+    }
+    button
         .child(
             text(label.clone())
                 .font(TextStyle::new(MODEL_FONT_SIZE, 500.0))
@@ -120,8 +174,8 @@ pub(super) fn composer_footer(s: &AppState, theme: &theme::Theme) -> El {
                 .items_center()
                 .justify_end()
                 .gap(8.0)
-                .child(voice_button(s, p))
                 .child(model_button(s, p))
+                .child(voice_button(s, p))
                 .child(primary_action(s, theme)),
         )
 }
@@ -183,4 +237,49 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &crate::theme::Theme, laye
             s.composer_model_picker_open = false;
         })
         .build(&kit, layer);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use t3_shared::chat_settings::ComposerModelOption;
+
+    fn options() -> Vec<ComposerModelOption> {
+        vec![
+            ComposerModelOption {
+                instance_id: "codex".into(),
+                model: "gpt-5.3-codex".into(),
+                label: "gpt-5.3-codex".into(),
+            },
+            ComposerModelOption {
+                instance_id: "pi".into(),
+                model: "aimock/mock".into(),
+                label: "Mock".into(),
+            },
+        ]
+    }
+
+    #[test]
+    fn active_provider_prefers_composer_override_then_server_selection() {
+        let options = options();
+        assert_eq!(
+            resolve_active_instance_id(Some("Mock"), &options, None),
+            Some("pi")
+        );
+        let settings = serde_json::json!({
+            "textGenerationModelSelection": { "instanceId": "codex", "model": "gpt-5.3-codex" }
+        });
+        assert_eq!(
+            resolve_active_instance_id(None, &options, Some(&settings)),
+            Some("codex")
+        );
+        assert_eq!(
+            resolve_active_instance_id(Some("Mock"), &options, Some(&settings)),
+            Some("pi")
+        );
+        assert_eq!(
+            resolve_active_instance_id(None, &options, Some(&serde_json::json!({}))),
+            None
+        );
+    }
 }

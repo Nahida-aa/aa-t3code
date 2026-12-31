@@ -15,6 +15,8 @@ pub(crate) use self::providers::environment_variables::EnvironmentDraftRow;
 use rune::tok::type_;
 use rune::{Color, El, TextEdit, Tx, col, el, icon, row, text};
 
+use aa_ui_rune::icons;
+
 use crate::app::AppState;
 use crate::settings::primitives::{
     ROW_DESC, SECTION_TITLE, SettingsSection, selection_color, settings_group,
@@ -22,7 +24,6 @@ use crate::settings::primitives::{
 };
 use crate::settings::send_settings_update;
 use crate::theme::{self, Palette};
-use aa_ui_rune::icons;
 use rune_kit::{ControlSize, Switch};
 use t3_shared::provider::{
     ProviderRow, ProviderStatusTone, derive_provider_rows, toggle_provider_instance,
@@ -37,56 +38,7 @@ fn tone_color(tone: ProviderStatusTone, p: &Palette) -> Color {
     }
 }
 
-/// 对齐 t3code `ProviderInstanceIcon` 的 driver → 品牌图标映射；未知 driver 回退 initials。
-fn provider_glyph(driver: &str) -> Option<&'static rune::Icon> {
-    match driver {
-        "codex" | "openai" => Some(&icons::AI_OPEN_AI),
-        "claudeAgent" => Some(&icons::AI_CLAUDE),
-        "anthropic" => Some(&icons::AI_ANTHROPIC),
-        "openrouter" => Some(&icons::AI_OPEN_ROUTER),
-        "ollama" => Some(&icons::AI_OLLAMA),
-        "githubCopilot" => Some(&icons::COPILOT),
-        "gemini" => Some(&icons::AI_GEMINI),
-        "google" => Some(&icons::AI_GOOGLE),
-        "xai" | "grok" => Some(&icons::AI_X_AI),
-        "mistral" => Some(&icons::AI_MISTRAL),
-        "deepseek" => Some(&icons::AI_DEEP_SEEK),
-        "opencode" => Some(&icons::AI_OPEN_CODE),
-        "zed" => Some(&icons::AI_ZED),
-        "llamaCpp" => Some(&icons::AI_LLAMA_CPP),
-        "lmStudio" => Some(&icons::AI_LM_STUDIO),
-        "bedrock" => Some(&icons::AI_BEDROCK),
-        "openaiCompatible" => Some(&icons::AI_OPEN_AI_COMPAT),
-        _ => None,
-    }
-}
-
-pub(super) fn provider_driver_icon(
-    driver: &str,
-    name: &str,
-    size: f32,
-    enabled: bool,
-    p: &Palette,
-) -> El {
-    let ink = if enabled {
-        p.icon_muted
-    } else {
-        p.icon_muted.alpha(0.5)
-    };
-    if let Some(glyph) = provider_glyph(driver) {
-        return icon(glyph, size).color(ink);
-    }
-    let initial = name
-        .chars()
-        .find(|ch| ch.is_alphanumeric())
-        .map(|ch| ch.to_uppercase().to_string())
-        .unwrap_or_else(|| "?".into());
-    el().w(size).h(size).center().child(
-        text(initial)
-            .font(theme::ui_font(type_::LABEL, false))
-            .color(ink),
-    )
-}
+pub(super) use crate::provider_icon::provider_driver_icon;
 
 fn provider_title_icon(item: &ProviderRow, size: f32, p: &Palette) -> El {
     provider_driver_icon(&item.driver, &item.name, size, item.enabled, p)
@@ -554,31 +506,6 @@ fn toggle_provider(s: &mut AppState, instance_id: &str, driver: &str, enabled: b
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn provider_glyph_maps_known_drivers_and_falls_back_for_unknown() {
-        assert_eq!(
-            provider_glyph("codex").map(|icon| icon.name),
-            Some("ai_open_ai")
-        );
-        assert_eq!(
-            provider_glyph("claudeAgent").map(|icon| icon.name),
-            Some("ai_claude")
-        );
-        assert_eq!(
-            provider_glyph("openrouter").map(|icon| icon.name),
-            Some("ai_open_router")
-        );
-        assert_eq!(
-            provider_glyph("ollama").map(|icon| icon.name),
-            Some("ai_ollama")
-        );
-        assert_eq!(
-            provider_glyph("githubCopilot").map(|icon| icon.name),
-            Some("copilot")
-        );
-        assert!(provider_glyph("unknown-driver").is_none());
-    }
 
     #[test]
     fn parses_refreshed_providers_payload_and_errors() {

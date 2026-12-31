@@ -1587,3 +1587,14 @@
       `FaceInfo::{families, monospaced}`），不依赖 rune 的 `#[doc(hidden)]`
       `rune_text_fonts::fonts::system_fonts`。结论写入
       `docs/t3code/settings/appearance/{components,todo}.md` §3.1。
+
+- [x] Composer 底部控件顺序与模型选择器 provider 图标对齐（2027-01-01）：
+      用户指出 voice 图标应在模型选择器右侧，且模型选择器应显示 agent 提供商图标。
+      按上游 `ChatComposer.tsx:5661-5696`（`ComposerControls` 在前，
+      `ComposerFooterPrimaryActions` 的 `speechControls` 在后）调整为
+      `模型选择器 → voice → 发送按钮`；按 `ProviderModelPicker.tsx:549-590`
+      在触发器内渲染 16pt 圆形 `ProviderInstanceIcon`（driver 品牌图标 + `accentColor`）。
+      driver → 图标映射从 `settings::providers` 抽到唯一入口 `t3_ui::provider_icon`，
+      两处复用；当前 provider 由乐观选中模型名反查 `instanceId`（不等 server 配置快照回传），
+      未选中具体模型时与上游一致显示 `Automatic` 且无图标。
+      新增 `composer_model_picker_select` proof 与底部顺序/provider 图标断言。

@@ -13,6 +13,7 @@ pub mod chat;
 pub mod chrome;
 pub use t3_shared::prefs;
 pub mod project_tile;
+pub(crate) mod provider_icon;
 pub mod settings;
 pub mod shared;
 pub mod sidebar;

@@ -27,6 +27,7 @@ def main() -> int:
     composer_send_enabled = "--composer-send-enabled" in sys.argv[1:]
     composer_model_picker = "--composer-model-picker" in sys.argv[1:]
     composer_voice = "--composer-voice" in sys.argv[1:]
+    composer_model_picker_select = "--composer-model-picker-select" in sys.argv[1:]
     settings_voice = "--settings-voice" in sys.argv[1:]
     projects_menu = "--projects-menu" in sys.argv[1:]
     labs = "--labs" in sys.argv[1:]
@@ -619,6 +620,15 @@ def main() -> int:
             "Composer 缺少上游 Start voice input 按钮",
         )
         check(
+            "composer-model-picker" in by_key
+            and "composer-voice" in by_key
+            and "send" in by_key
+            and by_key["composer-model-picker"]["rect"][0]
+            < by_key["composer-voice"]["rect"][0]
+            < by_key["send"]["rect"][0],
+            "Composer 底部顺序应为 模型选择器 → voice → 发送按钮（对齐 ComposerFooterPrimaryActions）",
+        )
+        check(
             composer is not None
             and abs(composer["rect"][3] - 54.0) < 0.5
             and abs(composer.get("textStyle", {}).get("lineHeight", 0.0) - 22.75) < 0.1,
@@ -986,6 +996,19 @@ def main() -> int:
         check(
             any(k.startswith("composer-model-picker-menu-option-") for k in by_key),
             "模型选择器弹层缺少模型选项",
+        )
+    if composer_model_picker_select:
+        check(
+            "composer-provider-icon" in by_key
+            and by_key["composer-provider-icon"].get("rect", [0, 0, 0, 0])[2:] == [16.0, 16.0],
+            "选中模型后触发器应显示 16pt 圆形 agent 提供商图标（ProviderInstanceIcon）",
+        )
+        check(
+            "composer-model-picker" in by_key
+            and "composer-provider-icon" in by_key
+            and by_key["composer-provider-icon"]["rect"][0]
+            >= by_key["composer-model-picker"]["rect"][0],
+            "提供商图标应在模型选择器内部",
         )
     if composer_voice:
         check(

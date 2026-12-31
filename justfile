@@ -79,6 +79,7 @@ proof_cases := " \
     draft_hero_project_picker:draft_hero_project_picker:--draft-hero-project-picker \
     composer_send_enabled:composer_send_enabled:--composer-send-enabled \
     composer_model_picker:composer_model_picker:--composer-model-picker \
+    composer_model_picker_select:composer_model_picker_select:--composer-model-picker-select \
     composer_voice:composer_voice:--composer-voice \
     settings_voice:settings_voice:--settings-voice \
     projects_menu:projects_menu:--projects-menu \

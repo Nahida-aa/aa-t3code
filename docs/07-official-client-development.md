@@ -1044,3 +1044,25 @@
         的 `data-checked:bg-foreground/[0.08]`：由 `MenuItem::radio` 改为
         `MenuItem::selected` + `Menu::selected_fill(p.fg.alpha(0.08))`，只显示背景色，
         不渲染 radio 圆点；proof 断言不再出现 `menuitemradio`。
+
+- [x] `EnvironmentMachineIcon` 构建器化与上游默认值/Linux 图标修正（2026-12-31）：
+      - `shared/environment_machine_icon.rs` 改为 `EnvironmentMachineIcon::new(kind)` +
+        `.size(f32)`（默认 14pt，对齐 `rune::icon` 的尺寸必填语义）+
+        `.color(Color)`（默认取 `theme::kit(&p).c.icon_muted`）+ `.build(&Kit)`，
+        与 `rune-kit` 构建器约定一致；侧边栏与 `Icon` 菜单项均改用构建器。
+      - 上游 `resolveEnvironmentMachineKind`（`packages/contracts/src/server.ts:1350`）
+        缺省值是 `"server"`，不是 `Desktop`；`EnvironmentKind::default()` 与
+        `resolve_environment_machine_kind` 回退值改为 `Server`。
+      - 上游 `LinuxIcon`（`apps/web/src/components/Icons.tsx:69`）是实心 Tux 企鹅，
+        `aa_ui_rune::icons::LINUX` 是描边款；在共享模块中直接定义上游 SVG 的
+        `LINUX_TUX` 静态图标，使 `Linux/WSL` 与 t3code 一致。
+
+- [x] 补充 Settings → Environments 的对照文档（2026-12-31）：
+      `docs/t3code/settings/environments/{components,capabilities,data-model,todo}.md`，
+      按 t3code 源码梳理页面区块与各组件（This app / Environments 标题栏与 Map-List /
+      SavedBackendListRow 复合副标题与 Routes-Permissions / 移除确认与 T3 Connect 弹窗 /
+      CloudRemoteEnvironmentRows / EnvironmentsMap 与 FleetDetails / Add-Rename 模态 /
+      EnvironmentRoutesList / LinkedEnvironmentsSettings / Load balancing / Pull request
+      routing / ServerUpdatesAction）细节，记录服务端 capability 与本地/账号能力门控、
+      连接目录/目标/档案/凭据/路线/呈现/FleetGraph/PeerLink/CloudLink 数据模型，
+      并列出当前 Rust 实现的模型缺口、分阶段实施顺序与待确认设计点。

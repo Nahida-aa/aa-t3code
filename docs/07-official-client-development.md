@@ -1167,3 +1167,8 @@
       - 验证：`just check` 与全量 `just prove` 通过；providers demo 场景补显式 cursor
         instance 以匹配上游 `deriveProviderInstanceRows` 的默认关闭 driver 规则。
       下一步按 `docs/t3code/settings/providers/todo.md` §2 逐组件对齐 UI。
+
+- [x] 补充 `docs/t3code/chat/` 组件文档（2026-12-31）：新增 `components.md`（`chat_view` 外壳与
+      lane 宽度、`t3_shared::timeline` 行派生、`timeline` 11 类行样式、`timeline_minimap` 几何与
+      48pt 阈值、`composer` 发送路径、proof 覆盖）与 `todo.md`（已完成、待对齐、明确不实现三段），
+      并同步 `docs/README.md` 与 `.agents/repo-map.md`。仅补文档，无代码行为改动。

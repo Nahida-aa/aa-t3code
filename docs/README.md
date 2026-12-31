@@ -19,6 +19,7 @@
 
 各页面的上游组件拆解与对齐清单在 [t3code/](./t3code/)（如
 [titlebar/](./t3code/titlebar/components.md)、[sidebar/todo.md](./t3code/sidebar/todo.md)、
+[chat/](./t3code/chat/components.md)、
 [settings/sharing_access/](./t3code/settings/sharing_access/components.md)、
 [settings/environments/](./t3code/settings/environments/components.md)、
 [settings/providers/](./t3code/settings/providers/components.md)、

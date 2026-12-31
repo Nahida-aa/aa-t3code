@@ -690,10 +690,6 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
                     http_base_url: t3_protocol::http_base_url(&s.server_url),
                 });
                 s.environment_label = Some(config.environment.label.clone());
-                if s.env_catalog.targets.len() == 1 {
-                    s.env_catalog
-                        .set_pinned(&config.environment.environment_id, true);
-                }
                 persist_env_catalog(s);
                 s.status = format!(
                     "已连接 · {} · server {}",

@@ -792,7 +792,8 @@ mod tests {
                 Some("mac-studio"),
             ]
         );
-        assert_eq!(EnvironmentKind::Desktop.icon().name, "machine_desktop");
+        assert_eq!(EnvironmentKind::Desktop.icon().name, "monitor");
+        assert_eq!(EnvironmentKind::Laptop.icon().name, "laptop");
         assert_eq!(EnvironmentKind::MacStudio.icon().name, "machine_mac_studio");
         assert_eq!(
             parse_machine_kind(Some(&serde_json::json!("linux"))),

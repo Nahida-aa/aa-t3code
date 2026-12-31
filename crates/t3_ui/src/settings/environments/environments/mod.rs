@@ -56,11 +56,11 @@ impl EnvironmentKind {
     pub(crate) fn icon(self) -> &'static rune::Icon {
         match self {
             Self::Client => &icons::APP_WINDOW,
-            Self::Server => &icons::MACHINE_SERVER,
-            Self::Cloud => &icons::MACHINE_CLOUD,
+            Self::Server => &icons::SERVER,
+            Self::Cloud => &icons::CLOUD,
             Self::Linux => &icons::LINUX,
-            Self::Desktop => &icons::MACHINE_DESKTOP,
-            Self::Laptop => &icons::MACHINE_LAPTOP,
+            Self::Desktop => &icons::MONITOR,
+            Self::Laptop => &icons::LAPTOP,
             Self::MacMini => &icons::MACHINE_MAC_MINI,
             Self::MacStudio => &icons::MACHINE_MAC_STUDIO,
         }

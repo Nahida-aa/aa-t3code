@@ -56,7 +56,8 @@
 
 - [x] **标题与图标**：环境 label（无则 `This machine`）+ `EnvironmentMachineIcon`（16pt）。
 - [x] **`More actions for this machine` 按钮**：`ghost-muted` `size="icon-xs"` + 14pt `EllipsisIcon`。
-- [x] **菜单 3 项**：`Pin`/`Unpin`、`Icon`（`EnvironmentIconMenu` 子菜单）、`Rename…`。
+- [x] **菜单 3 项**：`Pin`/`Unpin`（默认 `Pin`，`pinnedEnvironmentIds` 初始为空）、
+      `Icon`（`EnvironmentIconMenu` 子菜单）、`Rename…`。
 - [x] **`Icon` 子菜单**：`ENVIRONMENT_MACHINE_KINDS` 7 项单选/图标/标签/`detected` 或 `default`
       后缀；选择写 `updateSettings({ environmentIcon: next === detected ? null : next })`。
 - [x] **`Version` 行**：`[serverVersion, displayUrl].filter(Boolean).join(" · ") || "Loading…"`，

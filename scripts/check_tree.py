@@ -816,11 +816,7 @@ def main() -> int:
         check("access-machine-menu-menu" in by_key, "Sharing & access 机器菜单未打开")
         check("access-machine-menu-option-icon" in by_key, "机器菜单缺少 Icon")
         check("access-machine-menu-option-rename" in by_key, "机器菜单缺少 Rename…")
-        check(
-            "access-machine-menu-option-pin" in by_key
-            or "access-machine-menu-option-unpin" in by_key,
-            "机器菜单缺少 Pin/Unpin",
-        )
+        check("access-machine-menu-option-pin" in by_key, "机器菜单默认应显示 Pin")
         version_texts = [
             e.get("text", "")
             for e in elements

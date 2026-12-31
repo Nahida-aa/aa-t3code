@@ -1011,3 +1011,15 @@
       - `SettingsMenu::MachineMore` 收敛为 `{ icon_open: bool }`（无需 anchor，菜单锚定
         自身 trigger）；新增 `sharing_access_machine_icon_menu` proof 场景与
         `check_tree.py` 的 3 项菜单 + 7 项子菜单 + Version `displayUrl` 断言。
+
+- [x] 修正 Pin 默认状态与机器图标（2026-12-31）：
+      - 上游 `storageDocument.ts:59` 的 `pinnedEnvironmentIds: []`、`presentation.ts:290`
+        的 `entry.pinned === true`，新连接默认未 pin，因此 `ConnectionsSettings.tsx:1225-1228`
+        默认显示 `Pin`。此前 `app::poll` 与 `add_environment_dialog` 自造的「首个环境自动 pin」
+        无上游依据，导致默认显示 `Unpin`；已移除两处自动 pin，菜单默认显示 `Pin`。
+      - `EnvironmentKind::icon` 对齐上游 `ICON_BY_KIND`：server/cloud/linux/desktop/laptop
+        用 lucide 对应图标 `SERVER` / `CLOUD` / `LINUX` / `MONITOR` / `LAPTOP`，
+        只有上游自定义的 `mac-mini` / `mac-studio` 用 `MACHINE_MAC_MINI` / `MACHINE_MAC_STUDIO`；
+        此前把 laptop 换成旧版 `MACHINE_LAPTOP` 导致形状与 t3code 不一致，已改回 `LAPTOP`。
+      - `check_tree.py` 的 `--sharing-access-machine-menu` 改为断言默认 `option-pin`；
+        `settings/mod.rs` 单测同步断言 `Desktop = monitor`、`Laptop = laptop`。

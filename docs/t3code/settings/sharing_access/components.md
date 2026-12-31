@@ -183,6 +183,8 @@ section id `access-settings`，**仅 `environments.length > 0` 时渲染**（`:1
   按钮（`variant="ghost-muted" size="icon-xs"` + `EllipsisIcon size-3.5`，即 22×22pt、14pt 图标）。
 - `More actions for this machine` 菜单有 **3 项**（`:1205-1240`）：
   1. `Pin` / `Unpin`（仅 `accessEnvironment` 存在时），带 `PinIcon` / `PinOffIcon`；
+     `accessEnvironment.pinned` 来自 `entry.pinned === true`（`presentation.ts:290`），
+     `pinnedEnvironmentIds` 默认 `[]`（`storageDocument.ts:59`），因此新连接默认显示 `Pin`；
   2. `<EnvironmentIconMenu environmentId={accessEnvironmentId} serverConfig={accessServerConfig} />`
      （`EnvironmentIconPicker.tsx:27-88`）：`MenuSub`，trigger 为 `EnvironmentMachineIcon` + `Icon`，
      子菜单是 `MenuRadioGroup`，覆盖 `ENVIRONMENT_MACHINE_KINDS` 顺序

@@ -26,6 +26,11 @@
     "key": "env-row-0-pin"
   },
   {
+    "t": 2.0,
+    "type": "tap",
+    "key": "env-row-0-pin"
+  },
+  {
     "t": 3.4,
     "type": "tap",
     "key": "env-pr-routing-header"

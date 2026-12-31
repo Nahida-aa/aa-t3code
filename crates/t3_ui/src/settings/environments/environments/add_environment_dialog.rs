@@ -46,15 +46,11 @@ fn submit(s: &mut AppState) {
     };
     match t3_client::onboarding::pair_remote_host(&host, &pairing_code) {
         Ok(result) => {
-            let is_first = s.env_catalog.targets.is_empty();
             s.env_catalog.upsert_target(StoredTarget {
                 environment_id: result.environment_id.clone(),
                 label: result.label,
                 http_base_url: result.http_base_url,
             });
-            if is_first {
-                s.env_catalog.set_pinned(&result.environment_id, true);
-            }
             persist_env_catalog(s);
             close(s);
         }

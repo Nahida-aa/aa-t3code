@@ -48,6 +48,10 @@ const PREVIEW_RADIUS: f32 = 12.0;
 const PREVIEW_PADDING: f32 = 12.0;
 const PREVIEW_GLASS_BLUR: f32 = 12.0;
 const PREVIEW_GLASS_OPACITY: f32 = 0.8;
+/// 气泡单行时约 41.5pt 高，上游 `-translate-y-1/2` 按自身高度居中。
+const PREVIEW_HALF_HEIGHT: f32 = 20.75;
+/// 上游 `chat-view` 的 `px(12)`：painted 层从主列左缘起算，需抵消 gutter 的左侧内边距。
+const CHAT_PAD: f32 = 12.0;
 
 /// minimap 的交互状态，按当前可见轮次与指针位置驱动。
 #[derive(Default)]
@@ -136,24 +140,24 @@ pub(crate) fn timeline_minimap(
     let next_item = items.get(current_idx + 1);
     let show_nav = hit_width >= NAVIGATION_REACH;
 
-    // 上游 `left-1 -translate-x-1/2`：箭头中心在条左侧 +4pt；
-    // 20pt 按钮左缘比条左侧早 6pt，故容器左移 6pt 避免 overflow 告警。
+    // 上游 painted 层左缘为聊天列左缘（不含 chat-view 的 px(12)），条条左缘 = main_x + 32；
+    // 箭头 `left-1 -translate-x-1/2` 中心在条左 +4pt，故 20pt 按钮左缘 = main_x + 26。
     let nav_overhang = NAV_BUTTON_SIZE / 2.0 - NAV_CENTER_LEFT;
-    let stage_left = (HIT_STRIP_LEFT - nav_overhang).max(0.0);
-    let rail_x = HIT_STRIP_LEFT - stage_left;
-    let nav_band = NAV_GAP + NAV_BUTTON_SIZE;
-    let rail_h_total = rail_h + MARK_HIT_HEIGHT;
+    let stage_left = (HIT_STRIP_LEFT - nav_overhang - CHAT_PAD).max(0.0);
+    let rail_x = HIT_STRIP_LEFT - CHAT_PAD - stage_left;
+    // 上游箭头相对 rail（高度 = rail_h）两端各 6pt：`bottom/top-[calc(100%+6px)]`。
+    let nav_band = NAV_BUTTON_SIZE + NAV_GAP;
     let stage_h = if show_nav {
-        rail_h_total + 2.0 * nav_band
+        rail_h + 2.0 * nav_band
     } else {
-        rail_h_total
+        rail_h
     };
     let rail_y = if show_nav { nav_band } else { 0.0 };
 
     let mut rail = el()
         .key("timeline-minimap-rail")
         .w(hit_width)
-        .h(rail_h_total)
+        .h(rail_h)
         .on_hover_change(|s: &mut AppState, hovered: bool, _tx: &mut Tx| {
             if !hovered {
                 s.minimap.hover = None;
@@ -161,7 +165,7 @@ pub(crate) fn timeline_minimap(
             }
         })
         .on_pointer_move_local(move |s: &mut AppState, ev: PointerEvent, _tx: &mut Tx| {
-            let idx = pointer_to_mark_index(ev.y, rail_h_total, item_count);
+            let idx = pointer_to_mark_index(ev.y, rail_h, item_count);
             s.minimap.rail_hover = true;
             s.minimap.hover = idx;
         });
@@ -212,9 +216,11 @@ pub(crate) fn timeline_minimap(
         rail = rail.child(
             row()
                 .key(format!("timeline-minimap-mark-{mark_idx}"))
-                .absolute(0.0, top)
+                // 上游 strip 用 `-translate-y-1/2` 以 top% 为中心；命中区上下各扩 4pt。
+                .absolute(0.0, top - MARK_HIT_HEIGHT / 2.0)
                 .w(hit_width)
                 .h(MARK_HIT_HEIGHT)
+                .items_center()
                 .role("button")
                 .label(label)
                 .on_press(move |s: &mut AppState, tx: &mut Tx| {
@@ -228,7 +234,7 @@ pub(crate) fn timeline_minimap(
         row()
             .absolute(rail_x, rail_y)
             .w(hit_width)
-            .h(rail_h_total)
+            .h(rail_h)
             .child(rail),
     );
     if show_nav {
@@ -258,7 +264,7 @@ pub(crate) fn timeline_minimap(
                     visible,
                     pressed: s.minimap.nav_hover == Some(MinimapControl::Next),
                     left: 0.0,
-                    top: nav_band + rail_h_total + NAV_GAP,
+                    top: rail_y + rail_h + NAV_GAP,
                 },
                 p,
             ));
@@ -277,7 +283,7 @@ pub(crate) fn timeline_minimap(
         let top_percent = timeline_minimap_mark_top(hover_idx, item_count, 1.0);
         // 上游 `top: activeTopPercent%` 相对 rail 高度，气泡中心 `-translate-y-1/2`。
         let bubble_top = titlebar_h + (timeline_viewport_h - rail_h) / 2.0 + rail_h * top_percent
-            - rail_h_total / 2.0;
+            - PREVIEW_HALF_HEIGHT;
         let bubble = el()
             .key("timeline-minimap-preview")
             .pin(Some(main_x + PREVIEW_LEFT), Some(bubble_top), None, None)
@@ -315,7 +321,6 @@ pub(crate) fn timeline_minimap(
             .h_full()
             .pl(stage_left)
             .items_center()
-            .justify_center()
             .child(stage),
     )
 }

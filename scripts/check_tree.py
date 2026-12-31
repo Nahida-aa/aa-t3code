@@ -1884,6 +1884,11 @@ def main() -> int:
         nxt = by_key.get("timeline-minimap-next")
         if rail and prev and nxt:
             strip_left = rail["rect"][0]
+            main_left = by_key["main"]["rect"][0]
+            check(
+                abs(strip_left - (main_left + 32.0)) < 0.5,
+                "minimap 条条左缘应距主列左缘 32pt（上游 hitStripLeft=32，painted 层不含 chat-view px(12)）",
+            )
             check(
                 abs(prev["rect"][0] + prev["rect"][2] / 2.0 - (strip_left + 4.0)) < 0.5
                 and abs(nxt["rect"][0] + nxt["rect"][2] / 2.0 - (strip_left + 4.0)) < 0.5,
@@ -1892,7 +1897,7 @@ def main() -> int:
             check(
                 abs(rail["rect"][1] - (prev["rect"][1] + prev["rect"][3]) - 6.0) < 0.5
                 and abs(nxt["rect"][1] - (rail["rect"][1] + rail["rect"][3]) - 6.0) < 0.5,
-                "minimap 箭头与轨道两端间距应为 6pt",
+                "minimap 箭头与轨道两端间距应为 6pt（上游 bottom/top-[calc(100%+6px)]）",
             )
             check(
                 abs(prev["rect"][2] - 20.0) < 0.5
@@ -1951,8 +1956,9 @@ def main() -> int:
         if preview is not None:
             check(
                 abs(preview["rect"][2] - 320.0) < 0.5
-                and abs(preview["rect"][0] - (by_key["main"]["rect"][0] + 32.0)) < 0.5,
-                "预览气泡应对齐上游 left-8 w-80（左缘距主列 32pt、宽 320pt）",
+                and abs(preview["rect"][0] - (by_key["main"]["rect"][0] + 32.0)) < 0.5
+                and abs(preview["rect"][0] - by_key["timeline-minimap-rail"]["rect"][0]) < 0.5,
+                "预览气泡应对齐上游 left-8 w-80（左缘距主列 32pt、与条条左缘齐平、宽 320pt）",
             )
             check(
                 preview["fill"] == "#111111cc",

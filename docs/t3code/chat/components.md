@@ -111,10 +111,13 @@ root
 - 显示条件：`items.len() >= MIN_ITEMS`（`2`，上游 `TIMELINE_MINIMAP_MIN_ITEMS`）
   且 `side_gutter >= PERSISTENT_GUTTER`（`48.0`，上游 `TIMELINE_MINIMAP_PERSISTENT_GUTTER`，
   见 `MessagesTimeline.logic.ts:347`）。
-- 几何：命中区 `hit_left = 32.0`（`TIMELINE_MINIMAP_HIT_STRIP_LEFT`）、
-  `hit_width = min(40.0, gutter_w - 32.0)`（`TIMELINE_MINIMAP_HIT_STRIP_MAX_WIDTH`），
+- 几何：上游 painted 层从聊天列左缘起算（不含 `chat-view` 的 `px(12)`），
+  条条左缘 = `main_x + hitStripLeft(32)`，预览气泡同样 `left-8`（与条条左缘齐平）；
+  命中区 `hit_width = min(40.0, gutter_w - 32.0)`（`TIMELINE_MINIMAP_HIT_STRIP_MAX_WIDTH`），
   导航按钮仅在 `hit_width >= 14.0`（`NAVIGATION_REACH`）时显示；每条标记高
-  `MARK_HEIGHT = 2.0`、命中区高 `MARK_HIT_HEIGHT = 12.0`，`radius(1)`。
+  `MARK_HEIGHT = 2.0`、命中区高 `MARK_HIT_HEIGHT = 12.0`（以条中心上下各扩 5pt），`radius(1)`。
+  导航箭头中心在条左 +4pt，上下箭头距轨道（高度 `rail_h`）两端各 6pt，
+  与条条中心距离同为 6pt（对齐 `bottom/top-[calc(100%+6px)]`）。
 - 默认态与悬停态（对齐 `TimelineMinimap.tsx:358-376`、`MessagesTimeline.logic.ts:432-447`）：
   未悬停时 `activeIndex = null` → `activeDistance = null`，所有条落到
   `scale-x-[0.333]` 的最小宽度 7.992pt（`TIMELINE_MINIMAP_IDLE_STRIP_WIDTH`）

@@ -525,10 +525,10 @@ pub fn appearance_slider<S: 'static>(
                 .px(8.0)
                 .radius(6.0)
                 .center()
-                .fill(p.muted)
+                .fill(p.hover)
                 .child(
                     text(readout)
-                        .font(theme::ui_font(TextStyle::new(12.0, 500.0), false))
+                        .font(theme::ui_font(TextStyle::new(12.0, 500.0), true))
                         .color(p.fg)
                         .selectable(true)
                         .selection_color(selection_color(p)),
@@ -555,7 +555,8 @@ pub fn appearance_slider<S: 'static>(
                         .h(6.0)
                         .radius(3.0)
                         .fill(p.muted.alpha(0.22))
-                        .border(1.0, p.border.alpha(0.55)),
+                        .border(1.0, p.border.alpha(0.55))
+                        .absolute(0.0, 9.0),
                 )
                 .child(
                     el().key("fill")

@@ -1,7 +1,7 @@
 # Sharing & access 页面对齐清单
 
 对照基准：本机 t3code 源码，组件细节见 [components.md](components.md)。
-当前实现：`crates/t3_ui/src/settings/sharing_access/mod.rs`（`clients.rs` 为空）。
+当前实现：`crates/t3_ui/src/settings/sharing_access/{mod,clients,connections,settings}.rs`。
 
 ## 结构/命名核对
 
@@ -14,14 +14,14 @@
     （id `access-settings`，说明 `A change applies to every environment that is connected and allows it.`）。
     其中行标题来自 `settingsSearch.ts:1713-1766`，与 `ACCESS_SETTINGS` 短标签不同；
     我们当前写的 `Require device approval` 也不对，上游是 `Require approval for new devices`。
-- [ ] **单环境 / 多环境分支**：上游 `AccessSettings` 在 `candidates.length > 1 && machine === null`
+- [x] **单环境 / 多环境分支**：上游 `AccessSettings` 在 `candidates.length > 1 && machine === null`
       时只渲染 `Clients` + `Settings` 两个区块；单环境或选中某环境时走
       `ConnectionsSettingsContent view="access"`，包含单环境 Clients 子表、
       `ConnectDeviceApprovalSettings`、`SharedThreadsSettings` 与以环境 label 命名的区块。
-      我们目前只有固定两区块。
-- [ ] **`clients.rs` 归位**：把 `Clients` 区块（及其表格/行/详情子组件）从 `mod.rs`
+      现已按 `env_catalog.targets.len() > 1` 分支组装。
+- [x] **`clients.rs` 归位**：把 `Clients` 区块（及其表格/行/详情子组件）从 `mod.rs`
       移到 `crates/t3_ui/src/settings/sharing_access/clients.rs`，`mod.rs` 只做页面组装与
-      `Settings` 区块。
+      单/多环境分支；`connections.rs` 承载单环境机器区块，`settings.rs` 承载多环境开关区块。
 
 ## Clients 区块
 

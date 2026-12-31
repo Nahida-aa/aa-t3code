@@ -102,6 +102,34 @@ pub fn settings_section_with_title_action(
     rows: Vec<El>,
     p: Palette,
 ) -> El {
+    settings_section_with_icon(key, None, title, None, title_action, header_action, rows, p)
+}
+
+/// 与 `settings_section_with_title_action` 相同，但支持标题前 16pt 图标与标题下说明，
+/// 对齐上游 `SettingsSection` 的 `icon` / `description`
+/// （如单环境 Sharing & access 的 `EnvironmentMachineIcon` + `Clients` 说明）。
+#[allow(clippy::too_many_arguments)]
+pub fn settings_section_with_icon(
+    key: &'static str,
+    icon: Option<&'static Icon>,
+    title: &str,
+    description: Option<&str>,
+    title_action: Option<El>,
+    header_action: Option<El>,
+    rows: Vec<El>,
+    p: Palette,
+) -> El {
+    let mut heading = row().gap(8.0).items_center();
+    if let Some(icon) = icon {
+        heading = heading.child(rune::icon(icon, 16.0).color(p.icon_muted));
+    }
+    heading = heading.child(
+        text(title.to_owned())
+            .font(theme::ui_font(SECTION_TITLE, false))
+            .color(p.fg)
+            .selectable(true)
+            .selection_color(selection_color(p)),
+    );
     let mut header = row()
         .key(format!("{key}-header"))
         .w_full()
@@ -109,13 +137,7 @@ pub fn settings_section_with_title_action(
         .px(16.0)
         .gap(8.0)
         .items_center()
-        .child(
-            text(title.to_owned())
-                .font(theme::ui_font(SECTION_TITLE, false))
-                .color(p.fg)
-                .selectable(true)
-                .selection_color(selection_color(p)),
-        );
+        .child(heading);
     if let Some(action) = title_action {
         header = header.child(action);
     }
@@ -123,12 +145,18 @@ pub fn settings_section_with_title_action(
     if let Some(action) = header_action {
         header = header.child(action);
     }
-    col()
-        .key(key)
-        .w_full()
-        .gap(10.0)
-        .child(header)
-        .child(settings_group(&format!("{key}-group"), rows, p))
+    let mut section = col().key(key).w_full().gap(10.0).child(header);
+    if let Some(description) = description {
+        section = section.child(
+            text(description.to_owned())
+                .font(theme::ui_font(type_::LABEL, false))
+                .color(p.muted)
+                .wrap()
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        );
+    }
+    section.child(settings_group(&format!("{key}-group"), rows, p))
 }
 
 /// t3code `SettingsRow`：`rounded-xl px-3 sm:px-4 py-3`，

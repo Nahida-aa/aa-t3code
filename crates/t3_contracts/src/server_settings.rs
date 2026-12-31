@@ -37,6 +37,10 @@ pub struct ServerSettingsSnapshot {
     pub continue_threads_after_server_update: bool,
     /// `keepAwakeWhileAgentsWork`，默认 true。
     pub keep_awake_while_agents_work: bool,
+    /// `requireConnectDeviceApproval`，默认 false。
+    pub require_connect_device_approval: bool,
+    /// `enablePreviewTunnel`，默认 true。
+    pub preview_tunnel: bool,
     pub background_activity: BackgroundActivitySettings,
     pub legacy_background_activity_profile: Option<String>,
     pub legacy_provider_health_refresh_interval_ms: Option<u64>,
@@ -51,6 +55,8 @@ impl Default for ServerSettingsSnapshot {
             auto_update_providers: false,
             continue_threads_after_server_update: true,
             keep_awake_while_agents_work: true,
+            require_connect_device_approval: false,
+            preview_tunnel: true,
             background_activity: BackgroundActivitySettings::default(),
             legacy_background_activity_profile: None,
             legacy_provider_health_refresh_interval_ms: None,
@@ -83,6 +89,12 @@ impl ServerSettingsSnapshot {
                 true,
             ),
             keep_awake_while_agents_work: bool_setting(settings, "keepAwakeWhileAgentsWork", true),
+            require_connect_device_approval: bool_setting(
+                settings,
+                "requireConnectDeviceApproval",
+                false,
+            ),
+            preview_tunnel: bool_setting(settings, "enablePreviewTunnel", true),
             ..Self::default()
         };
         if let Some(value) = settings.and_then(|settings| settings.get("backgroundActivity"))
@@ -140,6 +152,8 @@ mod tests {
         assert!(!snapshot.auto_update_providers);
         assert!(snapshot.continue_threads_after_server_update);
         assert!(snapshot.keep_awake_while_agents_work);
+        assert!(!snapshot.require_connect_device_approval);
+        assert!(snapshot.preview_tunnel);
     }
 
     #[test]
@@ -150,6 +164,8 @@ mod tests {
                 "autoUpdateProviders": true,
                 "continueThreadsAfterServerUpdate": false,
                 "keepAwakeWhileAgentsWork": false,
+                "requireConnectDeviceApproval": true,
+                "enablePreviewTunnel": false,
                 "backgroundActivity": {
                     "schemaVersion": 1,
                     "profile": "custom",
@@ -161,6 +177,8 @@ mod tests {
         assert!(snapshot.auto_update_providers);
         assert!(!snapshot.continue_threads_after_server_update);
         assert!(!snapshot.keep_awake_while_agents_work);
+        assert!(snapshot.require_connect_device_approval);
+        assert!(!snapshot.preview_tunnel);
         assert_eq!(
             snapshot
                 .background_activity

@@ -786,10 +786,18 @@ def main() -> int:
     if sharing_access:
         check("Sharing & access" in texts, "Sharing & access 页面未显示面包屑标题")
         check("access-clients-section" in by_key, "Sharing & access 缺少 Clients 区块")
-        check("access-settings-section" in by_key, "Sharing & access 缺少 Settings 区块")
-        check("access-create-link" in by_key, "Clients 标题行缺少 Create link 操作")
-        check("Require device approval" in texts, "Sharing & access 缺少设备审批设置")
-        check("Preview tunnel" in texts, "Sharing & access 缺少预览隧道设置")
+        check(
+            "Every device and browser that can connect, and when each environment last saw it."
+            in texts,
+            "Sharing & access 的 Clients 区块缺少上游说明",
+        )
+        check("access-connections-section" in by_key, "单环境 Sharing & access 缺少机器图标环境区块")
+        check("access-machine-more" in by_key, "环境区块缺少 More actions for this machine")
+        check("Version" in texts, "环境区块缺少 Version 行")
+        check(
+            "access-settings-section" not in by_key,
+            "单环境 Sharing & access 不应渲染多环境 Settings 区块",
+        )
         access_page = by_key.get("access-page")
         content = by_key.get("settings-content")
         if access_page and content:

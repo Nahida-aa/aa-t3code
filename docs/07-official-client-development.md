@@ -947,3 +947,19 @@
       - 新增单测覆盖路线状态/线宽虚线、搜索文案、FleetSummary/ClientDetails 计数与
         `reconnect` 无凭据提示；新增 `env_map_env_details`、`env_map_client_details`、
         `env_map_zoom` 三个 proof 场景并更新 `check_tree.py` 断言。
+
+- [x] Sharing & access 单环境分支对齐（2026-12-31）：
+      - 依据 `ConnectionsSettings.tsx:198-292`：单环境（选中状态）渲染 `Clients` +
+        带 `EnvironmentMachineIcon` 的环境区块（`connections-environment`），而非多环境
+        的 `Clients` + `Settings`。`sharing_access` 拆为 `clients` / `connections` /
+        `settings` 三个子模块，`mod.rs` 按 `env_catalog.targets.len() > 1` 分支组装。
+      - `primitives::settings_section_with_icon` 支持 16pt 标题图标与标题下说明；
+        `connections.rs` 标题取 `info_label(s)`、图标取 `server_info.machine_kind.icon()`，
+        右侧 `More actions for this machine` 菜单复用 `Rename…` 对话框，区块内 `Version`
+        行显示 `server_version · hostname`。
+      - `clients.rs` 对齐 `Clients` 标题与上游说明；`settings.rs` 按 `ACCESS_SETTINGS`
+        顺序实现五个开关标题，`Require approval for new devices` / `Preview tunnel`
+        通过 `server.updateSettings` 真实写入（`ServerSettingsSnapshot` 新增
+        `require_connect_device_approval` 与 `preview_tunnel` 字段及单测）。
+      - `check_tree.py` 的 `--sharing-access` 断言改为单环境结构；组件细节与待接线
+        协议见 `docs/t3code/settings/sharing_access/components.md` 与 `todo.md`。

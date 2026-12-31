@@ -489,7 +489,7 @@ pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mu
             body = body.child(providers::view(s, p, overlays));
         }
         SettingsSection::SharingAccess => {
-            body = body.child(sharing_access::view(s, p));
+            body = body.child(sharing_access::view(s, p, overlays));
         }
         SettingsSection::Maintenance => {
             body = body.child(maintenance::view(s, p, overlays));

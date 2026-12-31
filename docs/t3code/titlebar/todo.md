@@ -34,9 +34,13 @@
 
 ## 标题栏内容差异（待对齐）
 
-- [ ] **真实面包屑**：上游 `ChatHeader` 显示项目/线程标题、环境徽标、分支、来源链接与
-      新建会话/查找等按钮；当前仅 `aa-t3code / <project> / <thread>` 简版面包屑，
-      设置页为 `aa-t3code / Settings`。
+- [x] **真实面包屑**：对齐上游 [ChatHeader.tsx:305](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/chat/ChatHeader.tsx:305)
+      与 [WorkspaceBreadcrumb.tsx:11](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/WorkspaceBreadcrumb.tsx:11)：
+      去掉应用名前缀与 `projects[0]` 猜测，按当前线程自身 `projectId` 渲染
+      `ProjectFavicon`（14pt）+ 项目名（muted，truncate）`/` 当前线程标题（foreground，14pt/500，truncate）；
+      间距 12pt（`sm:gap-3`）、图标与项目名间距 6pt（`gap-1.5`），分隔符用 `icon_muted`。
+      依赖 `AppState` 尚未接入的交互/附加段（`From <env>` 链接来源徽标、父线程 `originTitle`、
+      线程标题双击重命名与 action 菜单、GuestShareIndicator）仍待对应能力落地。
 - [ ] **右面板真实内容**：当前 `right-panel-body` 只有占位文本 `Right panel`；
       上游 `RightPanelTabs.tsx` 是完整 tabs（thread details / preview 等）。
 - [ ] **最大化/窗口布局控制**：上游 `WorkspaceTitlebarControls` 在右面板展开时提供

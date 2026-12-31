@@ -8,7 +8,7 @@ use crate::chrome::sidebar_icon_button;
 use crate::settings;
 use crate::theme;
 
-pub(crate) fn bar(s: &AppState, theme: &theme::Theme) -> El {
+pub(crate) fn bar(theme: &theme::Theme) -> El {
     let st = theme.sidebar;
     row()
         .key("sidebar-footer")

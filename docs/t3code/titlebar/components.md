@@ -48,15 +48,20 @@ root
 - 左内边距 `pl`：侧边栏展开时 `8.0`，折叠时 `sidebar_control_width(s) + 8.0`
   （避让左上角 `sidebar-control` overlay）；右内边距 `pr`：右面板展开时 `4.0`，
   否则 `window_buttons::side_width(layout, true) + 4.0`（避让右侧窗口按钮）。
-- 面包屑内容（均为 `type_::LABEL`）：
-  1. 应用名 `aa-t3code`（`t.text_secondary`）；
-  2. `s.settings_open` 时追加 `/ Settings`（`Settings` 用 `t.text`），随后 `el().grow(1.0)`
-     + 右槽并直接返回；
-  3. 否则若 `s.projects` 非空追加 `/ {projects[0].title}`（`t.text_secondary`）；
-  4. 再追加 `/ {thread_title}`（`t.text`），`thread_title` 取
-     `selected_thread` 对应 `ThreadRow.title`，无选中时为 `New Thread`。
-  - 上游 `ChatHeader` 在这里显示完整的项目/线程/环境/分支标题与操作按钮；
-    本客户端只做最简面包屑，不显示连接或同步状态文案（proof 明确断言）。
+- 真实面包屑对齐上游 [ChatHeader.tsx:305](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/chat/ChatHeader.tsx:305)
+  与 [WorkspaceBreadcrumb.tsx:11](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/WorkspaceBreadcrumb.tsx:11)
+  （`text-sm font-medium` = 14pt / 500，`gap-2 sm:gap-3` = 12pt）：
+  1. `s.settings_open` 时显示 `settings-breadcrumb`：`Settings`（`t.text`，truncate）；
+  2. 否则显示 `titlebar-breadcrumb`（`min_w(0).grow(1)`），有选中线程时先渲染
+     `titlebar-breadcrumb-project`：唯一入口 `project_tile_for` 的 14pt 项目图标
+     （`gap-1.5` = 6pt）+ `titlebar-breadcrumb-project` 的项目名（`t.text_secondary`，truncate，
+     来自选中线程自身的 `projectId`，不猜 `projects[0]`），后接
+     `titlebar-breadcrumb-separator`（`/`，`t.icon_muted`）；
+  3. 最后 `titlebar-breadcrumb-current`：当前线程 `ThreadRow.title`（`t.text`，truncate，
+     `grow(1)`），无选中时为 `New Thread`。
+  - 上游 `ChatHeader` 还有 `From <env>` 链接来源徽标、父线程 `originTitle`、双击重命名与
+    线程 action 菜单、`GuestShareIndicator`；这些依赖本客户端尚未接入的数据/能力，见 `todo.md`。
+  - 不显示应用名前缀、连接或同步状态文案（proof 明确断言）。
 - 右槽 `trailing`（仅 `!s.right_panel_open` 时）：
   `right_panel_toggle` + `caption_buttons(s, theme, true)`（右侧窗口按钮）；
   右面板展开时右槽整体移入 `right-panel-header`，主标题栏不重复绘制。
@@ -138,8 +143,10 @@ root
 
 ## 8. proof 断言覆盖（`scripts/check_tree.py`）
 
-- 全局：`titlebar` 高度 34；`aa-t3code` 文案；不含「已连接/未连接/已同步」；
-  `right-panel-toggle` 存在；窗口按钮默认无背景色。
+- 全局：`titlebar` 高度 34；无 `aa-t3code` 应用名前缀；设置页外断言
+  `titlebar-breadcrumb` / `titlebar-breadcrumb-current`（有选中线程时再断言
+  `titlebar-breadcrumb-project` 与 `titlebar-breadcrumb-separator`）及 `New thread` 文案；
+  不含「已连接/未连接/已同步」；`right-panel-toggle` 存在；窗口按钮默认无背景色。
 - `sidebar-control`：`path` 以 `root/` 开头且不含 `/sidebar/`；
   `sidebar-toggle` 与左侧窗口按钮均在 `root/sidebar-control/` 下；
   折叠后 `sidebar-toggle` 文案改为「展开侧边栏」且 `sidebar` / `sidebar-divider` /

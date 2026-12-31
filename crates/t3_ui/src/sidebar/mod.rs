@@ -73,7 +73,7 @@ pub(crate) fn sidebar(s: &AppState, cx: &mut Cx<AppState>, theme: &theme::Theme)
 
     panel = panel
         .child(content::body(s, theme))
-        .child(footer::bar(s, theme));
+        .child(footer::bar(theme));
 
     // 1px 分割线属于侧边栏布局；拖拽 rail 是根视图 overlay（以分割线中心对齐，见 `resize_handle`）。
     let divider = el().key("sidebar-divider").w(1.0).h_full().fill(st.border);

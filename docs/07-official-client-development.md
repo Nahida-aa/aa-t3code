@@ -1121,3 +1121,11 @@
       `ServerSettingsPatch`/`ServerSettings`/模型偏好/纯逻辑（status/models/环境变量/route/
       codex）数据模型；对照当前 Rust 实现列出模型与组件缺口、分阶段实施顺序、测试/proof
       门槛与待确认设计点（多环境 scope、平台桥、ACP/Codex/Usage 范围、managed policy）。
+
+- [x] 对齐标题栏真实面包屑（2026-12-31）：`crates/t3_ui/src/chrome/titlebar.rs` 按上游
+      `apps/web/src/components/chat/ChatHeader.tsx:305-487` 与 `WorkspaceBreadcrumb.tsx:11-73`
+      重写：移除 `aa-t3code` 应用名前缀与 `projects[0]` 猜测，改为当前线程自身 `projectId`
+      派生的 14pt 项目图标（`project_tile_for` 唯一入口）+ muted 项目名 + `/` + foreground
+      当前线程标题（14pt/500、truncate），间距 12pt（`sm:gap-3`），分隔符 `icon_muted`；
+      设置页保留 `settings-breadcrumb`。proof 全局断言同步更新为面包屑结构与无应用名前缀，
+      `docs/t3code/titlebar/{components,todo}.md` 同步。

@@ -1,34 +1,107 @@
-//! 标题栏：面包屑、右面板切换与窗口按钮（对齐 aacode `TitleBar` 右槽）。
+//! 标题栏：真实面包屑、右面板切换与窗口按钮（对齐上游 `ChatHeader` + aacode `TitleBar` 右槽）。
 
 use crate::theme;
 use aa_ui_rune::window_buttons;
-use rune::tok::type_;
-use rune::{Cx, El, el, row, text};
+use rune::tok::TextStyle;
+use rune::{Cx, El, row, text};
 
 use crate::app::{AppState, TITLEBAR_H};
 
 use super::caption_buttons;
+use super::project_tile_for;
 use super::right_panel::right_panel_toggle;
 use super::sidebar_control_width;
 
-/// 标题栏：参考 aacode `TitleBar` 的右槽（状态文字 → 右面板切换 → 右侧窗口按钮）。
-/// 右面板展开时隐藏右槽与右侧窗口按钮（由右面板 header 接管）。
-pub(crate) fn titlebar(s: &AppState, _cx: &Cx<AppState>, theme: &theme::Theme) -> El {
+/// 上游 `WorkspaceBreadcrumbText` 用 `text-sm font-medium`（14pt / 500）。
+fn breadcrumb_font() -> TextStyle {
+    theme::ui_font(TextStyle::new(14.0, 500.0), false)
+}
+
+/// 上游 `ChatHeader` 的真实面包屑：项目图标 + 项目名 `/` 当前线程标题。
+/// 上游没有应用名前缀，也不使用 `projects[0]`：项目段来自当前线程自身的 `projectId`。
+fn thread_breadcrumb(s: &AppState, theme: &theme::Theme) -> El {
     let t = theme.tok();
-    let thread_title = s
+    let font = breadcrumb_font();
+    let selected = s
         .selected_thread
         .as_deref()
-        .and_then(|id| s.threads.iter().find(|row| row.id == id))
+        .and_then(|id| s.threads.iter().find(|row| row.id == id));
+    let thread_title = selected
         .map(|row| row.title.as_str())
         .unwrap_or("New Thread")
         .to_owned();
+
+    let mut crumb = row()
+        .key("titlebar-breadcrumb")
+        .min_w(0.0)
+        .grow(1.0)
+        .items_center()
+        .gap(12.0);
+
+    if let Some(thread) = selected {
+        let project_title = s
+            .projects
+            .iter()
+            .find(|p| p.id == thread.project_id)
+            .map(|p| p.title.as_str())
+            .filter(|title| !title.is_empty())
+            .unwrap_or(thread.project_title.as_str())
+            .to_owned();
+        if !project_title.is_empty() {
+            crumb = crumb
+                .child(
+                    row()
+                        .key("titlebar-breadcrumb-project")
+                        .min_w(0.0)
+                        .items_center()
+                        .gap(6.0)
+                        .shrink()
+                        .child(project_tile_for(
+                            s,
+                            &thread.project_id,
+                            &project_title,
+                            14.0,
+                        ))
+                        .child(
+                            text(project_title)
+                                .font(font)
+                                .color(t.text_secondary)
+                                .truncate()
+                                .min_w(0.0),
+                        ),
+                )
+                .child(
+                    text("/")
+                        .key("titlebar-breadcrumb-separator")
+                        .font(font)
+                        .color(theme.palette.icon_muted)
+                        .shrink(),
+                );
+        }
+    }
+
+    crumb.child(
+        text(thread_title)
+            .key("titlebar-breadcrumb-current")
+            .font(font)
+            .color(t.text)
+            .truncate()
+            .min_w(0.0)
+            .grow(1.0),
+    )
+}
+
+/// 标题栏：参考 aacode `TitleBar` 的右槽（右面板切换 → 右侧窗口按钮）。
+/// 右面板展开时隐藏右槽与右侧窗口按钮（由右面板 header 接管）。
+pub(crate) fn titlebar(s: &AppState, _cx: &Cx<AppState>, theme: &theme::Theme) -> El {
+    let t = theme.tok();
     // aacode：右面板关闭时标题栏右侧为 [右面板切换][右侧窗口按钮]；展开时移入右面板 header。
     let mut trailing = Vec::new();
     if !s.right_panel_open {
         trailing.push(right_panel_toggle(s, theme));
         trailing.extend(caption_buttons(s, theme, true));
     }
-    let bar = row()
+    row()
         .key("titlebar")
         .w_full()
         .h(TITLEBAR_H)
@@ -45,53 +118,22 @@ pub(crate) fn titlebar(s: &AppState, _cx: &Cx<AppState>, theme: &theme::Theme) -
         } else {
             window_buttons::side_width(s.window_control_layout, true) + 4.0
         })
-        .gap(6.0);
-    let mut bar = bar;
-    bar = bar.child(
-        text("aa-t3code")
-            .font(theme::ui_font(type_::LABEL, false))
-            .color(t.text_secondary),
-    );
-    if s.settings_open {
-        return bar
-            .child(
-                text("/")
-                    .font(theme::ui_font(type_::LABEL, false))
-                    .color(t.text_secondary.alpha(0.6)),
-            )
-            .child(
-                text("Settings")
-                    .font(theme::ui_font(type_::LABEL, false))
-                    .color(t.text),
-            )
-            .child(el().grow(1.0))
-            .children(trailing.clone());
-    }
-    if !s.projects.is_empty() {
-        bar = bar
-            .child(
-                text("/")
-                    .font(theme::ui_font(type_::LABEL, false))
-                    .color(t.text_secondary.alpha(0.6)),
-            )
-            .child(
-                text(s.projects[0].title.clone())
-                    .font(theme::ui_font(type_::LABEL, false))
-                    .color(t.text_secondary),
-            );
-    }
-    bar = bar
-        .child(
-            text("/")
-                .font(theme::ui_font(type_::LABEL, false))
-                .color(t.text_secondary.alpha(0.6)),
-        )
-        .child(
-            text(thread_title)
-                .font(theme::ui_font(type_::LABEL, false))
-                .color(t.text),
-        )
-        .child(el().grow(1.0))
-        .children(trailing);
-    bar
+        .gap(6.0)
+        .child(if s.settings_open {
+            row()
+                .key("settings-breadcrumb")
+                .min_w(0.0)
+                .grow(1.0)
+                .items_center()
+                .child(
+                    text("Settings")
+                        .font(breadcrumb_font())
+                        .color(t.text)
+                        .truncate()
+                        .min_w(0.0),
+                )
+        } else {
+            thread_breadcrumb(s, theme)
+        })
+        .children(trailing)
 }

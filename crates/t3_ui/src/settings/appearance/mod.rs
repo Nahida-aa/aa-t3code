@@ -4,6 +4,7 @@
 //! 拆为 `themes`（内含 `color_scheme` + `Themes` 两个 `<h3>` 子标题）、`interface`、`typography` 三段。
 
 pub(crate) mod color_scheme;
+pub(crate) mod font_picker;
 pub(crate) mod interface;
 pub(crate) mod themes;
 pub(crate) mod typography;

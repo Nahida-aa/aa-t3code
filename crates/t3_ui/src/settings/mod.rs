@@ -5,7 +5,7 @@
 //! 视觉原语在 `primitives`（仍通过 `crate::settings::*` 导出），Load balancing 组件在
 //! `load_balancing`。
 
-mod appearance;
+pub(crate) mod appearance;
 mod chat;
 pub(crate) mod environments;
 mod general;

@@ -62,20 +62,17 @@
 
 ### 3.1 与上游的行为差距（对照 rune `5f6a44bebf` 核实）
 
-上游 `FontFamilySettingsRow`（`TypographySettings.tsx:388-570`）对字体族输入框有完整草稿/提交状态机，
-当前 Rust 仅 `on_edit` 直连 `TextEdit`，以下行为尚未实现：
+上游 `FontFamilySettingsRow`（`TypographySettings.tsx:388-570`）的草稿/提交状态机与
+`FontFamilyPicker` 枚举控件已由 `font_picker.rs` + `aa_font_enum` 落地，详见下方完成情况与剩余差距：
 
-1. **输入防抖 / blur / Enter / Escape / 可用性校验（真实实现缺口，非 rune 能力缺口）**：
-   - 上游：`maxLength=200`；输入后 400ms 防抖提交；blur 或 Enter 立即 `flushDraft`；
-     Escape 丢弃未提交草稿且不关闭设置页；外部值变化递增 generation 使过期定时器失效；
-     `aria-invalid` 标记不可用或非等宽（Code / Terminal 要求 `requireMonospace`）字体；
-     非法值不提交。
-   - rune `5f6a44bebf` 已有全部所需钩子：`El::max_len`（`rune-el/src/el/input.rs:191`）、
-     `El::on_submit` / `El::chain_on_submit`（`field.rs:188`、`input.rs:653`）、
-     `El::on_focus_change` / `on_focus_change_any`（`el/focus.rs:554,566`）、
-     `El::on_focus_lost`（`input/physical_input.rs:95`），Escape 可由 `ChordKey::Escape` / `Key::Escape`
-     的输入事件处理。因此这是本客户端待补的实现，而非平台做不到。
-2. **已安装字体枚举 Picker（实现缺口，由 `aa_font_enum` 补齐）**：
+1. **[已实现] 输入防抖 / blur / Enter / Escape / 可用性校验**：
+   - `FontDraft`（`font_picker.rs`）实现 `maxLength=200`、400ms 防抖（草稿记录墙钟 due，
+     `poll_font_picker` 用 `Tx::wake_after_key` 武装）、blur / Enter 立即 `flush`、
+     Escape 丢弃且不关闭设置页、外部值变更递增 generation 使过期定时器失效、
+     `aria-invalid` / 危险边框标记不可用或非等宽字体并拒绝提交。
+   - rune `5f6a44bebf` 的钩子：`El::max_len`、`El::on_submit`、`El::on_focus_change`、
+     `El::on_key_preview`（Escape）。
+2. **[已实现] 已安装字体枚举 Picker（`aa_font_enum` + rune-kit `Combobox`）**：
    - 上游：`FontFamilyPicker.tsx:27` 通过浏览器 Local Font Access API
      (`window.queryLocalFonts` / `navigator.permissions.query({ name: "local-fonts" })`)
      枚举本机字体，用虚拟列表 Combobox 展示，每项以自身字体渲染，`requireMonospace` 时
@@ -95,6 +92,10 @@
      `installed_families()` / `present_families()` / `is_monospace_family(FamilyId)`，
      但整个 `fonts` 模块为 `#[doc(hidden)]` 且未从 `rune` 顶层再导出，不作依赖。
      `wasm32` 下返回空列表，等同上游 Local Font Access 不可用的降级路径。
+   - 当前接线：`poll_font_picker` 惰性发现 `FontCatalog` 一次；枚举成功且已保存值属于目录时，
+     `family_combobox` 用 `rune_kit::Combobox` 展示默认项 + 已安装字体族，
+     每项用 `Family::try_intern` 按自身字体渲染、`requireMonospace` 非等宽项 disabled；
+     枚举不可用或当前为自定义字体时回退 `family_text_input` 并做可用性/等宽校验。
 3. **macOS `FontSmoothing` 行（上游设置与本地偏好缺口，rune 能力已具备）**：
    - 上游 `FontSmoothingRow`（`TypographySettings.tsx:224-248`）仅 macOS 显示，描述为
      `Use thinner grayscale text smoothing instead of the macOS default.`，默认 `fontSmoothing=true`，

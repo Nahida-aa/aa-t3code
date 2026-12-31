@@ -1598,3 +1598,16 @@
       两处复用；当前 provider 由乐观选中模型名反查 `instanceId`（不等 server 配置快照回传），
       未选中具体模型时与上游一致显示 `Automatic` 且无图标。
       新增 `composer_model_picker_select` proof 与底部顺序/provider 图标断言。
+
+- [x] Appearance Typography 字体枚举 Picker 与草稿状态机（2027-01-01）：
+      落地 `aa_font_enum` 的 `FontCatalog`（惰性在 `app::poll_font_picker` 扫描一次），
+      新增 `settings/appearance/font_picker.rs` 的纯状态机 `FontDraft`（400ms 防抖、
+      blur/Enter 立即提交、Escape 丢弃、generation 失效、可用性/等宽校验）及
+      `resolve_default_family` / `picker_options`（上游 `DEFAULT_*_FONT_STACK` 默认项）。
+      `typography.rs` 在枚举命中时以 `rune_kit::Combobox` 展示已安装字体族，
+      用 `Family::try_intern` 按字体自身渲染并 `truncate()` 防长名字溢出，
+      `requireMonospace` 置灰非等宽项；枚举不可用或自定义字体回退 `text_input`，
+      以 `on_edit` / `on_submit` / `on_focus_change` / `on_key_preview` 接入草稿机，
+      `Tx::wake_after_key` 驱动防抖提交。新增 4 个 `FontDraft` 纯逻辑单测与
+      `appearance_font_picker` proof（打开 Combobox 校验默认项与真实已安装字体列表），
+      同步更新 `check_tree.py` 与 `justfile` 的 Typography key 断言。

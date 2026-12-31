@@ -15,15 +15,13 @@
 
 ## 待对齐
 
-- [ ] **Typography 输入草稿状态机**：400ms 防抖、blur/Enter 立即提交、Escape 丢弃且不关闭设置页、
-      外部值变更 generation 失效、不可用/非等宽字体的 `aria-invalid` 与拒绝提交
-      （rune 已有 `max_len` / `on_focus_change` / `on_focus_lost` / `on_submit` / `chain_on_submit`）。
-- [ ] **Typography 已安装字体枚举 Picker**：在 `aa-stack` 新建 `aa_font_enum`（包装 `fontdb 0.24.0`
-      的 `load_system_fonts` / `FaceInfo::{families, monospaced}`），提供 `installed_font_families`、
-      `is_font_family_available`、`is_monospace_family`；`wasm32` 降级为空列表。
-      再在 `t3_ui::settings::appearance::typography` 接入 Combobox（按字体自身渲染、
-      `requireMonospace` 拒绝并提示、默认项标记），保留自由文本输入作为枚举失败时的回退。
-      参考 opencode 桌面端仅自由文本 + `Tx::set_font_families` 的轻量做法；本项目选完整对齐上游。
+- [x] **Typography 输入草稿状态机**：`font_picker::FontDraft` + `app::poll_font_picker` 实现
+      400ms 防抖、blur/Enter 立即提交、Escape 丢弃且不关闭设置页、外部值变更 generation 失效、
+      不可用/非等宽字体的 `aria-invalid` 与拒绝提交，附纯逻辑单测。
+- [x] **Typography 已安装字体枚举 Picker**：`aa-stack` 的 `aa_font_enum`（包装 `fontdb 0.24.0`）
+      提供 `FontCatalog`（`discover` / `from_families` / `is_available` / `is_monospace` / `search`）；
+      `t3_ui` 用 `rune_kit::Combobox` 展示默认项 + 已安装字体族（每项按自身字体渲染、
+      `requireMonospace` 非等宽 disabled），自定义值或枚举不可用时回退自由文本输入。
 - [ ] **Typography macOS FontSmoothing 行**：`UiPrefs` 增加 `font_smoothing`（默认 true）、
       接入 `advanced_settings_row` 显示 `FontSmoothing` 开关与 reset，映射到
       `Tx::set_font_smoothing` / `App::font_smoothing`（rune 已支持 `FontSmoothing::On/Off`）。

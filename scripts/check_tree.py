@@ -65,6 +65,7 @@ def main() -> int:
     appearance_theme = "--appearance-theme" in sys.argv[1:]
     appearance_light = "--appearance-light" in sys.argv[1:]
     appearance_thread_details = "--appearance-thread-details" in sys.argv[1:]
+    appearance_font_picker = "--appearance-font-picker" in sys.argv[1:]
     general_display = "--general-display" in sys.argv[1:]
     general_select_open = "--general-select-open" in sys.argv[1:]
     timeline_demo = "--timeline-demo" in sys.argv[1:]
@@ -695,6 +696,7 @@ def main() -> int:
         or appearance_theme
         or appearance_light
         or appearance_thread_details
+        or appearance_font_picker
         or general_display
         or general_select_open
         or timeline_demo
@@ -1708,7 +1710,13 @@ def main() -> int:
             "settings-thread-details-items-menu-content" in by_key,
             "Thread details 设置项菜单未打开",
         )
-    if appearance or appearance_theme or appearance_light or appearance_thread_details:
+    if (
+        appearance
+        or appearance_theme
+        or appearance_light
+        or appearance_thread_details
+        or appearance_font_picker
+    ):
         for key in [
             "appearance-colors-section",
             "appearance-mode-picker",
@@ -1719,10 +1727,10 @@ def main() -> int:
             "appearance-glass-row",
             "appearance-shared-panel-row",
             "typography-interface-font",
-            "typography-interface-font-family-input",
+            "typography-interface-font-family-picker-value-trigger",
             "typography-interface-font-size-trigger",
             "typography-code-font",
-            "typography-code-font-family-input",
+            "typography-code-font-family-picker-value-trigger",
             "typography-code-font-size-trigger",
             "typography-advanced-header",
             "appearance-right-panel-width",
@@ -1760,6 +1768,19 @@ def main() -> int:
                 f"appearance-mode-{idx}" in by_key and name in texts,
                 f"Appearance 缺少外观模式 {name}",
             )
+    if appearance_font_picker:
+        check(
+            "typography-interface-font-family-picker-content" in by_key,
+            "字体枚举 Combobox 弹层未打开",
+        )
+        picker_options = [
+            k for k in by_key if k.startswith("typography-interface-font-family-picker-option-")
+        ]
+        check(len(picker_options) > 1, "字体枚举 Combobox 未列出已安装字体族")
+        check(
+            "typography-interface-font-family-picker-option-" in by_key,
+            "字体枚举 Combobox 缺少默认项（System default）",
+        )
     if appearance_light:
         check("Light" in texts and "Color scheme" in texts, "切换 Light 后未显示 Appearance 页签")
         root = by_key.get("root")
@@ -2196,6 +2217,7 @@ def main() -> int:
             (local_env_cancel, " + 取消关闭本地环境"),
             (appearance_light, " + Light 外观"),
             (appearance_thread_details, " + Appearance Thread details 设置项"),
+            (appearance_font_picker, " + Typography 已安装字体枚举弹层"),
             (timeline_demo, " + 时间线分类与 minimap"),
             (minimap_hover, " + minimap 悬停鱼眼"),
             (minimap_preview, " + minimap 悬停预览内容"),

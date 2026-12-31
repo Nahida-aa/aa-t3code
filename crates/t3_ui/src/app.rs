@@ -4,9 +4,12 @@
 //! 方便单测；渲染与交互在 `crate::sidebar` / `crate::chat` / `crate::settings`，
 //! 平台存储由各端 app 实现 [`UiHost`] 注入。
 
+use std::sync::Arc;
 use std::sync::mpsc::Receiver;
+use std::time::Duration;
 
 use crate::theme;
+use aa_font_enum::FontCatalog;
 use aa_ui_rune::window_buttons;
 use rune::{Cx, El, TextEdit, Tx, col, el, row};
 use t3_client::connection::catalog::{
@@ -30,6 +33,7 @@ use crate::chat::composer::voice::{VoiceState, drain_voice_results, request_stat
 use crate::chat::timeline_minimap::MinimapState;
 use crate::prefs::{self, UiPrefs};
 use crate::settings;
+use crate::settings::appearance::font_picker::{FontDraft, font_wake_key};
 use crate::settings::{ConnectLaunch, EnvironmentsView, ServerInfo, SettingsNavSection};
 use t3_shared::sidebar_width::clamp_sidebar_width;
 use t3_shared::thread_status::{
@@ -140,6 +144,12 @@ pub struct AppState {
     pub(crate) font_family_prompt_edit: TextEdit,
     pub(crate) font_family_code_edit: TextEdit,
     pub(crate) font_family_terminal_edit: TextEdit,
+    /// Typography 字体族草稿与防抖提交状态（上游 `FontFamilySettingsRow`）。
+    pub(crate) font_drafts: [FontDraft; 5],
+    /// 已安装字体目录：首次进入设置页时在 `poll` 中惰性扫描一次。
+    pub(crate) font_catalog: Option<Arc<FontCatalog>>,
+    /// 各字体槽位的 Combobox 态（枚举成功时展示 `FontFamilyPicker`）。
+    pub(crate) font_picker_states: [rune_kit::ComboboxState; 5],
     pub(crate) word_wrap: bool,
     pub(crate) separate_fonts: bool,
     /// Settings → Appearance → Typography 的 Advanced 折叠态（上游 `t3code:typography-advanced`）。
@@ -481,6 +491,9 @@ fn state_from_prefs(
         font_family_prompt_edit: text_edit_from(&prefs.font_family_prompt),
         font_family_code_edit: text_edit_from(&prefs.font_family_code),
         font_family_terminal_edit: text_edit_from(&prefs.font_family_terminal),
+        font_drafts: std::array::from_fn(|_| FontDraft::default()),
+        font_catalog: None,
+        font_picker_states: std::array::from_fn(|_| rune_kit::ComboboxState::default()),
         word_wrap: prefs.word_wrap,
         separate_fonts: prefs.separate_fonts,
         shared_panel_width: prefs.shared_panel_width,
@@ -837,13 +850,121 @@ fn drain_environment_pool(s: &mut AppState) -> bool {
     changed
 }
 
+/// 惰性发现已安装字体，并处理 Typography 字体族输入的 400ms 防抖提交。
+/// 由 `poll` 每轮最先调用，避免 `rx` 提前返回时跳过。
+fn poll_font_picker(s: &mut AppState, tx: &mut Tx) -> bool {
+    use crate::settings::appearance::font_picker::{COMMIT_DEBOUNCE, DraftCommit};
+
+    if s.font_catalog.is_none() {
+        s.font_catalog = Some(Arc::new(FontCatalog::discover()));
+    }
+    let catalog = s.font_catalog.clone();
+    let catalog = catalog.as_deref();
+    // 与 `family_text_input::on_edit` 使用同一墙钟基准记录防抖截止时间。
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0);
+    let slots = [
+        (0, s.font_family_sans.clone(), false),
+        (1, s.font_family_prompt.clone(), false),
+        (2, s.font_family_code.clone(), true),
+        (3, s.font_family_code.clone(), true),
+        (4, s.font_family_terminal.clone(), true),
+    ];
+    let mut changed = false;
+    for (idx, saved, require_mono) in slots {
+        let due = s.font_drafts[idx].due;
+        let Some(due) = due else { continue };
+        if due > now {
+            tx.wake_after_key(
+                font_wake_key(idx),
+                COMMIT_DEBOUNCE.min(Duration::from_secs_f64((due - now).max(0.0))),
+            );
+            continue;
+        }
+        let generation = s.font_drafts[idx].generation;
+        match s.font_drafts[idx].timer_due(&saved, generation, catalog, require_mono) {
+            DraftCommit::Apply => {
+                let value = s.font_drafts[idx].text.trim().to_owned();
+                apply_font_family(s, idx, value);
+                changed = true;
+            }
+            DraftCommit::None => {
+                tx.cancel_wake(font_wake_key(idx));
+            }
+        }
+    }
+    changed
+}
+
+/// 将已提交的字体族值写入对应偏好字段并持久化。
+pub(crate) fn apply_font_family(s: &mut AppState, slot: usize, value: String) {
+    match slot {
+        0 => s.font_family_sans = value.clone(),
+        1 => s.font_family_prompt = value.clone(),
+        2 | 3 => s.font_family_code = value.clone(),
+        4 => s.font_family_terminal = value.clone(),
+        _ => return,
+    }
+    let edit: fn(&mut AppState) -> &mut TextEdit = match slot {
+        0 => |s| &mut s.font_family_sans_edit,
+        1 => |s| &mut s.font_family_prompt_edit,
+        2 | 3 => |s| &mut s.font_family_code_edit,
+        4 => |s| &mut s.font_family_terminal_edit,
+        _ => return,
+    };
+    edit(s).text = value;
+    persist_ui(s);
+}
+
+/// 立即提交字体族草稿（Enter / blur），返回是否改变了偏好。
+pub(crate) fn flush_font_draft(s: &mut AppState, slot: usize) -> bool {
+    use crate::settings::appearance::font_picker::DraftCommit;
+    let saved = font_family_saved(s, slot).to_owned();
+    let require_mono = slot >= 2;
+    let catalog = s.font_catalog.as_deref();
+    let commit = s.font_drafts[slot].flush(&saved, catalog, require_mono);
+    if commit == DraftCommit::Apply {
+        apply_font_family(s, slot, s.font_drafts[slot].text.trim().to_owned());
+        true
+    } else {
+        false
+    }
+}
+
+/// 丢弃字体族草稿（Escape），恢复已保存值且不关闭设置页。
+pub(crate) fn discard_font_draft(s: &mut AppState, slot: usize) {
+    let saved = font_family_saved(s, slot).to_owned();
+    s.font_drafts[slot].discard(&saved);
+    let edit: fn(&mut AppState) -> &mut TextEdit = match slot {
+        0 => |s| &mut s.font_family_sans_edit,
+        1 => |s| &mut s.font_family_prompt_edit,
+        2 | 3 => |s| &mut s.font_family_code_edit,
+        4 => |s| &mut s.font_family_terminal_edit,
+        _ => return,
+    };
+    edit(s).text = saved;
+}
+
+pub(crate) fn font_family_saved(s: &AppState, slot: usize) -> &str {
+    match slot {
+        0 => &s.font_family_sans,
+        1 => &s.font_family_prompt,
+        2 | 3 => &s.font_family_code,
+        4 => &s.font_family_terminal,
+        _ => "",
+    }
+}
+
 pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
+    changed |= poll_font_picker(s, tx);
     changed |= drain_voice_results(s, tx);
     sync_environment_pool(s);
     changed |= drain_environment_pool(s);
     let Some(rx) = s.rx.take() else {
-        return false;
+        return changed;
     };
     while let Ok(event) = rx.try_recv() {
         changed = true;

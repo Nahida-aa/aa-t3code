@@ -4,12 +4,21 @@
 //! `SettingResetButton` 和末尾 `Advanced` 折叠行。
 
 use rune::tok::type_;
-use rune::{Color, El, TextStyle, Tx, col, row, text as text_el, text_input};
+use rune::{
+    Color, El, Family, Key, KeyEvent, TextStyle, Tx, col, row, text as text_el, text_input,
+};
 
-use crate::app::{AppState, persist_ui, set_interface_font_size};
+use crate::app::{
+    AppState, discard_font_draft, flush_font_draft, persist_ui, set_interface_font_size,
+};
 use crate::settings::{SettingsSection, advanced_settings_row, settings_row_with_reset};
 use crate::theme::{self, Palette};
-use rune_kit::{ControlSize, Select, SelectAppearance, SelectOption, SelectState, Switch};
+use rune_kit::{
+    Combobox, ComboboxOption, ComboboxState, ControlSize, Select, SelectAppearance, SelectOption,
+    SelectState, Switch,
+};
+
+use super::font_picker::{is_in_catalog, is_valid_font, picker_options};
 
 /// 上游 `TypographySection` 的字体配置槽位：
 /// 简单模式只有 Interface / Monospace 两行；高级模式拆为四行。
@@ -22,8 +31,21 @@ pub(crate) enum FontFamilySlot {
     Terminal,
 }
 
+impl FontFamilySlot {
+    fn index(self) -> usize {
+        match self {
+            Self::Interface => 0,
+            Self::Prompt => 1,
+            Self::Monospace | Self::Code => 2,
+            Self::Terminal => 4,
+        }
+    }
+}
+
 /// 上游 `FontFamilySettingsRow` 的一行规格，字体族与字号在同一个控件组内。
 struct FontRowSpec {
+    slot: usize,
+    require_monospace: bool,
     key: &'static str,
     title: &'static str,
     description: &'static str,
@@ -46,6 +68,8 @@ struct FontRowSpec {
 
 fn interface_spec() -> FontRowSpec {
     FontRowSpec {
+        slot: 0,
+        require_monospace: false,
         key: "typography-interface-font",
         title: "Interface font",
         description: "Everything outside code blocks and the terminal.",
@@ -73,6 +97,8 @@ fn interface_spec() -> FontRowSpec {
 
 fn prompt_spec() -> FontRowSpec {
     FontRowSpec {
+        slot: 1,
+        require_monospace: false,
         key: "typography-prompt-font",
         title: "Prompt font",
         description: "Only the box you write prompts in. Mono works well here.",
@@ -104,6 +130,8 @@ fn prompt_spec() -> FontRowSpec {
 
 fn code_spec(advanced: bool) -> FontRowSpec {
     FontRowSpec {
+        slot: 2,
+        require_monospace: true,
         key: "typography-code-font",
         title: if advanced {
             "Code font"
@@ -147,6 +175,8 @@ fn code_spec(advanced: bool) -> FontRowSpec {
 
 fn terminal_spec() -> FontRowSpec {
     FontRowSpec {
+        slot: 4,
+        require_monospace: true,
         key: "typography-terminal-font",
         title: "Terminal font",
         description: "Terminal output, independent from code blocks and diffs.",
@@ -200,8 +230,142 @@ fn size_select(s: &AppState, spec: &FontRowSpec, p: Palette, overlays: &mut Vec<
         .build(&theme::kit(&p), overlays)
 }
 
-/// 上游 `FontFamilySettingsRow`：同一行内左侧字体族输入（176pt）+ 右侧字号下拉（88pt），
-/// 输入按 `s.font_family_edit` 即时同步并持久化；`maxLength=200` 对齐上游。
+/// 检查 Escape 丢弃草稿（上游 `onKeyDown` 拦截 Escape，不关闭设置页）。
+fn escape_guard(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx, slot: usize) -> bool {
+    if ev.key != Key::Escape || s.font_drafts[slot].pending_for.is_none() {
+        return false;
+    }
+    discard_font_draft(s, slot);
+    true
+}
+
+/// 字体族自由文本输入（枚举不可用或当前为自定义值时的回退路径）。
+/// 对齐上游 `Input`：`maxLength=200`、`aria-invalid`、400ms 防抖、blur/Enter 提交、Escape 丢弃。
+fn family_text_input(s: &AppState, spec: &FontRowSpec, p: Palette) -> El {
+    let slot = spec.slot;
+    let saved = (spec.family)(s).to_owned();
+    let invalid = s.font_drafts[slot].is_pending(&saved)
+        || !is_valid_font(
+            &s.font_drafts[slot].text,
+            s.font_catalog.as_deref(),
+            spec.require_monospace,
+        );
+    let edit_access = spec.family_edit_mut;
+    let key = spec.key;
+    let placeholder = if spec.require_monospace {
+        "System monospace"
+    } else {
+        "System default"
+    };
+    text_input((spec.family_edit)(s), (spec.style)())
+        .key(format!("{key}-family-input"))
+        .single_line()
+        .w(176.0)
+        .h(28.0)
+        .px(8.0)
+        .radius(6.0)
+        .border(1.0, if invalid { p.destructive } else { p.input })
+        .color(p.fg)
+        .max_len(200)
+        .placeholder(placeholder, p.icon_muted)
+        .label(spec.title)
+        .invalid(invalid)
+        .on_edit(move |s: &mut AppState| {
+            let edit = edit_access(s);
+            let text = edit.text.clone();
+            // `on_edit` 不提供 Tx；把截止时间存进草稿，`poll` 用 `wake_after_key` 武装定时器。
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs_f64())
+                .unwrap_or(0.0);
+            s.font_drafts[slot].edit(text, &saved, now);
+            edit_access(s)
+        })
+        .on_submit(move |s: &mut AppState, _tx: &mut Tx| {
+            flush_font_draft(s, slot);
+        })
+        .on_focus_change(move |s: &mut AppState, focused: bool, _tx: &mut Tx| {
+            if !focused {
+                flush_font_draft(s, slot);
+            }
+        })
+        .on_key_preview(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+            escape_guard(s, ev, tx, slot)
+        })
+}
+
+/// 上游 `FontFamilyPicker`：已安装字体族 Combobox，每项按自身字体渲染。
+fn family_combobox(s: &AppState, spec: &FontRowSpec, p: Palette, overlays: &mut Vec<El>) -> El {
+    let catalog = s
+        .font_catalog
+        .as_deref()
+        .expect("combobox requires catalog");
+    let default_label = super::font_picker::resolve_default_family(
+        s.font_catalog.as_deref(),
+        spec.require_monospace,
+    )
+    .unwrap_or(if spec.require_monospace {
+        "System monospace"
+    } else {
+        "System default"
+    });
+    let triples = picker_options(catalog, default_label, spec.require_monospace);
+    let options: Vec<ComboboxOption> = triples
+        .iter()
+        .map(|(id, label, enabled)| {
+            ComboboxOption::new(id.clone(), label.clone()).disabled(!enabled)
+        })
+        .collect();
+    let saved = (spec.family)(s).to_owned();
+    let state = &s.font_picker_states[spec.slot];
+    let access: fn(&mut AppState) -> &mut ComboboxState = match spec.slot {
+        0 => |s| &mut s.font_picker_states[0],
+        1 => |s| &mut s.font_picker_states[1],
+        2 => |s| &mut s.font_picker_states[2],
+        3 => |s| &mut s.font_picker_states[3],
+        4 => |s| &mut s.font_picker_states[4],
+        _ => unreachable!(),
+    };
+    let apply = spec.apply_family;
+    let slot = spec.slot;
+    let base_style = (spec.style)();
+    let k = theme::kit(&p);
+    let combo = Combobox::new(
+        format!("{}-family-picker", spec.key),
+        state,
+        &options,
+        access,
+    )
+    .label(spec.title)
+    .current(Some(saved.as_str()))
+    .current_label(Some(if saved.trim().is_empty() {
+        default_label
+    } else {
+        saved.as_str()
+    }))
+    .placeholder(default_label)
+    .width(176.0)
+    .max_height(288.0)
+    .show_check(true)
+    .render_option(move |option, _selected| {
+        let family = Family::try_intern(&option.label).unwrap_or(Family::Sans);
+        text_el(option.label.clone())
+            .font(TextStyle {
+                family,
+                ..base_style
+            })
+            .color(p.fg)
+            .truncate()
+    })
+    .on_choose(move |s: &mut AppState, id: &str, _tx: &mut Tx| {
+        (apply)(s, id.to_owned());
+        s.font_drafts[slot].adopt(id);
+        persist_ui(s);
+    });
+    combo.build(&k, overlays)
+}
+
+/// 上游 `FontFamilySettingsRow`：同一行内左侧字体族选择/输入（176pt）+ 右侧字号下拉（88pt）。
 pub(crate) fn font_family_row(
     s: &AppState,
     slot: FontFamilySlot,
@@ -215,32 +379,31 @@ pub(crate) fn font_family_row(
         FontFamilySlot::Code => code_spec(true),
         FontFamilySlot::Terminal => terminal_spec(),
     };
-    let apply = spec.apply_family;
-    let edit_access = spec.family_edit_mut;
-    let input = text_input((spec.family_edit)(s), (spec.style)())
-        .key(format!("{}-family-input", spec.key))
-        .single_line()
-        .w(176.0)
-        .h(28.0)
-        .px(8.0)
-        .radius(6.0)
-        .border(1.0, p.input)
-        .color(p.fg)
-        .max_len(200)
-        .placeholder("System default", p.icon_muted)
-        .label(spec.title)
-        .on_edit(move |s: &mut AppState| {
-            let text = edit_access(s).text.clone();
-            apply(s, text);
-            persist_ui(s);
-            edit_access(s)
-        });
+    let saved = (spec.family)(s).to_owned();
+    let default_label = super::font_picker::resolve_default_family(
+        s.font_catalog.as_deref(),
+        spec.require_monospace,
+    )
+    .unwrap_or(if spec.require_monospace {
+        "System monospace"
+    } else {
+        "System default"
+    });
+    let use_combobox = s
+        .font_catalog
+        .as_deref()
+        .is_some_and(|catalog| is_in_catalog(&saved, catalog, default_label));
+    let family_control = if use_combobox {
+        family_combobox(s, &spec, p, overlays)
+    } else {
+        family_text_input(s, &spec, p)
+    };
     let control = row()
         .gap(8.0)
         .items_center()
-        .child(input)
+        .child(family_control)
         .child(size_select(s, &spec, p, overlays));
-    let is_default = (spec.family)(s).trim().is_empty() && (spec.size)(s) == spec.size_default;
+    let is_default = saved.trim().is_empty() && (spec.size)(s) == spec.size_default;
     settings_row_with_reset(
         spec.key,
         spec.title,
@@ -249,7 +412,11 @@ pub(crate) fn font_family_row(
         is_default,
         spec.reset_label,
         p,
-        move |s: &mut AppState, _: &mut Tx| (spec.reset)(s),
+        move |s: &mut AppState, _: &mut Tx| {
+            (spec.reset)(s);
+            s.font_drafts[slot.index()].adopt("");
+            persist_ui(s);
+        },
     )
 }
 

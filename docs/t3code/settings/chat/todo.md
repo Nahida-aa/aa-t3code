@@ -2,7 +2,10 @@
 
 对照基准：[components.md](components.md) 与上游
 [SettingsPanels.tsx:1345](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/SettingsPanels.tsx:1345)
-的 `ChatSettingsPanel`。当前实现：`crates/t3_ui/src/settings/chat/`。
+的 `ChatSettingsPanel`。当前实现：`crates/t3_ui/src/settings/chat/`，
+按上游 `SettingsSection` 拆分为 `composer.rs` / `follow_ups.rs` /
+`subagents_and_side_chats.rs` / `file_links.rs` / `opening_threads.rs` /
+`activity.rs` / `screen_reader.rs`，`mod.rs` 仅留共享构造与页面组合。
 
 ## 1. 数据模型与持久化
 

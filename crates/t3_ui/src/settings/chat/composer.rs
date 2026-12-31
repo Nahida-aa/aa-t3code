@@ -7,7 +7,8 @@ use crate::app::{AppState, persist_ui};
 use crate::settings::{SettingsSection, folded_settings_section, settings_row_with_reset};
 use crate::theme::{self, Palette};
 use t3_shared::chat_settings::send_shortcut_options;
-use t3_shared::prefs::ChatSettingsPrefs;
+
+use super::defaults;
 
 pub(super) fn modifier_label() -> &'static str {
     if cfg!(target_os = "macos") {
@@ -69,7 +70,8 @@ fn toggle_show_skills_in_slash_menu(s: &mut AppState) {
     s.chat_prefs.show_skills_in_slash_menu = !s.chat_prefs.show_skills_in_slash_menu;
 }
 
-pub(super) fn section(s: &AppState, defaults: &'static ChatSettingsPrefs, p: Palette) -> El {
+pub(super) fn section(s: &AppState, p: Palette) -> El {
+    let defaults = defaults();
     let chat = &s.chat_prefs;
     let rows = vec![
         settings_row_with_reset(

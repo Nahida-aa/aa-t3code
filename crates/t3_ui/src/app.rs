@@ -219,6 +219,10 @@ pub struct AppState {
     pub(crate) chat_file_link_open_target_select: rune_kit::SelectState,
     pub(crate) chat_tool_call_visibility_select: rune_kit::SelectState,
     pub(crate) chat_screen_reader_announcements_select: rune_kit::SelectState,
+    pub(crate) typography_interface_size_select: rune_kit::SelectState,
+    pub(crate) typography_prompt_size_select: rune_kit::SelectState,
+    pub(crate) typography_code_size_select: rune_kit::SelectState,
+    pub(crate) typography_terminal_size_select: rune_kit::SelectState,
     /// Settings → Chat 的 Advanced 折叠区是否展开（`Show skills in slash menu`）。
     pub(crate) chat_advanced_open: bool,
     /// Advanced 折叠触发器的 hover 态（对齐上游 `hover:text-foreground`）。
@@ -523,6 +527,10 @@ fn state_from_prefs(
         env_permissions_open_for: None,
         settings_menu: None,
         language_select: rune_kit::SelectState::default(),
+        typography_interface_size_select: rune_kit::SelectState::default(),
+        typography_prompt_size_select: rune_kit::SelectState::default(),
+        typography_code_size_select: rune_kit::SelectState::default(),
+        typography_terminal_size_select: rune_kit::SelectState::default(),
         time_format_select: rune_kit::SelectState::default(),
         maintenance_background_profile_select: rune_kit::SelectState::default(),
         background_activity_policy_select: rune_kit::SelectState::default(),

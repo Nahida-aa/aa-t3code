@@ -585,7 +585,7 @@ pub(crate) fn settings_content(s: &AppState, theme: &theme::Theme, overlays: &mu
             body = body.child(general::view(s, p));
         }
         SettingsNavSection::Appearance => {
-            body = body.child(appearance::view(s, p, theme.appearance));
+            body = body.child(appearance::view(s, p, theme.appearance, overlays));
         }
         SettingsNavSection::Chat => {
             body = body.child(chat::view(s, p));

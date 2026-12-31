@@ -15,7 +15,12 @@ use crate::settings::{SETTINGS_PAGE_W, settings_page_container};
 use crate::theme::{self, Palette};
 
 /// t3code `AppearanceSettingsPanel` 的三段设置：Colors & themes、Interface、Typography。
-pub(crate) fn view(s: &AppState, p: Palette, resolved_appearance: theme::Appearance) -> El {
+pub(crate) fn view(
+    s: &AppState,
+    p: Palette,
+    resolved_appearance: theme::Appearance,
+    overlays: &mut Vec<El>,
+) -> El {
     settings_page_container(
         "appearance-page",
         col()
@@ -24,6 +29,6 @@ pub(crate) fn view(s: &AppState, p: Palette, resolved_appearance: theme::Appeara
             .gap(32.0)
             .child(themes::section(s, p, resolved_appearance))
             .child(interface::section(s, p))
-            .child(typography::section(s, p)),
+            .child(typography::section(s, p, overlays)),
     )
 }

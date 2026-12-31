@@ -3,7 +3,9 @@
 use rune::{El, Tx, row};
 
 use crate::app::{AppState, persist_ui};
-use crate::settings::{SettingsSection, action_button, number_stepper, setting_row, settings_row};
+use crate::settings::{
+    SettingsSection, action_button, appearance_slider, setting_row, settings_row,
+};
 use crate::theme::{self, Palette};
 use rune_kit::{ControlSize, Switch};
 
@@ -13,7 +15,7 @@ pub(crate) fn section(s: &AppState, p: Palette) -> El {
         "Contrast",
         "Adjust the contrast of colors and borders across the interface.",
         None,
-        Some(number_stepper(
+        Some(appearance_slider(
             "appearance-contrast",
             s.appearance_contrast,
             theme::MIN_APPEARANCE_CONTRAST,
@@ -33,7 +35,7 @@ pub(crate) fn section(s: &AppState, p: Palette) -> El {
         "Glass opacity",
         "Higher values make menus, dialogs, and the composer more solid.",
         None,
-        Some(number_stepper(
+        Some(appearance_slider(
             "appearance-glass",
             s.glass_opacity,
             theme::MIN_GLASS_OPACITY,

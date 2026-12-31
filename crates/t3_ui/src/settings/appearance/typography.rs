@@ -4,9 +4,9 @@ use rune::tok::type_;
 use rune::{El, Tx, text_input};
 
 use crate::app::{AppState, persist_ui, set_interface_font_size};
-use crate::settings::{SettingsSection, number_stepper, settings_row};
+use crate::settings::{SettingsSection, settings_row};
 use crate::theme::{self, Palette};
-use rune_kit::{ControlSize, Switch};
+use rune_kit::{ControlSize, Select, SelectAppearance, SelectOption, SelectState, Switch};
 
 #[derive(Clone, Copy)]
 pub(crate) enum FontFamilySlot {
@@ -45,6 +45,106 @@ impl FontFamilySlot {
             ),
         }
     }
+}
+
+/// Typography 的四个字体尺寸下拉（对齐上游 `FontFamilySettingsRow` 的 `Select`）。
+#[derive(Clone, Copy)]
+enum FontSizeSlot {
+    Interface,
+    Prompt,
+    Code,
+    Terminal,
+}
+
+struct FontSizeSpec<'a> {
+    key: &'static str,
+    label: &'static str,
+    min: u8,
+    max: u8,
+    value: u8,
+    state: &'a SelectState,
+    access: fn(&mut AppState) -> &mut SelectState,
+    apply: fn(&mut AppState, u8),
+}
+
+fn font_size_select(s: &AppState, slot: FontSizeSlot) -> Select {
+    let spec = match slot {
+        FontSizeSlot::Interface => FontSizeSpec {
+            key: "typography-interface-size",
+            label: "Interface font size",
+            min: crate::prefs::MIN_INTERFACE_FONT_SIZE,
+            max: crate::prefs::MAX_INTERFACE_FONT_SIZE,
+            value: s.interface_font_size,
+            state: &s.typography_interface_size_select,
+            access: |s| &mut s.typography_interface_size_select,
+            apply: set_interface_font_size,
+        },
+        FontSizeSlot::Prompt => FontSizeSpec {
+            key: "typography-prompt-size",
+            label: "Prompt font size",
+            min: 12,
+            max: 20,
+            value: s.font_size_prompt,
+            state: &s.typography_prompt_size_select,
+            access: |s| &mut s.typography_prompt_size_select,
+            apply: |s, value| {
+                s.font_size_prompt = value;
+                persist_ui(s);
+            },
+        },
+        FontSizeSlot::Code => FontSizeSpec {
+            key: "typography-code-size",
+            label: "Code font size",
+            min: 10,
+            max: 18,
+            value: s.font_size_code,
+            state: &s.typography_code_size_select,
+            access: |s| &mut s.typography_code_size_select,
+            apply: |s, value| {
+                s.font_size_code = value;
+                persist_ui(s);
+            },
+        },
+        FontSizeSlot::Terminal => FontSizeSpec {
+            key: "typography-terminal-size",
+            label: "Terminal font size",
+            min: 8,
+            max: 20,
+            value: s.font_size_terminal,
+            state: &s.typography_terminal_size_select,
+            access: |s| &mut s.typography_terminal_size_select,
+            apply: |s, value| {
+                s.font_size_terminal = value;
+                persist_ui(s);
+            },
+        },
+    };
+    let FontSizeSpec {
+        key,
+        label,
+        min,
+        max,
+        value,
+        state,
+        access,
+        apply,
+    } = spec;
+    let options: Vec<SelectOption> = (min..=max)
+        .map(|px| SelectOption::new(px.to_string(), format!("{px} px")))
+        .collect();
+    let current = value.to_string();
+    Select::options(key, options)
+        .current(Some(current.as_str()))
+        .label(label)
+        .appearance(SelectAppearance::Field)
+        .width(88.0)
+        .max_height(300.0)
+        .open_state(state, move |s: &mut AppState| access(s))
+        .on_choose(move |s: &mut AppState, id: &str, _: &mut Tx| {
+            if let Ok(px) = id.parse::<u8>() {
+                apply(s, px);
+            }
+        })
 }
 
 /// Typography 的四个字体族输入行共用同一构造，避免样式与持久化逻辑各自漂移。
@@ -108,7 +208,8 @@ pub(crate) fn font_family_row(s: &AppState, slot: FontFamilySlot, p: Palette) ->
     )
 }
 
-pub(crate) fn section(s: &AppState, p: Palette) -> El {
+pub(crate) fn section(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
+    let k = theme::kit(&p);
     SettingsSection::new("appearance-typography-section", "Typography")
         .rows(vec![
             font_family_row(s, FontFamilySlot::Interface, p),
@@ -120,16 +221,7 @@ pub(crate) fn section(s: &AppState, p: Palette) -> El {
                 "Interface font",
                 "Everything outside code blocks and the terminal.",
                 None,
-                Some(number_stepper(
-                    "typography-interface-size",
-                    s.interface_font_size,
-                    crate::prefs::MIN_INTERFACE_FONT_SIZE,
-                    crate::prefs::MAX_INTERFACE_FONT_SIZE,
-                    1,
-                    "px",
-                    p,
-                    |s: &mut AppState, value| set_interface_font_size(s, value),
-                )),
+                Some(font_size_select(s, FontSizeSlot::Interface).build(&k, overlays)),
                 p,
             ),
             settings_row(
@@ -137,19 +229,7 @@ pub(crate) fn section(s: &AppState, p: Palette) -> El {
                 "Prompt font",
                 "Only the box you write prompts in. Mono works well here.",
                 None,
-                Some(number_stepper(
-                    "typography-prompt-size",
-                    s.font_size_prompt,
-                    12,
-                    20,
-                    1,
-                    "px",
-                    p,
-                    |s: &mut AppState, value| {
-                        s.font_size_prompt = value;
-                        persist_ui(s);
-                    },
-                )),
+                Some(font_size_select(s, FontSizeSlot::Prompt).build(&k, overlays)),
                 p,
             ),
             settings_row(
@@ -157,19 +237,7 @@ pub(crate) fn section(s: &AppState, p: Palette) -> El {
                 "Code font",
                 "Code blocks, diffs, and file previews.",
                 None,
-                Some(number_stepper(
-                    "typography-code-size",
-                    s.font_size_code,
-                    10,
-                    18,
-                    1,
-                    "px",
-                    p,
-                    |s: &mut AppState, value| {
-                        s.font_size_code = value;
-                        persist_ui(s);
-                    },
-                )),
+                Some(font_size_select(s, FontSizeSlot::Code).build(&k, overlays)),
                 p,
             ),
             settings_row(
@@ -177,19 +245,7 @@ pub(crate) fn section(s: &AppState, p: Palette) -> El {
                 "Terminal font",
                 "Terminal output, independent from code blocks and diffs.",
                 None,
-                Some(number_stepper(
-                    "typography-terminal-size",
-                    s.font_size_terminal,
-                    8,
-                    20,
-                    1,
-                    "px",
-                    p,
-                    |s: &mut AppState, value| {
-                        s.font_size_terminal = value;
-                        persist_ui(s);
-                    },
-                )),
+                Some(font_size_select(s, FontSizeSlot::Terminal).build(&k, overlays)),
                 p,
             ),
             settings_row(

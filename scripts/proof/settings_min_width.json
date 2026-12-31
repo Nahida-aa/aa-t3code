@@ -3,8 +3,7 @@
   {"t": 1.0, "type": "tap", "key": "sidebar-settings"},
   {"t": 1.5, "type": "tap", "key": "settings-nav-appearance"},
   {"t": 1.8, "type": "scroll", "dx": 0, "dy": -800, "x": 800, "y": 450},
-  {"t": 2.0, "type": "tap", "key": "typography-interface-size-inc"},
-  {"t": 2.5, "type": "tap", "key": "typography-interface-size-inc"},
-  {"t": 3.0, "type": "tap", "key": "typography-interface-size-inc"},
-  {"t": 3.5, "type": "tap", "key": "typography-interface-size-inc"}
+  {"t": 2.0, "type": "tap", "key": "typography-interface-size-trigger"},
+  {"t": 2.4, "type": "wait", "key": "typography-interface-size-content", "wait_s": 5.0},
+  {"t": 2.8, "type": "tap", "key": "typography-interface-size-option-20"}
 ]

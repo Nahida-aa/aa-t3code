@@ -493,9 +493,10 @@ pub fn custom_row(key: &'static str, control: El) -> El {
     row().key(key).w_full().px(16.0).py(4.0).child(control)
 }
 
-/// t3code 数值步进器（`-` / 数值 readout / `+`），用于对比度、字号等连续设置。
+/// t3code `settings-slider`（`index.css:1175`）：左侧 `<output>` 数值 readout
+/// + 右侧 6pt 细轨进度滑块（16pt thumb），用于对比度、玻璃透明度等连续设置。
 #[allow(clippy::too_many_arguments)]
-pub fn number_stepper<S: 'static>(
+pub fn appearance_slider<S: 'static>(
     key: &'static str,
     value: u8,
     min: u8,
@@ -505,45 +506,74 @@ pub fn number_stepper<S: 'static>(
     p: Palette,
     apply: fn(&mut S, u8),
 ) -> El {
-    let apply_step = move |s: &mut S, delta: i32| {
-        let next = (value as i32 + delta).clamp(min as i32, max as i32) as u8;
-        apply(s, next);
-    };
-    let dec = apply_step;
-    let inc = apply_step;
+    let ratio = (value - min) as f32 / (max - min).max(1) as f32;
+    let readout = format!("{value}{suffix}");
+    let track_w = 208.0;
+    let thumb_d = 16.0;
+    let usable = track_w - thumb_d;
+    let fill_w = (ratio * usable).max(0.0);
+    let thumb_x = fill_w;
     row()
         .key(key)
-        .gap(6.0)
+        .w(272.0)
+        .gap(12.0)
         .items_center()
-        .child(action_button(
-            format!("{key}-dec"),
-            "−",
-            p,
-            move |s: &mut S, _: &mut Tx| dec(s, -(step as i32)),
-        ))
         .child(
-            row()
-                .key(format!("{key}-value"))
-                .min_w(56.0)
+            el().key(format!("{key}-value"))
+                .min_w(48.0)
                 .h(28.0)
                 .px(8.0)
                 .radius(6.0)
                 .center()
-                .fill(p.input)
+                .fill(p.muted)
                 .child(
-                    text(format!("{value}{suffix}"))
+                    text(readout)
                         .font(theme::ui_font(TextStyle::new(12.0, 500.0), false))
                         .color(p.fg)
                         .selectable(true)
                         .selection_color(selection_color(p)),
                 ),
         )
-        .child(action_button(
-            format!("{key}-inc"),
-            "+",
-            p,
-            move |s: &mut S, _: &mut Tx| inc(s, step as i32),
-        ))
+        .child(
+            el().key(format!("{key}-slider"))
+                .w(track_w)
+                .h(24.0)
+                .cursor(rune::Cursor::Pointer)
+                .on_drag(move |s: &mut S, d: &mut rune::Drag, _: &mut Tx| {
+                    use rune::Phase;
+                    if matches!(d.phase, Phase::Down | Phase::Move) {
+                        let t = ((d.x - thumb_d * 0.5) / usable).clamp(0.0, 1.0);
+                        let raw = min as f32 + t * (max - min) as f32;
+                        let stepped = (raw / step as f32).round() as i32 * step as i32;
+                        let next = stepped.clamp(min as i32, max as i32) as u8;
+                        apply(s, next);
+                    }
+                })
+                .child(
+                    el().key("track")
+                        .w(track_w)
+                        .h(6.0)
+                        .radius(3.0)
+                        .fill(p.muted.alpha(0.22))
+                        .border(1.0, p.border.alpha(0.55)),
+                )
+                .child(
+                    el().key("fill")
+                        .w(fill_w)
+                        .h(6.0)
+                        .radius(3.0)
+                        .fill(p.action)
+                        .absolute(0.0, 9.0),
+                )
+                .child(
+                    el().key("thumb")
+                        .size(thumb_d, thumb_d)
+                        .radius(8.0)
+                        .border(2.0, p.action)
+                        .fill(p.bg)
+                        .absolute(thumb_x, 4.0),
+                ),
+        )
 }
 
 /// `IntervalSecondsField` 的标签与无障碍文案。
@@ -553,7 +583,9 @@ pub struct IntervalFieldLabels {
     pub increase: &'static str,
 }
 
-/// t3code `IntervalSecondsField`：`-` / 数值框 / `+` 步进控件。
+/// t3code `IntervalSecondsField`（`NumberFieldGroup`）：单个整体圆角框
+/// `rounded-lg border border-input bg-background` + `size="sm"`（`w-32` 128×30），
+/// 左侧 `MinusIcon`、中间 `tabular-nums` 数值、右侧 `PlusIcon`。
 /// keys 由 `key` 派生：`{key}-decrease` / `{key}-value` / `{key}-increase`。
 pub fn interval_seconds_field<S: 'static>(
     key: &str,
@@ -565,14 +597,24 @@ pub fn interval_seconds_field<S: 'static>(
     on_change: impl Fn(&mut S, u64) + Clone + 'static,
 ) -> El {
     let value_label = value.to_string();
+    // dark:bg-input/32，亮色 bg-background。
+    let track_fill = if theme::is_dark(p.bg) {
+        p.input.alpha(0.32)
+    } else {
+        p.bg
+    };
     row()
         .key(format!("{key}-control"))
-        .gap(6.0)
+        .w(128.0)
+        .h(30.0)
+        .radius(8.0)
+        .border(1.0, p.input)
+        .fill(track_fill)
         .items_center()
         .child(interval_stepper_button(
             key,
             "decrease",
-            "-",
+            "−",
             labels.decrease,
             value <= min,
             p,
@@ -585,10 +627,8 @@ pub fn interval_seconds_field<S: 'static>(
         ))
         .child(
             el().key(format!("{key}-value"))
-                .w(56.0)
-                .h(28.0)
-                .radius(6.0)
-                .border(1.0, p.input)
+                .grow(1.0)
+                .min_w(0.0)
                 .center()
                 .child(
                     text(value_label)
@@ -624,11 +664,9 @@ fn interval_stepper_button<S: 'static>(
         .key(format!("{key}-{suffix}"))
         .w(28.0)
         .h(28.0)
-        .radius(6.0)
-        .border(1.0, p.input)
+        .radius(7.0)
         .center()
-        .fill(p.card)
-        .hover(p.hover)
+        .hover(p.accent.alpha(0.1))
         .role("button")
         .label(aria_label)
         .on_press(handler)

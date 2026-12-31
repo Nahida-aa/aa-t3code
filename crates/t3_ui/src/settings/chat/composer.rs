@@ -162,7 +162,7 @@ pub(super) fn section(s: &AppState, p: Palette) -> El {
         },
         |s: &mut AppState, hovered: bool, tx: &mut Tx| {
             s.chat_advanced_hover = hovered;
-            tx.live_only();
+            tx.request_poll();
         },
         advanced_body,
     ));

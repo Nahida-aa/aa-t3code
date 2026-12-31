@@ -672,7 +672,7 @@ mod tests {
                 |_: &mut HoverState, _: &mut Tx| {},
                 |s: &mut HoverState, hovered: bool, tx: &mut Tx| {
                     s.hovered = hovered;
-                    tx.live_only();
+                    tx.request_poll();
                 },
                 Some(text("Body").color(p.fg)),
             )
@@ -704,11 +704,15 @@ mod tests {
         };
         assert_eq!(title_color(&rt), palette.muted);
         rt.pointer_move(center.0, center.1);
-        rt.frame(0.016);
+        for step in 1..=20 {
+            rt.frame(step as f64 * 0.016);
+        }
         assert_eq!(rt.cursor(), rune::Cursor::Pointer);
         assert_eq!(title_color(&rt), palette.fg);
-        rt.pointer_move(0.0, 0.0);
-        rt.frame(0.032);
+        rt.pointer_move(400.0, 500.0);
+        for step in 21..=40 {
+            rt.frame(step as f64 * 0.016);
+        }
         assert_eq!(title_color(&rt), palette.muted);
     }
 }

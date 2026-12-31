@@ -152,17 +152,21 @@ def main() -> int:
             "标题栏缺少 28×28 线程详情切换按钮",
         )
         check(content is not None, "点击线程详情切换后未显示详情弹层")
+        # 上游 ThreadDetailsPanel 按 THREAD_DETAILS_BLOCKS 渲染 Run on / Workspace 等区块，
+        # 没有 Thread details 标题、Title/Activity/Status 元数据行，也不常驻 Choose what to show。
+        for row in [
+            "thread-details-row-environment",
+            "thread-details-row-model",
+            "thread-details-row-workspace",
+        ]:
+            check(row in by_key, f"线程详情弹层缺少区块行 {row}")
         for row in [
             "thread-details-row-title",
-            "thread-details-row-project",
             "thread-details-row-status",
             "thread-details-row-activity",
-            "thread-details-row-environment",
-            "thread-details-row-provider",
-            "thread-details-row-model",
             "thread-details-choose-items",
         ]:
-            check(row in by_key, f"线程详情弹层缺少元数据行 {row}")
+            check(row not in by_key, f"线程详情弹层不应出现上游不存在的行 {row}")
         if toggle and content:
             main = by_key.get("main")
             titlebar = by_key.get("titlebar")
@@ -209,24 +213,25 @@ def main() -> int:
             check(item in by_key, f"显示项菜单缺少 {item}")
         check(
             "thread-details-row-environment" not in by_key
-            and "thread-details-row-provider" not in by_key
             and "thread-details-row-model" not in by_key,
             "关闭 Environment 显示项后线程详情仍显示 Environment 区块",
         )
     if thread_details_inline:
         check(
-            "thread-details-inline-surface" in by_key
-            and "thread-details-inline-card-header-header" in by_key,
+            "thread-details-inline-surface" in by_key,
             "宽屏下线程详情未自动以内联卡片打开",
         )
         for row in [
-            "thread-details-row-title",
-            "thread-details-row-project",
             "thread-details-row-environment",
             "thread-details-row-model",
-            "thread-details-choose-items",
+            "thread-details-row-workspace",
         ]:
-            check(row in by_key, f"内联线程详情缺少元数据行 {row}")
+            check(row in by_key, f"内联线程详情缺少区块行 {row}")
+        check(
+            "thread-details-row-title" not in by_key
+            and "thread-details-choose-items" not in by_key,
+            "内联线程详情不应出现上游不存在的标题行或常驻选择入口",
+        )
         # 上游 ThreadDetailsCard.tsx:209-213 相对聊天 canvas 定位：
         # right = THREAD_DETAILS_CARD_GAP(12)、top = TITLEBAR_H(34) + gap(12)、width = 280。
         surface = by_key.get("thread-details-inline-surface")
@@ -263,10 +268,9 @@ def main() -> int:
                 "内联线程详情填充未应用上游 80% 玻璃透明度",
             )
         # 上游 ThreadDetailsControl：h-8(32pt)，13pt/500；ThreadDetailsSection：2xs(11pt)/500 muted
-        title = by_key.get("thread-details-row-title")
-        section_header = by_key.get("thread-details-section-section-environment")
-        if title and surface:
-            style = title.get("textStyle", {})
+        env_row = by_key.get("thread-details-row-environment")
+        if env_row and surface:
+            style = env_row.get("textStyle", {})
             check(
                 abs(style.get("size", 0.0) - 13.0) < 0.1
                 and abs(style.get("weight", 0.0) - 500.0) < 0.1,
@@ -274,21 +278,8 @@ def main() -> int:
             )
             # 上游 ThreadDetailsSection px-2(8) + ThreadDetailsControl px-2.5(10) = 18pt 内缩
             check(
-                abs(title["rect"][0] - (surface["rect"][0] + 18.0)) < 1.0,
+                abs(env_row["rect"][0] - (surface["rect"][0] + 18.0)) < 1.0,
                 "内联线程详情行内容未对齐上游 18pt 内缩",
-            )
-        if section_header:
-            style = section_header.get("textStyle", {})
-            check(
-                abs(style.get("size", 0.0) - 11.0) < 0.1
-                and abs(style.get("weight", 0.0) - 500.0) < 0.1,
-                "内联线程详情分区标题未对齐上游 11pt/500",
-            )
-        header_row = by_key.get("thread-details-inline-card-header-header")
-        if header_row:
-            check(
-                abs(header_row["rect"][3] - 24.0) < 0.5,
-                "内联线程详情分区标题行高不为 24pt",
             )
         check(
             "thread-details-popover-content" not in by_key,

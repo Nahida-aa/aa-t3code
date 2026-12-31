@@ -215,6 +215,31 @@ pub fn is_default_order(saved: &[String]) -> bool {
                 .all(|(saved, (id, _))| saved == id)
 }
 
+/// 上游 `ThreadDetailsBlocks.tsx:61-67`：相邻同组 block 合成一个 unit，
+/// 独立 block（group = None）各自成为一个 unit。
+pub fn group_blocks<'a>(shown: impl IntoIterator<Item = &'a str>) -> Vec<Vec<&'static str>> {
+    let mut runs: Vec<Vec<&'static str>> = Vec::new();
+    for id in shown {
+        let Some((block, group)) = THREAD_DETAILS_BLOCKS.iter().find(|(block, _)| *block == id)
+        else {
+            continue;
+        };
+        if let Some(last) = runs.last_mut()
+            && group.is_some()
+            && THREAD_DETAILS_BLOCKS
+                .iter()
+                .find(|(candidate, _)| *candidate == last[0])
+                .and_then(|(_, last_group)| *last_group)
+                == *group
+        {
+            last.push(block);
+        } else {
+            runs.push(vec![block]);
+        }
+    }
+    runs
+}
+
 fn json_str(value: &serde_json::Value, key: &str) -> Option<String> {
     let s = value.get(key)?.as_str()?.trim();
     (!s.is_empty()).then(|| s.to_owned())
@@ -881,5 +906,29 @@ mod tests {
         let ctx = data.context_window.unwrap();
         assert_eq!(ctx.used_percent(), Some(63));
         assert_eq!(ctx.compact_tick_percent(), Some(80));
+    }
+
+    #[test]
+    fn group_blocks_merges_adjacent_group_members_only() {
+        let all: Vec<&str> = THREAD_DETAILS_BLOCKS.iter().map(|(id, _)| *id).collect();
+        assert_eq!(
+            group_blocks(all),
+            vec![
+                vec!["environment", "workspace", "openIn", "scripts"],
+                vec!["branch", "git", "repositories"],
+                vec!["servers"],
+                vec!["automations"],
+                vec!["relationships"],
+                vec!["tasks"],
+                vec!["usage"],
+                vec!["context"],
+                vec!["machineLoad"],
+            ]
+        );
+        // 拖动后同一分组被拆开时各自成为独立 unit，不会跨越中间块合并。
+        assert_eq!(
+            group_blocks(["environment", "servers", "workspace"]),
+            vec![vec!["environment"], vec!["servers"], vec!["workspace"]]
+        );
     }
 }

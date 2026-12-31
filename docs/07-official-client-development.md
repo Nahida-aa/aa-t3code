@@ -1496,3 +1496,30 @@
       `panel.rs` 迁入新模块，`mod.rs` 改为 re-export `items_menu`，`card.rs` 直接从
       `items_menu` 引入弹层构造器；`panel.rs` 只保留按 `density` 生成区块行，
       卡片与 Appearance 设置页共用同一份显示项菜单实现。
+
+- [x] New Thread 居中与 Composer 底部控件行（2027-01-01）：按上游
+      `ChatView.tsx` 的 `resolveDraftHeroState` / `before:basis-[max(0px,calc(50%-5rem))]`，
+      空草稿线程时 `chat_view` 不再让 `content` 占据剩余高度，而是把 `draft_hero` 与
+      `composer` 作为一组垂直居中（16pt 间距 + 64pt 底部余量抵消绝对定位标题高度），
+      有消息时恢复 composer 贴底。按 `ChatComposer.tsx` 的
+      `data-chat-composer-footer` 把 `composer-surface` 改为上下两行（提示词编辑器 +
+      `composer-footer`）：左侧 `ComposerAttachButton`（paperclip、`Attach files`，
+      `tx.open_files` 选文件后插入 `@path` 引用），右侧模型选择器
+      `ComposerModelPicker`（从 `ServerConfig.settings.textGenerationModelSelection`
+      显示当前模型名，弹层列出 `ProviderSnapshot` 中支持文本生成的模型，选择即发
+      `server.updateSettings` 的 `textGenerationModelSelection` patch）+ 发送按钮。
+      `t3_shared::chat_settings` 补 `composer_model_label` / `composer_model_options` 与单测；
+      `check_tree.py --new-thread` 补欢迎标题与 composer 不重叠且垂直居中断言。
+      上游 voice 按钮要求浏览器 `navigator.mediaDevices.getUserMedia` + `AudioWorkletNode`
+      （`useEnvironmentSpeechInput.ts:776`），Rune 原生端无此能力故不渲染永久禁用死按钮；
+      `ComposerStashBadge` 仅在 `stashQueue.length > 0` 时出现，待 stash 队列投影后补。
+
+- [x] 按上游 `ThreadDetailsPanel.tsx` / `ThreadDetailsBlocks.tsx` 重构线程详情内容
+      （2027-01-01）：移除自造的 `Thread details` 标题、`Title`/`Activity`/`Status` 行与常驻
+      `Choose what to show`；改为按 `THREAD_DETAILS_BLOCKS` 的 14 个 block 顺序与分组渲染，
+      `t3_shared::thread_details::group_blocks` 对齐 `ThreadDetailsBlocks.tsx:61-67` 的
+      group runs（workspace / versionControl 相邻同组合并，仅非空 unit 之间显示分隔线），
+      并补单测。`Choose what to show` 只在所有区块都为空时显示；`environment` 区块改用上游
+      `Run on` 标签、`workspace` 用 `Workspace` 标签，尚无数据投影的 `openIn` / `git` /
+      `repositories` / `servers` / `automations` / `machineLoad` 留空隐藏而不造占位行。
+      同步 `check_tree.py` 的 4 个 thread details proof 用例断言。

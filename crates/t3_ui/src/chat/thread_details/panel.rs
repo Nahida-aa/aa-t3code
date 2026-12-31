@@ -1,14 +1,20 @@
-//! 线程详情内容面板（对齐上游 `ThreadDetailsPanel.tsx`）。
+//! 线程详情内容面板（对齐上游 `ThreadDetailsPanel.tsx` 与 `ThreadDetailsBlocks.tsx`）。
 //!
-//! 容器与双形态由 `card.rs`（`ThreadDetailsCard.tsx`）负责；本模块按 `density` 生成
-//! 区块行，显示项勾选菜单由 `items_menu.rs` 统一收口。
+//! 卡片容器与双形态由 `card.rs` 负责；显示项菜单由 `items_menu.rs` 负责。
+//! 本模块按 `THREAD_DETAILS_BLOCKS` 的顺序与分组（group runs）生成区块行：
+//!   - workspace 组：environment / workspace / openIn / scripts
+//!   - versionControl 组：branch / git / repositories
+//!   - 独立区块：servers / automations / relationships / tasks / usage / context / machineLoad
+//!
+//! 上游没有 `Thread details` 标题、`Title`/`Activity`/`Status` 行；`Choose what to show`
+//! 只在全部区块都为空时显示。
 
 use rune::text;
 use rune_kit::PopupItem;
 use t3_shared::thread_details::{
     TaskStepStatus, ThreadDetailsData, ThreadDetailsDensity, UsageTone, context_tone,
-    current_task_step, format_context_tokens, format_duration, is_visible, latest_task_steps,
-    limit_tone, resolve_order, usage_limit_display_percent,
+    current_task_step, format_context_tokens, format_duration, group_blocks, is_visible,
+    latest_task_steps, limit_tone, resolve_order, usage_limit_display_percent,
 };
 
 use crate::app::AppState;
@@ -72,7 +78,7 @@ fn task_rows(
         .iter()
         .filter(|step| step.status == TaskStepStatus::Completed)
         .count();
-    let mut rows = vec![section("section-tasks", "Tasks", theme)];
+    let mut rows = vec![section("section-tasks", "Agent tasks", theme)];
     let current = current_task_step(steps);
     let color = if done == steps.len() {
         theme.palette.success_foreground
@@ -120,7 +126,8 @@ fn task_rows(
     rows
 }
 
-/// 已有真实数据支撑的区块，对应上游 `THREAD_DETAILS_BLOCKS` 中的 block id。
+/// 上游 `ThreadDetailsPanel.tsx:227-359` 中一个 block 的内容。
+/// 只渲染有真实数据支撑的行；没有数据的 block 返回空，由调用方隐藏对应 unit。
 fn block_rows(
     block: &str,
     s: &AppState,
@@ -132,49 +139,84 @@ fn block_rows(
     let prefs = &s.thread_details_prefs;
     let mut rows = Vec::new();
     match block {
+        // 上游 `BranchToolbar(panelSection="machine")` / `RunContextSelector(mode="machine")`：
+        // 运行环境下拉行（`Run on` / 环境名），与 workspace 共属 Workspace 分组。
         "environment" if is_visible(&prefs.items, "environment") => {
-            rows.push(section("section-environment", "Environment", theme));
-            if let Some(env) = s.environment_label.as_deref() {
-                rows.push(detail_row(
-                    "environment",
-                    "Environment",
-                    env.to_owned(),
-                    theme,
-                ));
-            }
-            if let Some(instance) = details.provider_instance_id.as_deref() {
-                rows.push(detail_row(
-                    "provider",
-                    "Provider",
-                    instance.to_owned(),
-                    theme,
-                ));
-            }
+            let machine = s
+                .environment_label
+                .as_deref()
+                .or(details.provider_instance_id.as_deref())
+                .unwrap_or("Run on");
+            rows.push(detail_row(
+                "environment",
+                "Run on",
+                machine.to_owned(),
+                theme,
+            ));
             if let Some(model) = details.model.as_deref() {
                 rows.push(detail_row("model", "Model", model.to_owned(), theme));
             }
         }
+        // 上游 `BranchToolbar(panelSection="workspace")` / `RunContextSelector(mode="workspace")`：
+        // 当前项目/工作区路径；没有 worktree 时显示项目标题。
         "workspace" if is_visible(&prefs.items, "workspace") => {
-            rows.push(section("section-workspace", "Workspace", theme));
+            let workspace = details.worktree_path.as_deref().unwrap_or(project_title);
             rows.push(detail_row(
-                "project",
-                "Project",
-                project_title.to_owned(),
+                "workspace",
+                "Workspace",
+                workspace.to_owned(),
                 theme,
             ));
+        }
+        // 上游 `OpenInPicker(displayMode="panel")`：当前数据模型尚无编辑器偏好投影，留空隐藏。
+        "openIn" => {}
+        // 上游 `ProjectScriptsControl(displayMode="panel")`：项目脚本列表。
+        "scripts"
+            if is_visible(&prefs.items, "scripts")
+                && density != ThreadDetailsDensity::Essential =>
+        {
+            let project_id = s
+                .selected_thread
+                .as_deref()
+                .and_then(|id| s.threads.iter().find(|row| row.id == id))
+                .map(|row| row.project_id.as_str());
+            let scripts = project_id
+                .and_then(|id| {
+                    s.shell
+                        .projects
+                        .iter()
+                        .find(|p| p.get("id").and_then(|v| v.as_str()) == Some(id))
+                })
+                .and_then(|project| project.get("scripts"))
+                .and_then(|v| v.as_array());
+            if let Some(scripts) = scripts {
+                let parsed: Vec<(String, String)> = scripts
+                    .iter()
+                    .filter_map(|script| {
+                        let name = script.get("name")?.as_str()?.trim();
+                        let command = script.get("command")?.as_str()?.trim();
+                        (!name.is_empty() && !command.is_empty())
+                            .then(|| (name.to_owned(), command.to_owned()))
+                    })
+                    .collect();
+                if !parsed.is_empty() {
+                    rows.push(section("section-scripts", "Project scripts", theme));
+                    for (index, (name, command)) in parsed.iter().enumerate() {
+                        rows.push(detail_row(
+                            &format!("script-{index}"),
+                            name,
+                            command.clone(),
+                            theme,
+                        ));
+                    }
+                }
+            }
+        }
+        // 上游 `BranchToolbar(panelSection="branch")` + PR/Issue 行。
+        "branch" if is_visible(&prefs.items, "branch") => {
             if let Some(branch) = details.branch.as_deref() {
                 rows.push(detail_row("branch", "Branch", branch.to_owned(), theme));
             }
-            if let Some(worktree) = details.worktree_path.as_deref() {
-                rows.push(detail_row(
-                    "worktree",
-                    "Worktree",
-                    worktree.to_owned(),
-                    theme,
-                ));
-            }
-        }
-        "branch" if is_visible(&prefs.items, "branch") => {
             if let Some(pr) = details.linked_pull_request.as_ref() {
                 rows.push(detail_row(
                     "linked-pr",
@@ -206,14 +248,15 @@ fn block_rows(
                 }
                 rows.push(detail_row(&format!("issue-{index}"), "Issue", value, theme));
             }
-            if !rows.is_empty() {
-                rows.insert(
-                    0,
-                    section("section-branch", "Branch and pull request", theme),
-                );
-            }
         }
-        "relationships" if is_visible(&prefs.items, "lineage") => {
+        // 上游 `GitActionsControl` / `ThreadRepositorySections`：当前数据模型尚无 git 操作与
+        // 跟踪仓库投影，留空由调用方隐藏（不造占位行）。
+        "git" | "repositories" => {}
+        // 上游 `ThreadServersPanel` / `ThreadAutomationsPanel`：仅 full 密度显示；
+        // 当前数据模型尚无对应投影，留空。
+        "servers" | "automations" if density == ThreadDetailsDensity::Full => {}
+        // 上游 `ThreadRelationshipsPanel`（Lineage / Side chats）：仅 full 密度显示。
+        "relationships" if density == ThreadDetailsDensity::Full => {
             if let Some(relationship) = details.lineage_relationship.as_deref() {
                 rows.push(detail_row(
                     "lineage",
@@ -230,55 +273,11 @@ fn block_rows(
                     theme,
                 ));
             }
-            if !rows.is_empty() {
-                rows.insert(0, section("section-lineage", "Lineage", theme));
-            }
             if !details.tags.is_empty() {
                 rows.push(detail_row("tags", "Tags", details.tags.join(", "), theme));
             }
         }
-        "scripts" if is_visible(&prefs.items, "scripts") => {
-            let project_id = s
-                .selected_thread
-                .as_deref()
-                .and_then(|id| s.threads.iter().find(|row| row.id == id))
-                .map(|row| row.project_id.as_str());
-            let scripts = project_id
-                .and_then(|id| {
-                    s.shell
-                        .projects
-                        .iter()
-                        .find(|p| p.get("id").and_then(|v| v.as_str()) == Some(id))
-                })
-                .and_then(|project| project.get("scripts"))
-                .and_then(|v| v.as_array());
-            if let Some(scripts) = scripts {
-                let parsed: Vec<(String, String)> = scripts
-                    .iter()
-                    .filter_map(|script| {
-                        let name = script.get("name")?.as_str()?.trim();
-                        let command = script.get("command")?.as_str()?.trim();
-                        (!name.is_empty() && !command.is_empty())
-                            .then(|| (name.to_owned(), command.to_owned()))
-                    })
-                    .collect();
-                if !parsed.is_empty() {
-                    rows.push(section("section-scripts", "Project scripts", theme));
-                    for (index, (name, command)) in parsed.iter().enumerate() {
-                        let mut value = name.clone();
-                        if !command.is_empty() {
-                            value.push_str(&format!(" · {command}"));
-                        }
-                        rows.push(detail_row(
-                            &format!("script-{index}"),
-                            "Script",
-                            value,
-                            theme,
-                        ));
-                    }
-                }
-            }
-        }
+        // 上游 `ThreadDetailsTasks`：默认不可见，开启后显示任务步骤。
         "tasks" if is_visible(&prefs.items, "tasks") => {
             let steps = latest_task_steps(
                 &s.timeline
@@ -291,6 +290,7 @@ fn block_rows(
                 rows.extend(task_rows(theme, &steps, density));
             }
         }
+        // 上游 `ThreadDetailsUsage` / `ThreadDetailsContext` / `ThreadDetailsMachineLoad`。
         "usage" if is_visible(&prefs.items, "usage") => {
             if !details.usage_limits.is_empty() {
                 rows.push(section("section-usage", "Usage limits", theme));
@@ -334,13 +334,14 @@ fn block_rows(
                 }
             }
         }
+        "machineLoad" if is_visible(&prefs.items, "machineLoad") => {}
         _ => {}
     }
     rows
 }
 
-/// 上游 `ThreadDetailsPanel` 的 `children(density)`：essential 密度仅留顶部标识与选择入口，
-/// compact 隐藏 tasks 明细与深层区块，full 显示全部有数据的区块。
+/// 上游 `ThreadDetailsPanel` 的 `children(density)`，区块分组对齐
+/// `ThreadDetailsBlocks.tsx:61-67`（`t3_shared::thread_details::group_blocks`）。
 pub(crate) fn build_items(
     s: &AppState,
     theme: &Theme,
@@ -359,75 +360,57 @@ pub(crate) fn build_items(
     let details = raw_thread
         .map(ThreadDetailsData::from_thread_shell)
         .unwrap_or_default();
+    let project_title = selected
+        .and_then(|thread| {
+            s.projects
+                .iter()
+                .find(|p| p.id == thread.project_id)
+                .map(|p| p.title.as_str())
+                .filter(|title| !title.is_empty())
+                .or(Some(thread.project_title.as_str()))
+        })
+        .unwrap_or("");
+
+    let order = resolve_order(&s.thread_details_prefs.order);
+    let shown: Vec<&str> = order
+        .iter()
+        .copied()
+        .filter(|block| !block_rows(block, s, project_title, &details, density, theme).is_empty())
+        .collect();
+    let runs = group_blocks(shown);
 
     let mut items: Vec<PopupItem> = Vec::new();
-    items.push(section("header", "Thread details", theme));
-    if let Some(thread) = selected {
-        let project_title = s
-            .projects
-            .iter()
-            .find(|p| p.id == thread.project_id)
-            .map(|p| p.title.as_str())
-            .filter(|title| !title.is_empty())
-            .unwrap_or(thread.project_title.as_str());
-        let status = thread
-            .badge
-            .as_ref()
-            .map(|badge| badge.label.to_owned())
-            .unwrap_or_else(|| "Settled".to_owned());
-
-        items.push(detail_row("title", "Title", thread.title.clone(), theme));
-        items.push(detail_row(
-            "activity",
-            "Activity",
-            thread.updated_at.clone(),
-            theme,
-        ));
-        items.push(detail_row("status", "Status", status, theme));
-
-        if density != ThreadDetailsDensity::Essential {
-            for (index, block) in resolve_order(&s.thread_details_prefs.order)
-                .into_iter()
-                .enumerate()
-            {
-                if density == ThreadDetailsDensity::Compact
-                    && matches!(block, "scripts" | "usage" | "context")
-                {
-                    continue;
-                }
-                let rows = block_rows(block, s, project_title, &details, density, theme);
-                if rows.is_empty() {
-                    continue;
-                }
-                items.push(details_divider(
-                    theme,
-                    &format!("divider-block-{index}-{block}"),
-                ));
-                items.extend(rows);
-            }
+    for (index, run) in runs.iter().enumerate() {
+        if index > 0 {
+            items.push(details_divider(theme, &format!("divider-block-{index}")));
         }
-    } else {
-        items.push(
-            PopupItem::new("empty", "No thread selected").label_with(details_label(
+        for block in run {
+            items.extend(block_rows(
+                block,
+                s,
+                project_title,
+                &details,
+                density,
                 theme,
-                "No thread selected",
-                "thread-details-row-empty",
-            )),
-        );
+            ));
+        }
     }
 
-    let choose = if s.thread_details_items_open {
-        PopupItem::new("choose-open", "Choose what to show")
-            .label_with(
-                details_label(theme, "Choose what to show", CHOOSE_KEY).color(theme.palette.accent),
-            )
-            .trailing(text("▴").color(theme.palette.muted))
-    } else {
-        PopupItem::new("choose", "Choose what to show")
-            .label_with(details_label(theme, "Choose what to show", CHOOSE_KEY))
-            .trailing(text("▾").color(theme.palette.muted))
-    };
-    items.push(details_divider(theme, "divider-choose"));
-    items.push(choose);
+    // 上游 `ThreadDetailsPanel.tsx:369`：只有没有任何区块显示内容时才提供选择入口。
+    if runs.is_empty() {
+        let choose = if s.thread_details_items_open {
+            PopupItem::new("choose-open", "Choose what to show")
+                .label_with(
+                    details_label(theme, "Choose what to show", CHOOSE_KEY)
+                        .color(theme.palette.accent),
+                )
+                .trailing(text("▴").color(theme.palette.muted))
+        } else {
+            PopupItem::new("choose", "Choose what to show")
+                .label_with(details_label(theme, "Choose what to show", CHOOSE_KEY))
+                .trailing(text("▾").color(theme.palette.muted))
+        };
+        items.push(choose);
+    }
     items
 }

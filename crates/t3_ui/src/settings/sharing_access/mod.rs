@@ -27,8 +27,7 @@ pub(crate) fn view(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
     if s.env_catalog.targets.len() > 1 {
         page = page.child(settings::view(s, p));
     } else {
-        page = page.child(connections::view(s, p));
-        connections::menu(s, p, overlays);
+        page = page.child(connections::view(s, p, overlays));
     }
     settings_page_container("access-page", page)
 }

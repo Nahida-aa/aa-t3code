@@ -63,7 +63,8 @@ pub(crate) enum SettingsMenu {
     /// Environments 列表的 `More actions` 菜单。
     EnvironmentMore { env_id: String, anchor: String },
     /// Sharing & access 单环境区块的 `More actions for this machine` 菜单。
-    MachineMore { anchor: String },
+    /// `icon_open` 对应 `EnvironmentIconMenu` 的 `MenuSub` 展开状态。
+    MachineMore { icon_open: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,6 +179,8 @@ pub struct ServerInfo {
     /// `resolveEnvironmentMachineKind(config)`：`settings.environmentIcon` >
     /// `environment.platform.machine` > `desktop`。
     pub machine_kind: EnvironmentKind,
+    /// `environment.platform.machine`：上游 `EnvironmentIconMenu` 的 `detected` 项。
+    pub detected_machine_kind: Option<EnvironmentKind>,
     /// `environment.capabilities.environmentName`：server 是否接受 `environmentName` 设置。
     pub environment_name_capability: bool,
 }
@@ -654,6 +657,7 @@ pub fn apply_config(s: &mut AppState, config: &ServerConfig) {
         hostname: config.hostname.clone().unwrap_or_default(),
         cwd: config.cwd.clone(),
         machine_kind: resolve_environment_machine_kind(&env.platform, config.settings.as_ref()),
+        detected_machine_kind: parse_machine_kind(env.platform.get("machine")),
         environment_name_capability: supports_environment_name(&env.capabilities),
     };
     s.provider_snapshot = t3_contracts::provider::ProviderSnapshot::from_config(config);
@@ -670,20 +674,27 @@ pub fn apply_config(s: &mut AppState, config: &ServerConfig) {
     }
 }
 
+/// `packages/contracts/src/environment.ts:38 ENVIRONMENT_MACHINE_KINDS`。
+pub(crate) fn parse_machine_kind(value: Option<&serde_json::Value>) -> Option<EnvironmentKind> {
+    match value.and_then(|v| v.as_str()) {
+        Some("server") => Some(EnvironmentKind::Server),
+        Some("cloud") => Some(EnvironmentKind::Cloud),
+        Some("linux") => Some(EnvironmentKind::Linux),
+        Some("desktop") => Some(EnvironmentKind::Desktop),
+        Some("laptop") => Some(EnvironmentKind::Laptop),
+        Some("mac-mini") => Some(EnvironmentKind::MacMini),
+        Some("mac-studio") => Some(EnvironmentKind::MacStudio),
+        _ => None,
+    }
+}
+
 /// `packages/contracts/src/server.ts:1324 resolveEnvironmentMachineKind`。
 pub(crate) fn resolve_environment_machine_kind(
     platform: &serde_json::Value,
     settings: Option<&serde_json::Value>,
 ) -> EnvironmentKind {
-    let from = |value: Option<&serde_json::Value>| match value.and_then(|v| v.as_str()) {
-        Some("laptop") => Some(EnvironmentKind::Laptop),
-        Some("desktop") => Some(EnvironmentKind::Desktop),
-        Some("server") => Some(EnvironmentKind::Server),
-        Some("cloud") => Some(EnvironmentKind::Cloud),
-        _ => None,
-    };
-    from(settings.and_then(|s| s.get("environmentIcon")))
-        .or_else(|| from(platform.get("machine")))
+    parse_machine_kind(settings.and_then(|s| s.get("environmentIcon")))
+        .or_else(|| parse_machine_kind(platform.get("machine")))
         .unwrap_or(EnvironmentKind::Desktop)
 }
 
@@ -766,7 +777,31 @@ mod tests {
             EnvironmentKind::Desktop
         );
         assert_eq!(EnvironmentKind::Client.icon().name, "app-window");
-        assert_eq!(EnvironmentKind::Desktop.icon().name, "monitor");
+        assert_eq!(
+            EnvironmentKind::ALL
+                .iter()
+                .map(|kind| kind.as_setting_str())
+                .collect::<Vec<_>>(),
+            vec![
+                Some("server"),
+                Some("cloud"),
+                Some("linux"),
+                Some("desktop"),
+                Some("laptop"),
+                Some("mac-mini"),
+                Some("mac-studio"),
+            ]
+        );
+        assert_eq!(EnvironmentKind::Desktop.icon().name, "machine_desktop");
+        assert_eq!(EnvironmentKind::MacStudio.icon().name, "machine_mac_studio");
+        assert_eq!(
+            parse_machine_kind(Some(&serde_json::json!("linux"))),
+            Some(EnvironmentKind::Linux)
+        );
+        assert_eq!(
+            parse_machine_kind(Some(&serde_json::json!("unknown"))),
+            None
+        );
     }
 
     #[test]

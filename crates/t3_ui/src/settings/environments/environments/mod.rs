@@ -28,24 +28,67 @@ use crate::app::{AppState, persist_client_settings, persist_env_catalog};
 /// t3code `EnvironmentMachineKind` + Map 客户端节点（`AppWindowIcon`）。
 /// 本机环境图标来自服务器上报的 `environment.platform.machine`（可由
 /// `environmentIcon` / `T3CODE_ENVIRONMENT_MACHINE_KIND` 覆盖），不是固定笔记本。
+/// 对齐上游 `ENVIRONMENT_MACHINE_KINDS` / `EnvironmentMachineIcon`。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum EnvironmentKind {
     Client,
+    Server,
+    Cloud,
+    Linux,
     #[default]
     Desktop,
     Laptop,
-    Server,
-    Cloud,
+    MacMini,
+    MacStudio,
 }
 
 impl EnvironmentKind {
+    pub(crate) const ALL: &'static [Self] = &[
+        Self::Server,
+        Self::Cloud,
+        Self::Linux,
+        Self::Desktop,
+        Self::Laptop,
+        Self::MacMini,
+        Self::MacStudio,
+    ];
+
     pub(crate) fn icon(self) -> &'static rune::Icon {
         match self {
             Self::Client => &icons::APP_WINDOW,
-            Self::Desktop => &icons::MONITOR,
-            Self::Laptop => &icons::LAPTOP,
-            Self::Server => &icons::SERVER,
-            Self::Cloud => &icons::CLOUD,
+            Self::Server => &icons::MACHINE_SERVER,
+            Self::Cloud => &icons::MACHINE_CLOUD,
+            Self::Linux => &icons::LINUX,
+            Self::Desktop => &icons::MACHINE_DESKTOP,
+            Self::Laptop => &icons::MACHINE_LAPTOP,
+            Self::MacMini => &icons::MACHINE_MAC_MINI,
+            Self::MacStudio => &icons::MACHINE_MAC_STUDIO,
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Client => "Client",
+            Self::Server => "Server",
+            Self::Cloud => "Cloud VM",
+            Self::Linux => "Linux/WSL",
+            Self::Desktop => "Desktop",
+            Self::Laptop => "Laptop",
+            Self::MacMini => "Mini PC",
+            Self::MacStudio => "Workstation",
+        }
+    }
+
+    pub(crate) fn as_setting_str(self) -> Option<&'static str> {
+        match self {
+            Self::Client => None,
+            Self::Server => Some("server"),
+            Self::Cloud => Some("cloud"),
+            Self::Linux => Some("linux"),
+            Self::Desktop => Some("desktop"),
+            Self::Laptop => Some("laptop"),
+            Self::MacMini => Some("mac-mini"),
+            Self::MacStudio => Some("mac-studio"),
         }
     }
 }

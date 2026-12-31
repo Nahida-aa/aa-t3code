@@ -37,6 +37,7 @@ def main() -> int:
         settings_nav = True
     sharing_access = "--sharing-access" in sys.argv[1:]
     sharing_access_machine_menu = "--sharing-access-machine-menu" in sys.argv[1:]
+    sharing_access_machine_icon_menu = "--sharing-access-machine-icon-menu" in sys.argv[1:]
     selection = "--selection" in sys.argv[1:]
     selection_drag = "--selection-drag" in sys.argv[1:]
     local_env_confirm = "--local-env-confirm" in sys.argv[1:]
@@ -364,6 +365,7 @@ def main() -> int:
         or env_map_zoom
         or sharing_access
         or sharing_access_machine_menu
+        or sharing_access_machine_icon_menu
         or selection
         or selection_drag
         or local_env_confirm
@@ -811,13 +813,34 @@ def main() -> int:
                 f"Sharing & access 页面宽度/位置异常: {access_page['rect']} vs {content['rect']}",
             )
     if sharing_access_machine_menu:
-        check("access-machine-menu-content" in by_key, "Sharing & access 机器菜单未打开")
+        check("access-machine-menu-menu" in by_key, "Sharing & access 机器菜单未打开")
+        check("access-machine-menu-option-icon" in by_key, "机器菜单缺少 Icon")
         check("access-machine-menu-option-rename" in by_key, "机器菜单缺少 Rename…")
         check(
             "access-machine-menu-option-pin" in by_key
             or "access-machine-menu-option-unpin" in by_key,
             "机器菜单缺少 Pin/Unpin",
         )
+        version_texts = [
+            e.get("text", "")
+            for e in elements
+            if "access-connections-version" in e.get("path", "") and e.get("role") == "text"
+        ]
+        check(
+            any("0.1.18 · http://" in t for t in version_texts),
+            f"Version 行应显示 serverVersion · displayUrl，实际: {version_texts}",
+        )
+    if sharing_access_machine_icon_menu:
+        check(
+            "access-machine-menu-option-icon-sub-menu" in by_key,
+            "Icon 子菜单未打开",
+        )
+        for kind in ["server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"]:
+            check(
+                f"access-machine-icon-menu-option-{kind}" in by_key,
+                f"Icon 子菜单缺少 {kind}",
+            )
+        check("detected" in texts, "Icon 子菜单缺少 detected 标记")
     off_description = "Turned off. Agents only run in remote environments."
     on_description = "Run agents on this computer. Turn off to use T3 Code only with remote environments."
     confirm_title_off = "Turn off local environment?"
@@ -1386,6 +1409,7 @@ def main() -> int:
             (env_map_help, " + Map 帮助气泡"),
             (sharing_access, " + Sharing & access"),
             (sharing_access_machine_menu, " + Sharing & access machine 菜单"),
+            (sharing_access_machine_icon_menu, " + Sharing & access Icon 子菜单"),
             (selection, " + 双击选词"),
             (selection_drag, " + 划词拖选"),
             (local_env_confirm, " + 本地环境确认弹窗"),

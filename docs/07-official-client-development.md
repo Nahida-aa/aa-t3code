@@ -991,3 +991,23 @@
         收敛为 `settings::SettingsMenu` 枚举 + `AppState.settings_menu` 单字段
         （与 `rune_kit::SelectState` 的存放方式一致）。
       - 新增 `sharing_access_machine_menu` proof 场景与 `check_tree.py` 断言。
+
+- [x] 对齐 `Version` 行与三项机器菜单（2026-12-31）：
+      - `ConnectionsSettings.tsx:1243-1285` 的 `Version` 描述是
+        `[serverVersion, displayUrl].filter(Boolean).join(" · ") || "Loading…"`，
+        `displayUrl` 来自 `connectionCatalogDisplayUrl` 的 `PrimaryConnectionTarget.httpBaseUrl`，
+        不是 `hostname`。`t3_protocol::http_base_url` 作为 `ws_url` 的逆变换还原
+        HTTP base URL；`app::poll` 写 catalog 的 `http_base_url` 与 `connections::display_url`
+        统一使用该值；新增 `http_base_url_inverts_ws_url` 与
+        `version_description_joins_server_version_and_display_url` 单测。
+      - 菜单补齐第 3 项 `EnvironmentIconMenu`（`EnvironmentIconPicker.tsx:27-88`）：
+        从 `rune_kit::PopupList` 迁移到 `rune_kit::Menu` / `MenuItem::submenu` +
+        `MenuItem::radio`（启用 `rune-kit` 的 `menu` feature），原生支持二级子菜单锚定；
+        7 种 `ENVIRONMENT_MACHINE_KINDS`（`Server / Cloud VM / Linux/WSL / Desktop /
+        Laptop / Mini PC / Workstation`）对应 `aa_ui_rune::icons::MACHINE_*`，
+        `detected` / `default` 后缀与 `updateSettings({ environmentIcon: next === detected ? null : next })`
+        写入均已对齐。`ServerInfo` 新增 `detected_machine_kind`，`EnvironmentKind`
+        扩展为 7 种并附 `label()` / `as_setting_str()`。
+      - `SettingsMenu::MachineMore` 收敛为 `{ icon_open: bool }`（无需 anchor，菜单锚定
+        自身 trigger）；新增 `sharing_access_machine_icon_menu` proof 场景与
+        `check_tree.py` 的 3 项菜单 + 7 项子菜单 + Version `displayUrl` 断言。

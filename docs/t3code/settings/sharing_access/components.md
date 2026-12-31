@@ -176,15 +176,36 @@ section id `access-settings`，**仅 `environments.length > 0` 时渲染**（`:1
   `permissionRows(environments, m)` × 各环境的 `matrixStateLabel(matrixState(...))`
   （权限矩阵，见 `accessMatrix.ts:946-1038`）。
 
+## 3.5 单环境的机器图标区块（`ConnectionsSettings.tsx:1185-1285`）
+
+- 标题：`accessEnvironment?.label ?? (desktopBridge ? "This machine" : "Primary environment")`，
+  左侧 16pt `EnvironmentMachineIcon`，右侧 `headerAction` 为 `More actions for this machine`
+  按钮（`variant="ghost-muted" size="icon-xs"` + `EllipsisIcon size-3.5`，即 22×22pt、14pt 图标）。
+- `More actions for this machine` 菜单有 **3 项**（`:1205-1240`）：
+  1. `Pin` / `Unpin`（仅 `accessEnvironment` 存在时），带 `PinIcon` / `PinOffIcon`；
+  2. `<EnvironmentIconMenu environmentId={accessEnvironmentId} serverConfig={accessServerConfig} />`
+     （`EnvironmentIconPicker.tsx:27-88`）：`MenuSub`，trigger 为 `EnvironmentMachineIcon` + `Icon`，
+     子菜单是 `MenuRadioGroup`，覆盖 `ENVIRONMENT_MACHINE_KINDS` 顺序
+     `server, cloud, linux, desktop, laptop, mac-mini, mac-studio`，
+     标签 `Server / Cloud VM / Linux/WSL / Desktop / Laptop / Mini PC / Workstation`；
+     `detected` 项（`environment.platform.machine`）显示 `detected` 后缀，
+     无自动检测时 `desktop` 显示 `default` 后缀；选择写
+     `updateSettings({ environmentIcon: next === detected ? null : next })`；
+  3. `Rename…`，带 `PencilIcon`。
+- `Version` 行（`:1243-1285`）描述为
+  `[primaryServerConfig.environment.serverVersion, primaryEnvironment?.displayUrl ?? null]
+    .filter(Boolean).join(" · ") || "Loading…"`，
+  其中 `displayUrl` 来自 `connectionCatalogDisplayUrl(entry)` 的
+  `PrimaryConnectionTarget.httpBaseUrl`（`packages/client-runtime/src/connection/presentation.ts:236`），
+  **不是** `config.hostname`。
+
 ## 4. 与当前实现的差异（待办依据）
 
-当前 `crates/t3_ui/src/settings/sharing_access/mod.rs`：
-- `Clients` 区块的 headerAction 只有 `Create link`（且直接跳到 Environments 的配对弹层），
-  没有 `Sign out all other clients`，没有 `Use in another app (MCP)`；
-  行内容仅 `This client`（只读当前环境 label）与 `Pairing`（`Pair device` 按钮），
-  没有矩阵表格、组标题、access state、详情/撤销对话框。
-- `Settings` 区块的三个只读行标题与上游不一致，缺少 `T3 Connect` 与 `Hold webhooks while offline`，
-  且值是静态 `"Off"`，没有 `Sign in` / `Switch` / `Your permissions` / 错误行。
-- `sharing_access/clients.rs` 目前是空文件，应承载 `Clients` 区块及其子组件。
+当前 `crates/t3_ui/src/settings/sharing_access/` 已按分支拆分为
+`mod.rs` / `clients.rs` / `connections.rs` / `settings.rs`，机器图标区块与
+`More actions for this machine`（3 项含 `Icon` 子菜单）、`Version` 行的
+`serverVersion · displayUrl` 已对齐；剩余差异：
+- `Clients` 区块的 headerAction 与矩阵表格、分组、详情/撤销对话框、pairing link 尚未对齐；
+- 多环境 `Settings` 区块的 3 个 cloud-link 开关待协议支持，真实开关/权限矩阵尚未对齐。
 
 详细对齐清单见 [todo.md](todo.md)。

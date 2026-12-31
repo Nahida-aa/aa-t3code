@@ -228,6 +228,20 @@ impl FrameReassembler {
     }
 }
 
+/// 从 WS URL 还原 HTTP base URL（`ws_url` 的逆变换），供 `displayUrl` 等展示使用。
+pub fn http_base_url(ws: &str) -> String {
+    let ws = ws.trim_end_matches('/');
+    let path = ws.split('?').next().unwrap_or(ws);
+    let path = path.strip_suffix("/ws").unwrap_or(path);
+    path.strip_prefix("ws://")
+        .map(|rest| format!("http://{rest}"))
+        .or_else(|| {
+            path.strip_prefix("wss://")
+                .map(|rest| format!("https://{rest}"))
+        })
+        .unwrap_or_else(|| path.to_owned())
+}
+
 /// 构造 WS URL：`/ws?orchestrationProtocol=2[&frameParts=1][&ackWindow=N]`。
 pub fn ws_url(base: &str, frame_parts: bool, ack_window: u8) -> String {
     let base = base.trim_end_matches('/');
@@ -349,6 +363,23 @@ mod tests {
         assert_eq!(
             ws_url("ws://host/ws", true, 4),
             "ws://host/ws?orchestrationProtocol=2&frameParts=1&ackWindow=4"
+        );
+    }
+
+    #[test]
+    fn http_base_url_inverts_ws_url() {
+        for base in ["http://127.0.0.1:13773", "https://example.com"] {
+            let ws = ws_url(base, false, 1);
+            assert_eq!(http_base_url(&ws), base);
+        }
+        assert_eq!(
+            http_base_url("ws://127.0.0.1:13773/ws?orchestrationProtocol=2"),
+            "http://127.0.0.1:13773"
+        );
+        assert_eq!(http_base_url("wss://example.com/ws"), "https://example.com");
+        assert_eq!(
+            http_base_url("http://127.0.0.1:13773"),
+            "http://127.0.0.1:13773"
         );
     }
 }

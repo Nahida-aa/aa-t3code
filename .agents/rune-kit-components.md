@@ -27,7 +27,7 @@
 | --- | --- | --- |
 | 下拉单选 | `Select` / `SelectOption` / `SelectState` | `Select::options(key, options)` + `.current(...)` + `.open_state(&s.state, access)` + `.on_choose(...)`；支持分组、`option_leading`、Field/Inline、`ControlSize` |
 | 拆分挂载 overlay | `Select::build_trigger` + `build_overlay` | 触发器在弹层/裁剪子树内、listbox 需挂到窗口根 layer 时使用，两者必须用同一个 key |
-| 弹出操作菜单 | `PopupList` / `PopupItem`、`Menu` | `anchored(anchor, Side::Bottom, Align::... , gap)`；保持 `{key}-content` 语义 |
+| 弹出操作菜单 | `PopupList` / `PopupItem`、`Menu` / `MenuItem` / `MenuEntry` | `PopupList` 用 `anchored(anchor, Side::Bottom, Align::... , gap)`、保持 `{key}-content` 语义；`Menu`（需 `rune-kit` 的 `menu` feature）自带 trigger、ARIA 与 `MenuItem::submenu` 二级子菜单，锚点无法跨 overlay 解析时优先用它 |
 | 自动完成/多选 | `Combobox` / `ComboboxOption` / `ComboboxState` | 与 Select 相同的 `open_state` 模式 |
 | 模态/浮层 | `Dialog`、`Popover`、`Tooltip`、`HoverCard` | 设置模态已有自定义 scrim 时见 `docs/08` §3 |
 | 开关/复选/单选 | `Switch`、`Checkbox`、`RadioGroup` | 遵循 `Kit` 的 checked/aria 语义 |

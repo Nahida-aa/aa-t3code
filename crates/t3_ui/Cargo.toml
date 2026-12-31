@@ -13,7 +13,7 @@ publish.workspace = true
 
 [dependencies]
 rune.workspace = true
-rune-kit = { workspace = true, features = ["markdown", "extra-widgets"] }
+rune-kit = { workspace = true, features = ["markdown", "extra-widgets", "menu"] }
 aa_ui_rune.workspace = true
 t3_client.workspace = true
 t3_shared.workspace = true

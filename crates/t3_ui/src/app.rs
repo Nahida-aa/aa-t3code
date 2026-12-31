@@ -687,7 +687,7 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
                 s.env_catalog.upsert_target(StoredTarget {
                     environment_id: config.environment.environment_id.clone(),
                     label: config.environment.label.clone(),
-                    http_base_url: s.server_url.clone(),
+                    http_base_url: t3_protocol::http_base_url(&s.server_url),
                 });
                 s.environment_label = Some(config.environment.label.clone());
                 if s.env_catalog.targets.len() == 1 {
@@ -1138,6 +1138,7 @@ fn scene_maintenance_demo(s: &mut AppState) {
         hostname: "workstation".into(),
         cwd: "/repo".into(),
         machine_kind: crate::settings::EnvironmentKind::Desktop,
+        detected_machine_kind: Some(crate::settings::EnvironmentKind::Desktop),
         environment_name_capability: true,
     };
     s.server_settings = t3_contracts::server_settings::ServerSettingsSnapshot::default();

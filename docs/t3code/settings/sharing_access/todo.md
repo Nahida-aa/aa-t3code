@@ -52,6 +52,17 @@
       `Show link` / `Show code` / `Copy code`、`Revoke`；新建链接自动打开详情
       （`sharing.newestLinkId` / `credentials`）。
 
+## 单环境机器图标区块（`connections.rs`）
+
+- [x] **标题与图标**：环境 label（无则 `This machine`）+ `EnvironmentMachineIcon`（16pt）。
+- [x] **`More actions for this machine` 按钮**：`ghost-muted` `size="icon-xs"` + 14pt `EllipsisIcon`。
+- [x] **菜单 3 项**：`Pin`/`Unpin`、`Icon`（`EnvironmentIconMenu` 子菜单）、`Rename…`。
+- [x] **`Icon` 子菜单**：`ENVIRONMENT_MACHINE_KINDS` 7 项单选/图标/标签/`detected` 或 `default`
+      后缀；选择写 `updateSettings({ environmentIcon: next === detected ? null : next })`。
+- [x] **`Version` 行**：`[serverVersion, displayUrl].filter(Boolean).join(" · ") || "Loading…"`，
+      `displayUrl` 取 catalog 主目标 `httpBaseUrl`，不是 `hostname`。
+- [ ] **权限/能力锁**：`environmentIconLock` / `environmentRenameLock` 的禁用提示文案。
+
 ## Settings 区块
 
 - [x] **可见条件**：`environments.length === 0` 时整个区块不渲染（我们目前始终渲染）。

@@ -80,6 +80,7 @@ def main() -> int:
     minimap_nav_hover = "--minimap-nav-hover" in sys.argv[1:]
     minimap_narrow = "--minimap-narrow" in sys.argv[1:]
     timeline_tool_call_visibility = "--timeline-tool-call-visibility" in sys.argv[1:]
+    timeline_work_toggle = "--timeline-work-toggle" in sys.argv[1:]
     minimap_medium = "--minimap-medium" in sys.argv[1:]
     provider_demo = "--providers-demo" in sys.argv[1:]
     providers_codex = "--providers-codex" in sys.argv[1:]
@@ -2064,8 +2065,12 @@ def main() -> int:
         check("provider-add-id-input" in by_key, "Add provider 缺少 ID 输入框")
         check("provider-add-submit" in by_key, "Add provider 缺少提交按钮")
         check("provider-add-cancel" in by_key, "Add provider 缺少取消按钮")
+    if timeline_work_toggle:
+        check("work-toggle:demo-file-toggle" in by_key, "缺少工作项折叠开关")
+        check("turn-item-demo-file-expanded-0" in by_key, "展开后缺少文件变更子行")
+        check("turn-item-demo-file-expanded-1" in by_key, "展开后缺少命令执行子行")
     if timeline_tool_call_visibility:
-        check("turn-item-demo-file" not in by_key, "hideAll 后仍显示文件变更行")
+        check("turn-item-demo-file" not in by_key, "hideAll 后仍显示工作项折叠开关")
         check("turn-item-demo-command" not in by_key, "hideAll 后仍显示命令执行行")
         for kept in [
             "turn-item-demo-user",
@@ -2086,16 +2091,16 @@ def main() -> int:
             "turn-item-demo-plan",
             "turn-item-demo-todo",
             "turn-item-demo-file",
-            "turn-item-demo-command",
             "turn-item-demo-notice",
             "turn-item-demo-system",
             "turn-item-demo-error",
         ]
         for key in expected:
             check(key in by_key, f"时间线缺少分类行 {key}")
+        check("work-toggle:demo-file-toggle" in by_key, "时间线缺少工作项折叠开关")
         rects = [by_key[k]["rect"][1] for k in expected if k in by_key]
         check(rects == sorted(rects), "时间线行顺序与 TurnItem 顺序不一致")
-        for label in ["Assistant", "Thought", "Plan", "Todo", "File change", "Command", "Error", "Streaming…"]:
+        for label in ["Assistant", "Thought", "Plan", "Todo", "Work", "1 file changes", "Error", "Streaming…"]:
             check(any(label in tx for tx in texts), f"时间线缺少行标签 {label}")
         user_el = by_key.get("turn-item-demo-user")
         check(user_el is not None and user_el["rect"][0] >= 272.0, "用户消息气泡未占满时间线行")

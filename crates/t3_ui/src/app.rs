@@ -116,6 +116,8 @@ pub struct AppState {
     /// 按 threadKey 记忆的滚动位置（切线程前保存、切回后恢复）。
     pub(crate) remembered_timeline_positions:
         std::collections::HashMap<String, t3_shared::timeline::RememberedTimelinePosition>,
+    /// 展开的工作项折叠组（`work-toggle:{entry_id}`）。
+    pub(crate) expanded_work_groups: std::collections::HashSet<String>,
     pub(crate) composer: TextEdit,
     /// Composer 模型选择器弹层是否展开（对齐上游 `ComposerModelPicker`）。
     pub(crate) composer_model_picker_open: bool,
@@ -529,6 +531,7 @@ fn state_from_prefs(
         minimap: MinimapState::default(),
         timeline_follow: t3_shared::timeline::TimelineFollow::Following,
         remembered_timeline_positions: std::collections::HashMap::new(),
+        expanded_work_groups: std::collections::HashSet::new(),
         composer: TextEdit::default(),
         composer_model_picker_open: false,
         composer_model_override: None,

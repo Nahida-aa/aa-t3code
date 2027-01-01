@@ -278,7 +278,7 @@ pub struct ThreadProjection {
 }
 
 /// `OrchestrationV2ProjectedTurnItem`（orchestrationV2.ts:2588）。
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectedTurnItem {
     #[serde(default)]
@@ -292,7 +292,7 @@ pub struct ProjectedTurnItem {
 }
 
 /// `OrchestrationV2TurnItem` 的 UI 相关子集（orchestrationV2.ts:2284）。
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all_fields = "camelCase")]
 pub enum TurnItem {
     #[serde(rename = "user_message")]

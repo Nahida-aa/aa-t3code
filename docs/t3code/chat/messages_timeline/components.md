@@ -72,9 +72,12 @@ UI 上通常不显示「时间线」标题；无障碍/测试里出现过 `aria-
 本客户端当前对应：`t3_shared::timeline::TimelineRowKind` 共 11 类
 （`UserMessage` / `AssistantMessage` / `Reasoning` / `ProposedPlan` / `TodoList` /
 `FileChange` / `CommandExecution` / `Notification` / `SystemNotice` / `Error` / `Other`）。
-注意这 11 类直接枚举 `TurnItem`，**不是**上游 `TimelineEntry` 8 种与
-`MessagesTimelineRowContent` 19 种中的任何一层：当前没有中间投影层，
-`derive_timeline_rows(&[ProjectedTurnItem])` 一对一映射为行，沿用服务端
+注意这 11 类直接枚举 `TurnItem`；为渐进对齐上游两层模型，现另提供
+`project_timeline_entries`（`TimelineEntry`：`Message` / `ProposedPlan` /
+`Work` / `Event`）与 `derive_grouped_timeline_rows`（按 `toolCallVisibility`
+过滤，并把连续的 `FileChange` / `CommandExecution` 折叠为 `WorkToggle`
+行，`hidden_count` / `summary` / 点击展开子行），由 `chat_view` 实际使用。
+`derive_timeline_rows(&[ProjectedTurnItem])` 仍是扁平基线：沿用服务端
 `position` 顺序，对重复或空的 `source_item_id` 追加 `-N` 后缀去重，
 标记 `streaming` 与连续用户消息 `grouped_with_previous`/`grouped_with_next`，
 `TimelineRow::dom_key()` 统一为 `turn-item-{id}`（剥掉 id 自带前缀）。

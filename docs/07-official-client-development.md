@@ -1770,3 +1770,15 @@
       与弹层保持展开、第三栏顺序的断言。
       仍未对齐项：底部 `ComposerPickerFooter`（Speed/Ultracode/Permissions）、
       键盘上下导航、多实例 initials badge / ACP registry 图标。
+
+- [x] MessagesTimeline 两段派生与工作项折叠首层（2027-01-01）：
+      `t3_contracts::{TurnItem, ProjectedTurnItem}` 补 `PartialEq`；
+      `t3_shared::timeline` 新增 `TimelineEntry`（4 种服务端可见 kind）、
+      `MessagesTimelineRowContent`（5 种）、`project_timeline_entries` /
+      `derive_messages_timeline_rows` / `derive_grouped_timeline_rows`，
+      `TimelineRowKind::WorkToggle` 与 `TimelineRow::work_group`。
+      `chat_view` 改走 `derive_grouped_timeline_rows`：应用
+      `toolCallVisibility` 过滤并把连续 `FileChange` / `CommandExecution`
+      折叠为一个 `work-toggle` 开关行（默认折叠，显示 `hidden_count` 与摘要，
+      点击展开子行）。`--timeline-demo` 断言同步为折叠后行序，新增
+      `--timeline-work-toggle` proof。

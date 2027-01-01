@@ -2,7 +2,7 @@
 
 use crate::theme;
 use rune::{El, col, el, row};
-use t3_shared::timeline::{derive_timeline_rows, timeline_row_hidden_by_tool_call_visibility};
+use t3_shared::timeline::derive_grouped_timeline_rows;
 
 use crate::app::AppState;
 
@@ -62,11 +62,11 @@ pub(crate) fn chat_view(
     // 上游 `MessagesTimeline.tsx:1391-1393` 的 `sideGutter = lane.left - viewport.left`，
     // 含 `chat_pad` 基线；`resolveTimelineMinimapHasPersistentGutter` 用 round 抗缩放误差。
     let side_gutter = chat_pad + centering_gutter;
-    let visibility = &s.chat_prefs.tool_call_visibility;
-    let rows: Vec<_> = derive_timeline_rows(&s.timeline.items)
-        .into_iter()
-        .filter(|row| !timeline_row_hidden_by_tool_call_visibility(row.kind, visibility))
-        .collect();
+    let rows = derive_grouped_timeline_rows(
+        &s.timeline.items,
+        &s.chat_prefs.tool_call_visibility,
+        &s.expanded_work_groups,
+    );
     // 对齐上游 `resolveDraftHeroState`：空草稿线程 composer 垂直居中，有消息时贴底。
     let is_draft_hero = rows.is_empty();
     // 上游只要轮次 ≥ MIN_ITEMS 就挂载 minimap；非持久 gutter 由悬停淡入接管。

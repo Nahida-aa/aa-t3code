@@ -22,6 +22,8 @@ pub enum TimelineRowKind {
     SystemNotice,
     Error,
     Other,
+    /// 折叠后的一组连续工具调用（上游 `work-toggle`）。
+    WorkToggle,
 }
 
 impl TimelineRowKind {
@@ -54,6 +56,7 @@ impl TimelineRowKind {
             Self::SystemNotice => "System",
             Self::Error => "Error",
             Self::Other => "Item",
+            Self::WorkToggle => "Work",
         }
     }
 
@@ -80,6 +83,17 @@ pub struct TimelineRow {
     pub streaming: bool,
     pub grouped_with_previous: bool,
     pub grouped_with_next: bool,
+    /// `WorkToggle` 行附带的折叠组内容（上游 `hiddenCount` / `summary` / 展开条目）。
+    pub work_group: Option<WorkGroup>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct WorkGroup {
+    pub group_id: String,
+    pub hidden_count: usize,
+    pub expanded: bool,
+    pub summary: String,
+    pub items: Vec<TurnItem>,
 }
 
 impl TimelineRow {
@@ -128,6 +142,7 @@ pub fn derive_timeline_rows(items: &[ProjectedTurnItem]) -> Vec<TimelineRow> {
                 item: projected.item.clone(),
                 grouped_with_previous: false,
                 grouped_with_next: false,
+                work_group: None,
             }
         })
         .collect();
@@ -138,6 +153,119 @@ pub fn derive_timeline_rows(items: &[ProjectedTurnItem]) -> Vec<TimelineRow> {
         {
             rows[idx].grouped_with_previous = true;
             rows[idx - 1].grouped_with_next = true;
+        }
+    }
+    rows
+}
+
+/// 两段派生后的时间线行（对齐上游 `TimelineEntry → MessagesTimelineRow`）：
+/// 先投影为 `TimelineEntry`，再按 `toolCallVisibility` 过滤并把连续工具调用
+/// 折叠为 `WorkToggle`；`expanded_group_ids` 中的组会展开出子 `WorkToggle` 行
+/// （同时保留折叠开关行，便于再次收起）。
+pub fn derive_grouped_timeline_rows(
+    items: &[ProjectedTurnItem],
+    tool_call_visibility: &str,
+    expanded_group_ids: &std::collections::HashSet<String>,
+) -> Vec<TimelineRow> {
+    let entries: Vec<TimelineEntry> = project_timeline_entries(items)
+        .into_iter()
+        .filter(|entry| {
+            !matches!(entry, TimelineEntry::Work { item, .. }
+            if timeline_row_hidden_by_tool_call_visibility(
+                TimelineRowKind::from_item(item),
+                tool_call_visibility,
+            ))
+        })
+        .collect();
+    let mut rows = Vec::new();
+    let mut idx = 0;
+    while idx < entries.len() {
+        let entry = &entries[idx];
+        let item = entry.item();
+        let push_row = |kind: TimelineRowKind, row_item: TurnItem, suffix: &str| {
+            let id = if suffix.is_empty() {
+                entry.id().to_owned()
+            } else {
+                format!("{}-{suffix}", entry.id())
+            };
+            TimelineRow {
+                id,
+                position: items
+                    .iter()
+                    .find(|p| p.source_item_id == entry.id())
+                    .map(|p| p.position)
+                    .unwrap_or(idx as u64),
+                kind,
+                item: row_item,
+                streaming: is_streaming(entry.item()),
+                grouped_with_previous: false,
+                grouped_with_next: false,
+                work_group: None,
+            }
+        };
+        match entry {
+            TimelineEntry::Message { .. } => {
+                rows.push(push_row(TimelineRowKind::from_item(item), item.clone(), ""))
+            }
+            TimelineEntry::ProposedPlan { .. } => {
+                rows.push(push_row(TimelineRowKind::ProposedPlan, item.clone(), ""))
+            }
+            TimelineEntry::Event { .. } => {
+                rows.push(push_row(TimelineRowKind::from_item(item), item.clone(), ""))
+            }
+            TimelineEntry::Work { .. } => {
+                if !matches!(
+                    item,
+                    TurnItem::FileChange { .. } | TurnItem::CommandExecution { .. }
+                ) {
+                    rows.push(push_row(TimelineRowKind::from_item(item), item.clone(), ""));
+                    idx += 1;
+                    continue;
+                }
+                let group_id = format!("work-toggle:{}", entry.id());
+                let expanded = expanded_group_ids.contains(&group_id);
+                let mut group = vec![item.clone()];
+                let mut cursor = idx + 1;
+                while cursor < entries.len()
+                    && matches!(&entries[cursor], TimelineEntry::Work { item: next, .. }
+                        if matches!(next, TurnItem::FileChange { .. } | TurnItem::CommandExecution { .. }))
+                {
+                    group.push(entries[cursor].item().clone());
+                    cursor += 1;
+                }
+                let summary = work_group_summary(&group);
+                let mut toggle = push_row(TimelineRowKind::WorkToggle, item.clone(), "");
+                toggle.work_group = Some(WorkGroup {
+                    group_id: group_id.clone(),
+                    hidden_count: group.len(),
+                    expanded,
+                    summary,
+                    items: group.clone(),
+                });
+                rows.push(toggle);
+                if expanded {
+                    for (i, grouped_item) in group.iter().enumerate() {
+                        let mut child = push_row(
+                            TimelineRowKind::from_item(grouped_item),
+                            grouped_item.clone(),
+                            &format!("expanded-{i}"),
+                        );
+                        child.item = grouped_item.clone();
+                        rows.push(child);
+                    }
+                }
+                idx = cursor;
+                continue;
+            }
+        }
+        idx += 1;
+    }
+    for i in 1..rows.len() {
+        if rows[i].kind == TimelineRowKind::UserMessage
+            && rows[i - 1].kind == TimelineRowKind::UserMessage
+        {
+            rows[i].grouped_with_previous = true;
+            rows[i - 1].grouped_with_next = true;
         }
     }
     rows
@@ -376,6 +504,281 @@ fn strip_inline_markdown(line: &str) -> String {
         i += 1;
     }
     out
+}
+
+/// 对齐 `session-logic.ts:112` 的 `TimelineEntry` 8 种 kind（从投影 turn item
+/// 出发的中间层；本客户端服务端仅提供 `ProjectedTurnItem`，故不含
+/// `html-render` / `home-widget` / `sent-message` / `mcp-app` 等本地资源输入）。
+#[derive(Clone, Debug, PartialEq)]
+pub enum TimelineEntry {
+    Message { id: String, item: TurnItem },
+    ProposedPlan { id: String, item: TurnItem },
+    Work { id: String, item: TurnItem },
+    Event { id: String, item: TurnItem },
+}
+
+impl TimelineEntry {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Message { id, .. }
+            | Self::ProposedPlan { id, .. }
+            | Self::Work { id, .. }
+            | Self::Event { id, .. } => id,
+        }
+    }
+
+    pub fn item(&self) -> &TurnItem {
+        match self {
+            Self::Message { item, .. }
+            | Self::ProposedPlan { item, .. }
+            | Self::Work { item, .. }
+            | Self::Event { item, .. } => item,
+        }
+    }
+}
+
+/// 对齐 `session-logic.ts` 的 `visibleTurnItems → TimelineEntry` 投影。
+pub fn project_timeline_entries(items: &[ProjectedTurnItem]) -> Vec<TimelineEntry> {
+    items
+        .iter()
+        .enumerate()
+        .map(|(idx, projected)| {
+            let id = if projected.source_item_id.is_empty() {
+                format!("{}-{idx}", projected.position)
+            } else {
+                projected.source_item_id.clone()
+            };
+            match &projected.item {
+                TurnItem::UserMessage { .. } | TurnItem::AssistantMessage { .. } => {
+                    TimelineEntry::Message {
+                        id,
+                        item: projected.item.clone(),
+                    }
+                }
+                TurnItem::ProposedPlan { .. } => TimelineEntry::ProposedPlan {
+                    id,
+                    item: projected.item.clone(),
+                },
+                TurnItem::Reasoning { .. }
+                | TurnItem::TodoList { .. }
+                | TurnItem::FileChange { .. }
+                | TurnItem::CommandExecution { .. }
+                | TurnItem::Notification { .. } => TimelineEntry::Work {
+                    id,
+                    item: projected.item.clone(),
+                },
+                TurnItem::SystemNotice { .. } | TurnItem::Error { .. } | TurnItem::Other => {
+                    TimelineEntry::Event {
+                        id,
+                        item: projected.item.clone(),
+                    }
+                }
+            }
+        })
+        .collect()
+}
+
+/// 对齐 `MessagesTimeline.logic.ts:614` 的 `MessagesTimelineRowContent` 核心子集。
+#[derive(Clone, Debug, PartialEq)]
+pub enum MessagesTimelineRowContent {
+    Message {
+        id: String,
+        item: TurnItem,
+    },
+    ProposedPlan {
+        id: String,
+        item: TurnItem,
+    },
+    /// 单条或展开后的工作项（上游 `work`）。
+    Work {
+        id: String,
+        item: TurnItem,
+        continues_work_log: bool,
+    },
+    /// 连续工具调用折叠后的开关行（上游 `work-toggle`）。
+    WorkToggle {
+        id: String,
+        group_id: String,
+        hidden_count: usize,
+        expanded: bool,
+        summary: String,
+        items: Vec<TurnItem>,
+    },
+    Event {
+        id: String,
+        item: TurnItem,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MessagesTimelineRow {
+    pub content: MessagesTimelineRowContent,
+    pub continues_work_log: bool,
+}
+
+impl MessagesTimelineRow {
+    pub fn id(&self) -> &str {
+        match &self.content {
+            MessagesTimelineRowContent::Message { id, .. }
+            | MessagesTimelineRowContent::ProposedPlan { id, .. }
+            | MessagesTimelineRowContent::Work { id, .. }
+            | MessagesTimelineRowContent::WorkToggle { id, .. }
+            | MessagesTimelineRowContent::Event { id, .. } => id,
+        }
+    }
+
+    pub fn dom_key(&self) -> String {
+        let stripped = self
+            .id()
+            .strip_prefix("turn-item:")
+            .or_else(|| self.id().strip_prefix("turn-item-"))
+            .unwrap_or(self.id());
+        format!("turn-item-{stripped}")
+    }
+
+    pub fn kind_label(&self) -> &'static str {
+        match &self.content {
+            MessagesTimelineRowContent::Message { item, .. } => match item {
+                TurnItem::UserMessage { .. } => "You",
+                TurnItem::AssistantMessage { .. } => "Assistant",
+                _ => "Message",
+            },
+            MessagesTimelineRowContent::ProposedPlan { .. } => "Plan",
+            MessagesTimelineRowContent::Work { .. }
+            | MessagesTimelineRowContent::WorkToggle { .. } => "Work",
+            MessagesTimelineRowContent::Event { item, .. } => {
+                TimelineRowKind::from_item(item).label()
+            }
+        }
+    }
+}
+
+/// 折叠连续工具工作项（对齐 `MessagesTimeline.logic.ts:2686-2819` 的分组核心）：
+/// - 单条可折叠工具调用 → `work-toggle`（`hidden_count = 1`），默认折叠；
+/// - 连续多条同组工具调用 → 一个 `work-toggle`（`hidden_count = N`），默认折叠；
+/// - `Reasoning` / `TodoList` / `Notification` / `Error` / `SystemNotice` → 独立 `work` / `event` 行；
+/// - `expanded_group_ids` 中的组额外展开为逐条 `work` 行。
+pub fn derive_messages_timeline_rows(
+    entries: &[TimelineEntry],
+    expanded_group_ids: &std::collections::HashSet<String>,
+) -> Vec<MessagesTimelineRow> {
+    let mut rows = Vec::new();
+    let mut idx = 0;
+    while idx < entries.len() {
+        let entry = &entries[idx];
+        let item = entry.item();
+        match entry {
+            TimelineEntry::Message { .. } => rows.push(MessagesTimelineRow {
+                content: MessagesTimelineRowContent::Message {
+                    id: entry.id().to_owned(),
+                    item: item.clone(),
+                },
+                continues_work_log: false,
+            }),
+            TimelineEntry::ProposedPlan { .. } => rows.push(MessagesTimelineRow {
+                content: MessagesTimelineRowContent::ProposedPlan {
+                    id: entry.id().to_owned(),
+                    item: item.clone(),
+                },
+                continues_work_log: false,
+            }),
+            TimelineEntry::Event { .. } => rows.push(MessagesTimelineRow {
+                content: MessagesTimelineRowContent::Event {
+                    id: entry.id().to_owned(),
+                    item: item.clone(),
+                },
+                continues_work_log: false,
+            }),
+            TimelineEntry::Work { .. } => {
+                if !matches!(
+                    item,
+                    TurnItem::FileChange { .. } | TurnItem::CommandExecution { .. }
+                ) {
+                    rows.push(MessagesTimelineRow {
+                        content: MessagesTimelineRowContent::Work {
+                            id: entry.id().to_owned(),
+                            item: item.clone(),
+                            continues_work_log: false,
+                        },
+                        continues_work_log: false,
+                    });
+                    idx += 1;
+                    continue;
+                }
+                let group_id = format!("work-toggle:{}", entry.id());
+                let expanded = expanded_group_ids.contains(&group_id);
+                let mut group = vec![item.clone()];
+                let mut cursor = idx + 1;
+                while cursor < entries.len()
+                    && matches!(&entries[cursor], TimelineEntry::Work { item: next, .. }
+                        if matches!(next, TurnItem::FileChange { .. } | TurnItem::CommandExecution { .. }))
+                {
+                    group.push(entries[cursor].item().clone());
+                    cursor += 1;
+                }
+                let summary = work_group_summary(&group);
+                rows.push(MessagesTimelineRow {
+                    content: MessagesTimelineRowContent::WorkToggle {
+                        id: group_id.clone(),
+                        group_id,
+                        hidden_count: group.len(),
+                        expanded,
+                        summary,
+                        items: group.clone(),
+                    },
+                    continues_work_log: false,
+                });
+                if expanded {
+                    for (i, grouped_item) in group.iter().enumerate() {
+                        rows.push(MessagesTimelineRow {
+                            content: MessagesTimelineRowContent::Work {
+                                id: format!("{}-{i}", entry.id()),
+                                item: grouped_item.clone(),
+                                continues_work_log: true,
+                            },
+                            continues_work_log: true,
+                        });
+                    }
+                }
+                idx = cursor;
+                continue;
+            }
+        }
+        idx += 1;
+    }
+    rows
+}
+
+fn work_group_summary(items: &[TurnItem]) -> String {
+    if items.len() == 1 {
+        return match &items[0] {
+            TurnItem::FileChange { file_name, .. } if !file_name.is_empty() => {
+                format!("File change · {file_name}")
+            }
+            TurnItem::CommandExecution { input } => {
+                let first = input.lines().next().unwrap_or("").trim();
+                if first.is_empty() {
+                    "Command".to_owned()
+                } else {
+                    format!("Command · {}", first.chars().take(72).collect::<String>())
+                }
+            }
+            _ => "Work".to_owned(),
+        };
+    }
+    let files = items
+        .iter()
+        .filter(|item| matches!(item, TurnItem::FileChange { .. }))
+        .count();
+    let commands = items
+        .iter()
+        .filter(|item| matches!(item, TurnItem::CommandExecution { .. }))
+        .count();
+    match (files, commands) {
+        (n, 0) => format!("{n} file changes"),
+        (0, n) => format!("{n} commands"),
+        (f, c) => format!("{f} file changes · {c} commands"),
+    }
 }
 
 /// 对齐 `work-log/presentation.ts:534-549` 的 `HIDEABLE_TOOL_CALL_ITEM_TYPES`
@@ -845,6 +1248,117 @@ mod tests {
         assert!(
             (TIMELINE_MINIMAP_IDLE_STRIP_WIDTH - timeline_minimap_strip_width(3)).abs() < 0.001
         );
+    }
+
+    #[test]
+    fn project_timeline_entries_produces_eight_input_kinds_subset() {
+        let items = vec![
+            projected("u", 0, TurnItem::UserMessage { text: "hi".into() }),
+            projected(
+                "p",
+                1,
+                TurnItem::ProposedPlan {
+                    plan_id: "p1".into(),
+                    markdown: "- step".into(),
+                    streaming: false,
+                },
+            ),
+            projected(
+                "f",
+                2,
+                TurnItem::FileChange {
+                    file_name: "a.rs".into(),
+                    additions: Some(1),
+                    deletions: Some(0),
+                    diff_str: None,
+                },
+            ),
+            projected(
+                "e",
+                3,
+                TurnItem::Error {
+                    title: "Err".into(),
+                    message: "broken".into(),
+                    failure: serde_json::Value::Null,
+                },
+            ),
+        ];
+        let entries = project_timeline_entries(&items);
+        assert_eq!(entries.len(), 4);
+        assert!(matches!(entries[0], TimelineEntry::Message { .. }));
+        assert!(matches!(entries[1], TimelineEntry::ProposedPlan { .. }));
+        assert!(matches!(entries[2], TimelineEntry::Work { .. }));
+        assert!(matches!(entries[3], TimelineEntry::Event { .. }));
+        assert_eq!(
+            entries.iter().map(TimelineEntry::id).collect::<Vec<_>>(),
+            vec!["u", "p", "f", "e"]
+        );
+    }
+
+    #[test]
+    fn derives_work_toggle_for_consecutive_tool_calls_and_expands_on_demand() {
+        let entries = project_timeline_entries(&[
+            projected("u", 0, TurnItem::UserMessage { text: "hi".into() }),
+            projected(
+                "f1",
+                1,
+                TurnItem::FileChange {
+                    file_name: "a.rs".into(),
+                    additions: Some(1),
+                    deletions: Some(0),
+                    diff_str: None,
+                },
+            ),
+            projected(
+                "c1",
+                2,
+                TurnItem::CommandExecution {
+                    input: "cargo test".into(),
+                },
+            ),
+            projected("t", 3, TurnItem::TodoList { steps: vec![] }),
+            projected(
+                "a",
+                4,
+                TurnItem::AssistantMessage {
+                    message_id: "m".into(),
+                    text: "done".into(),
+                    streaming: false,
+                },
+            ),
+        ]);
+        let collapsed = derive_messages_timeline_rows(&entries, &std::collections::HashSet::new());
+        assert_eq!(collapsed.len(), 4);
+        match &collapsed[1].content {
+            MessagesTimelineRowContent::WorkToggle {
+                hidden_count,
+                summary,
+                expanded,
+                ..
+            } => {
+                assert_eq!(*hidden_count, 2);
+                assert!(!expanded);
+                assert_eq!(summary, "1 file changes · 1 commands");
+            }
+            other => panic!("expected work-toggle, got {other:?}"),
+        }
+        assert!(matches!(
+            collapsed[2].content,
+            MessagesTimelineRowContent::Work { .. }
+        ));
+
+        let mut expanded_ids = std::collections::HashSet::new();
+        expanded_ids.insert("work-toggle:f1".to_owned());
+        let expanded = derive_messages_timeline_rows(&entries, &expanded_ids);
+        assert_eq!(expanded.len(), 6);
+        assert!(matches!(
+            expanded[2].content,
+            MessagesTimelineRowContent::Work {
+                continues_work_log: true,
+                ..
+            }
+        ));
+        assert!(expanded[2].continues_work_log);
     }
 
     #[test]

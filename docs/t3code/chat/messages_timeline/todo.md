@@ -26,16 +26,21 @@
 
 ### 1. 数据模型与行派生
 
-- [ ] `TimelineEntry` 8 种 kind（`session-logic.ts:112`）与 `WorkLogEntry`
-      （`session-logic.ts:75`），从 `visibleTurnItems` + `nodes` 增量投影
-      （`useIncrementalTimelineEntries`），切线程保留就绪时间线
-      （`resolveThreadSwitchTimeline`）。
-- [ ] `MessagesTimelineRow` 从 11 类扩到上游 19 种 `MessagesTimelineRowContent`：
-      `worktree-setup` / `work` / `work-live` / `working` / `thinking` /
-      `work-toggle` / `viewed-images` / `turn-fold` / `attempt-fold` /
-      `context-compaction` / `assistant-meta` / `event` / `html-render` /
-      `sent-message` / `home-widget` / `mcp-app` 等，并带
-      `continuesWorkLog` / `historyEndOrdinal`。
+- [x] 两段派生首层：`TimelineEntry`（`Message`/`ProposedPlan`/`Work`/`Event`，
+      对应上游 `session-logic.ts:112` 中服务端可见的 4 种）、
+      `MessagesTimelineRowContent`（`Message`/`ProposedPlan`/`Work`/`WorkToggle`/`Event`）、
+      `project_timeline_entries` / `derive_messages_timeline_rows`，
+      以及接入 UI 的 `derive_grouped_timeline_rows`（含 `toolCallVisibility` 过滤、
+      连续工具调用折叠为 `WorkToggle`、按组展开）。单测 +
+      `--timeline-demo` / `--timeline-tool-call-visibility` / `--timeline-work-toggle` proof。
+- [ ] `TimelineEntry` 其余 4 种本地输入 kind（`html-render` / `home-widget` /
+      `sent-message` / `mcp-app`）与 `WorkLogEntry` 完整字段、
+      `useIncrementalTimelineEntries` 增量投影、`resolveThreadSwitchTimeline`。
+- [ ] `MessagesTimelineRowContent` 其余 14 种：`worktree-setup` / `work-live` /
+      `working` / `thinking` / `viewed-images` / `turn-fold` / `attempt-fold` /
+      `context-compaction` / `assistant-meta` / `event` 细分 /
+      `html-render` / `sent-message` / `home-widget` / `mcp-app`，
+      并带 `historyEndOrdinal`。
 - [ ] 行状态稳定复用：`computeStableMessagesTimelineRows` / `sameRowsInput`
       / `useTimelineRows` 缓存，流式更新不重建整行；Labs `foldBackgroundUpdates`。
 - [x] `toolCallVisibility` 接线：`t3_shared::timeline::timeline_row_hidden_by_tool_call_visibility`
@@ -53,9 +58,11 @@
 - [ ] 助手消息行 `TimelineAssistantRows`：`MessageAuthorHeading`、
       `assistant-meta` 复制按钮与流式态、Markdown 引用 chip、
       代码块复制与 diff/终端/命令输出面板（`TimelineWorkEntryRow`）。
-- [ ] 工作项折叠/展开 `TimelineWorkGroupRows`：`work-toggle` 开关、
-      `hiddenCount` / `summary` / `hasFailure`、thought 预览、活跃工作计时
-      （`formatWorkingTimerNow`）。
+- [x] `WorkToggle` 折叠开关首层：`hidden_count` / `summary` / 展开条目与
+      点击切换（上游 `TimelineWorkGroupRows` 的 `work-toggle` 核心）；
+      默认折叠连续工具调用。
+- [ ] `TimelineWorkGroupRows` 其余细节：`hasFailure` / thought 预览、
+      活跃工作计时（`formatWorkingTimerNow`）、`work-live` 活跃组。
 - [ ] 系统/生命周期行：`TimelineSystemDivider`、`V2LifecycleRow`、
       `TimelinePendingApprovalRow`、`TimelineOverlays`、`context-compaction` 行。
 - [ ] 消息操作菜单、选中工具栏、引用/朗读/从此处阅读、停止流式与复制快照。

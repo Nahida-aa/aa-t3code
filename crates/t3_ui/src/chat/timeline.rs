@@ -176,6 +176,41 @@ fn row_el(
             .gap(3.0)
             .child(row_header(timeline_row, p.destructive, p.destructive))
             .child(content_el(&md, md_style, word_wrap, t.text_secondary)),
+        TimelineRowKind::WorkToggle => {
+            let group = timeline_row.work_group.as_ref();
+            let summary = group
+                .map(|g| g.summary.clone())
+                .unwrap_or_else(|| timeline_row.label().to_owned());
+            let expanded = group.is_some_and(|g| g.expanded);
+            let chevron = if expanded { "▾" } else { "▸" };
+            let toggle_key = group
+                .map(|g| format!("{}-toggle", g.group_id))
+                .unwrap_or_else(|| format!("{}-toggle", timeline_row.dom_key()));
+            let group_id = group
+                .map(|g| g.group_id.clone())
+                .unwrap_or_else(|| format!("work-toggle:{}", timeline_row.id));
+            col()
+                .w_full()
+                .px(10.0)
+                .py(7.0)
+                .radius(8.0)
+                .fill(p.surface_raised)
+                .gap(3.0)
+                .child(row_header(timeline_row, t.text_secondary, t.indicator))
+                .child(
+                    row()
+                        .key(toggle_key)
+                        .gap(6.0)
+                        .items_center()
+                        .cursor(rune::Cursor::Pointer)
+                        .on_press(move |s: &mut AppState, _: &mut rune::Tx| {
+                            if !s.expanded_work_groups.remove(&group_id) {
+                                s.expanded_work_groups.insert(group_id.clone());
+                            }
+                        })
+                        .child(label_text(format!("{chevron} {summary}"), t.text_secondary)),
+                )
+        }
         TimelineRowKind::Other => col()
             .w_full()
             .px(10.0)

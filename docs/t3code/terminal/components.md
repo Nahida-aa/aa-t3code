@@ -1,15 +1,25 @@
 # 终端 UI 组件与交互
 
-上游事实源（均为本机源码，不靠截图推算）：
-
-- [ThreadTerminalDrawer.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/ThreadTerminalDrawer.tsx)、
-  [PersistentThreadTerminals.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/PersistentThreadTerminals.tsx)、
-  [ChatTerminalDrawers.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/chat/ChatTerminalDrawers.tsx)、
+事实源包归属（上游目录层级）：
+- 渲染后端独立包 `@t3tools/terminal-ghostty`：
+  [surface.ts](/home/aa/repos/ade_ls/learn_ls/t3code/packages/terminal-ghostty/src/surface.ts)
+  （导出 `GhosttyTerminalSurface`）、`core.ts`、`renderer.ts`、`runtime.ts`、`keyCodes.ts`、
+  `links.ts`、`host.ts`、`vendor/`（两份 WASM）与 `fonts/`；见 [capabilities.md](./capabilities.md) §2。
+- `apps/web/src/components/` **顶层**的 thread 级面板（与 `components/chat/` 是兄弟，不在 chat 内）：
+  [ThreadTerminalDrawer.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/ThreadTerminalDrawer.tsx)
+  （聊天画布下方抽屉，导出 `TerminalViewport` 与 `terminalThemeFromApp`）、
+  [PersistentThreadTerminals.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/PersistentThreadTerminals.tsx)
+  （右面板持久化终端 `PersistentThreadTerminalDrawer` / `PersistentThreadTerminalPanel`）。
+- `apps/web/src/components/chat/` 内的编排与行组件：
+  [ChatTerminalDrawers.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/chat/ChatTerminalDrawers.tsx)
+  （由 `ChatView.tsx:4945` 挂载，把顶层 `PersistentThreadTerminalDrawer` 接进聊天视图）、
   [ShellCommandBlock.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/chat/ShellCommandBlock.tsx)、
   [TerminalContextInlineChip.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/chat/TerminalContextInlineChip.tsx)、
-  [ComposerPendingTerminalContexts.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/chat/ComposerPendingTerminalContexts.tsx)、
+  [ComposerPendingTerminalContexts.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/chat/ComposerPendingTerminalContexts.tsx)。
+- 其他复用 surface 的入口：
   [settings/ProviderAuthTerminal.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/ProviderAuthTerminal.tsx)、
-  [settings/SettingsFontPreviews.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/SettingsFontPreviews.tsx)。
+  [settings/SettingsFontPreviews.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/settings/SettingsFontPreviews.tsx)、
+  [onboarding/WelcomePage.tsx](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/onboarding/WelcomePage.tsx:112)（导入 `TerminalViewport`）。
 - 交互纯逻辑：[useThreadTerminalActions.ts](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/terminal/useThreadTerminalActions.ts)、
   [terminalInputWriter.ts](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/terminal/terminalInputWriter.ts)、
   [closingTerminals.ts](/home/aa/repos/ade_ls/learn_ls/t3code/apps/web/src/components/terminal/closingTerminals.ts)、
@@ -25,7 +35,8 @@
 [todo.md](./todo.md)（对齐清单）。
 
 本客户端现状：`crates/t3_contracts`、`crates/t3_client`、`crates/t3_ui` 均**尚无 terminal
-RPC 契约、运行时与终端视图**；`grep terminal` 仅命中 `provider_setup.rs` 的 provider auth
+RPC 契约、运行时与终端视图**；上游按 `@t3tools/terminal-ghostty` 独立承载渲染后端，本客户端
+若新增终端 crate 应遵循同一分层（见 [todo.md](./todo.md)）。`grep terminal` 仅命中 `provider_setup.rs` 的 provider auth
 终端、`supervisor.rs` 的 `is_terminal()` 状态判定，以及
 `connection/session_permissions.rs:48-55` 的 `terminal:read` / `terminal:operate` 权限文案。
 
@@ -33,11 +44,11 @@ RPC 契约、运行时与终端视图**；`grep terminal` 仅命中 `provider_se
 
 | 入口 | 文件 | 形态 |
 | --- | --- | --- |
-| 聊天区终端抽屉 | `ThreadTerminalDrawer.tsx`（2335 行） | 聊天区下方抽屉，支持水平/垂直分屏、新终端、切换、关闭确认；导出 `TerminalViewport` |
-| 右面板持久化终端 | `PersistentThreadTerminals.tsx` | `PersistentThreadTerminalPanel`，按 thread + 环境隔离；与抽屉终端按 `panelTerminalIds` 去重 |
-| 欢迎页 | `WelcomePage.tsx:1636` | 复用 `TerminalViewport` |
-| 时间线命令输出 | `ShellCommandBlock.tsx`、`ChatTerminalDrawers.tsx` | 命令执行行的终端输出与关联抽屉 |
-| 终端上下文 | `TerminalContextInlineChip.tsx`、`ComposerPendingTerminalContexts.tsx` | 行内 chip 与 composer 待处理终端上下文导入 |
+| thread 级终端抽屉（`components/` 顶层） | `ThreadTerminalDrawer.tsx`（2335 行） | 聊天画布下方抽屉，支持水平/垂直分屏、新终端、切换、关闭确认；导出 `TerminalViewport` 与 `terminalThemeFromApp` |
+| 右面板持久化终端（`components/` 顶层） | `PersistentThreadTerminals.tsx` | `PersistentThreadTerminalDrawer` / `PersistentThreadTerminalPanel`，按 thread + 环境隔离；与抽屉终端按 `panelTerminalIds` 去重；由 `chat/ChatTerminalDrawers.tsx` 接进 ChatView |
+| 欢迎页 | `onboarding/WelcomePage.tsx:112` | 复用 `TerminalViewport` |
+| 时间线命令输出（`components/chat/`） | `ShellCommandBlock.tsx`、`ChatTerminalDrawers.tsx` | 命令执行行的终端输出与关联抽屉 |
+| 终端上下文（`components/chat/`） | `TerminalContextInlineChip.tsx`、`ComposerPendingTerminalContexts.tsx` | 行内 chip 与 composer 待处理终端上下文导入 |
 | 设置预览 | `settings/ProviderAuthTerminal.tsx`、`SettingsFontPreviews.tsx` | 复用 `GhosttyTerminalSurface` 做认证终端与字体预览 |
 
 `PersistentThreadTerminalDrawer` 的权限由 `useEnvironmentScope(threadRef.environmentId,

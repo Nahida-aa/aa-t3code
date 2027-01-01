@@ -19,6 +19,7 @@ pub mod sidebar;
 pub mod state;
 pub mod supervisor;
 pub mod terminal;
+pub mod terminal_scheduler;
 pub mod timeline;
 pub mod voice;
 

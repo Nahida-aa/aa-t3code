@@ -173,6 +173,11 @@ impl TerminalState {
             .get(&(thread_id.to_owned(), terminal_id.to_owned()))
     }
 
+    /// 返回任意一条会话（供缓存判断是否可恢复）。
+    pub fn session_ref(&self) -> Option<&TerminalSessionState> {
+        self.sessions.values().next()
+    }
+
     pub fn session_mut(
         &mut self,
         thread_id: &str,

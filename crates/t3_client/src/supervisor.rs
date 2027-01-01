@@ -12,9 +12,13 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::auth::{fetch_http_shell_snapshot, fetch_http_thread_snapshot};
+use crate::auth::{
+    fetch_http_shell_snapshot, fetch_http_thread_history_page, fetch_http_thread_snapshot,
+};
 use crate::connection::{ClientEvent, Connection, ConnectionError, Cursor, RpcState};
 use crate::state::{Action, Step, SupervisorState};
+use crate::terminal_coordinator::TerminalCoordinator;
+use crate::terminal_scheduler::TerminalOp;
 
 /// 退避序列（秒），上限 300s。
 pub const BACKOFF_SECS: [u64; 8] = [1, 2, 5, 10, 20, 60, 120, 300];
@@ -39,6 +43,8 @@ pub struct SupervisorConfig {
 pub enum Control {
     /// 切换当前持有 live stream 的线程；`None` 表示不订阅任何线程。
     SelectThread(Option<String>),
+    /// 请求当前有界快照之外更早的历史分页。
+    LoadThreadHistory,
     /// 发起一个一元命令 RPC；结果由 `ClientEvent::CommandResult` 回报。
     DispatchCommand { payload: Value },
     /// 发起任意一元 RPC（如 `server.updateSettings`）。
@@ -83,6 +89,11 @@ pub struct SupervisorHandle {
 impl SupervisorHandle {
     pub fn select_thread(&self, thread_id: Option<String>) {
         let _ = self.control.send(Control::SelectThread(thread_id));
+    }
+
+    /// 加载当前线程更早的历史页（对齐上游 `loadOlderHistory`）。
+    pub fn load_thread_history(&self) {
+        let _ = self.control.send(Control::LoadThreadHistory);
     }
 
     /// 用 `orchestration.dispatchCommand` 发送一条命令；`payload` 需自带幂等 `commandId`。
@@ -169,6 +180,8 @@ fn run_with_control(
 ) {
     let mut attempt = 0usize;
     let mut state = SupervisorState::new(config.cursor.clone());
+    let env = config.http_origin.clone();
+    let mut terminals = TerminalCoordinator::new();
     let mut thread_sub_id: Option<t3_protocol::RequestId>;
     let mut provider_auth_instance: Option<String> = None;
     let mut provider_install_instance: Option<String> = None;
@@ -197,6 +210,7 @@ fn run_with_control(
         }
         attempt = 0;
         state.on_reconnect();
+        terminals.on_reconnect();
         thread_sub_id = None;
         let mut terminal_metadata_sub_id = match conn.subscribe_terminal_metadata() {
             Ok(id) => Some(id),
@@ -235,6 +249,18 @@ fn run_with_control(
             while let Ok(control) = control_rx.try_recv() {
                 match control {
                     Control::SelectThread(id) => state.active_thread = id,
+                    Control::LoadThreadHistory => {
+                        if let Some(Action::Stop) = apply_actions(
+                            state.request_thread_history(),
+                            &mut conn,
+                            &tx,
+                            &config,
+                            &mut thread_sub_id,
+                            &mut state,
+                        ) {
+                            return;
+                        }
+                    }
                     Control::DispatchCommand { payload } => {
                         if let Err(e) =
                             conn.request_unary(crate::commands::DISPATCH_COMMAND, payload, None)
@@ -286,19 +312,13 @@ fn run_with_control(
                         }
                     }
                     Control::TerminalOpen { input } => {
-                        if let Err(e) = conn.terminal_open(&input) {
-                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
-                        }
+                        terminals.enqueue(env.clone(), TerminalOp::Open(input));
                     }
                     Control::TerminalAttach { input } => {
-                        if let Err(e) = conn.terminal_attach(&input) {
-                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
-                        }
+                        terminals.enqueue(env.clone(), TerminalOp::Attach(input));
                     }
                     Control::TerminalObserve { input } => {
-                        if let Err(e) = conn.terminal_observe(&input) {
-                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
-                        }
+                        terminals.enqueue(env.clone(), TerminalOp::Observe(input));
                     }
                     Control::TerminalWrite {
                         thread_id,
@@ -307,27 +327,24 @@ fn run_with_control(
                         bracketed,
                     } => {
                         if let Err(e) =
-                            conn.terminal_write(&thread_id, &terminal_id, &text, bracketed)
+                            terminals.write(&mut conn, &thread_id, &terminal_id, &text, bracketed)
                         {
-                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
+                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e)));
                         }
                     }
                     Control::TerminalResize { input } => {
-                        if let Err(e) = conn.terminal_resize(&input) {
-                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
-                        }
+                        terminals.enqueue(env.clone(), TerminalOp::Resize(input));
                     }
                     Control::TerminalClear { input } => {
-                        if let Err(e) = conn.terminal_clear(&input) {
-                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
-                        }
+                        terminals.enqueue(env.clone(), TerminalOp::Clear(input));
                     }
                     Control::TerminalClose { input } => {
-                        if let Err(e) = conn.terminal_close(&input) {
-                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
-                        }
+                        terminals.enqueue(env.clone(), TerminalOp::Close(input));
                     }
                 }
+            }
+            for error in terminals.drain(&env, &mut conn) {
+                let _ = tx.send(ClientEvent::State(RpcState::Failed(error)));
             }
             if let Some(Action::Stop) = apply_actions(
                 state.reconcile(),
@@ -342,6 +359,10 @@ fn run_with_control(
 
             match conn.next_event_with_timeout(Some(Duration::from_millis(100))) {
                 Ok(Some(event)) => {
+                    terminals.on_event(&env, &event);
+                    for error in terminals.drain(&env, &mut conn) {
+                        let _ = tx.send(ClientEvent::State(RpcState::Failed(error)));
+                    }
                     let step = state.on_event(event);
                     match apply_actions(
                         step,
@@ -480,6 +501,22 @@ fn apply_actions(
                     let _ = conn.interrupt(&old);
                 }
                 actions.push(Action::SubscribeThread(thread_id));
+            }
+            Action::FetchThreadHistoryPage { thread_id, cursor } => {
+                let response = fetch_http_thread_history_page(
+                    &config.http_origin,
+                    &config.cookie,
+                    &thread_id,
+                    &cursor,
+                )
+                .map_err(|e| e.to_string());
+                let step = state.on_thread_history_page(thread_id, cursor, response);
+                for event in step.events {
+                    if tx.send(event).is_err() {
+                        return Some(Action::Stop);
+                    }
+                }
+                actions.extend(step.actions);
             }
             Action::Reconnect => terminal = Some(Action::Reconnect),
             Action::Stop => terminal = Some(Action::Stop),

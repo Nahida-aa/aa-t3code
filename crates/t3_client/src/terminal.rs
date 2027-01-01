@@ -173,9 +173,13 @@ impl TerminalState {
             .get(&(thread_id.to_owned(), terminal_id.to_owned()))
     }
 
-    /// 返回任意一条会话（供缓存判断是否可恢复）。
-    pub fn session_ref(&self) -> Option<&TerminalSessionState> {
-        self.sessions.values().next()
+    /// 缓存中是否存在可恢复的会话（已有快照且未处于错误态）。
+    pub fn has_resumable_session(&self) -> bool {
+        self.sessions.values().any(|s| {
+            s.snapshot.is_some()
+                && !matches!(s.status, TerminalSessionStatus::Error)
+                && !matches!(s.status, TerminalSessionStatus::Exited)
+        })
     }
 
     pub fn session_mut(

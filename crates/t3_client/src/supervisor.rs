@@ -47,6 +47,31 @@ pub enum Control {
     SubscribeProviderAuth(Option<String>),
     /// 订阅/切换当前 provider 的安装状态流；`None` 取消订阅。
     SubscribeProviderInstall(Option<String>),
+    /// 终端操作：打开、附着、只读观察、写入、缩放、清屏、关闭。
+    TerminalOpen {
+        input: t3_contracts::terminal::TerminalOpenInput,
+    },
+    TerminalAttach {
+        input: t3_contracts::terminal::TerminalAttachInput,
+    },
+    TerminalObserve {
+        input: t3_contracts::terminal::TerminalObserveInput,
+    },
+    TerminalWrite {
+        thread_id: String,
+        terminal_id: String,
+        text: String,
+        bracketed: bool,
+    },
+    TerminalResize {
+        input: t3_contracts::terminal::TerminalResizeInput,
+    },
+    TerminalClear {
+        input: t3_contracts::terminal::TerminalSessionInput,
+    },
+    TerminalClose {
+        input: t3_contracts::terminal::TerminalCloseInput,
+    },
 }
 
 /// 监管者句柄：UI 侧用它表达「当前在看哪个线程」以及发送命令。
@@ -82,6 +107,45 @@ impl SupervisorHandle {
         let _ = self
             .control
             .send(Control::SubscribeProviderInstall(instance_id));
+    }
+
+    pub fn terminal_open(&self, input: t3_contracts::terminal::TerminalOpenInput) {
+        let _ = self.control.send(Control::TerminalOpen { input });
+    }
+
+    pub fn terminal_attach(&self, input: t3_contracts::terminal::TerminalAttachInput) {
+        let _ = self.control.send(Control::TerminalAttach { input });
+    }
+
+    pub fn terminal_observe(&self, input: t3_contracts::terminal::TerminalObserveInput) {
+        let _ = self.control.send(Control::TerminalObserve { input });
+    }
+
+    pub fn terminal_write(
+        &self,
+        thread_id: String,
+        terminal_id: String,
+        text: String,
+        bracketed: bool,
+    ) {
+        let _ = self.control.send(Control::TerminalWrite {
+            thread_id,
+            terminal_id,
+            text,
+            bracketed,
+        });
+    }
+
+    pub fn terminal_resize(&self, input: t3_contracts::terminal::TerminalResizeInput) {
+        let _ = self.control.send(Control::TerminalResize { input });
+    }
+
+    pub fn terminal_clear(&self, input: t3_contracts::terminal::TerminalSessionInput) {
+        let _ = self.control.send(Control::TerminalClear { input });
+    }
+
+    pub fn terminal_close(&self, input: t3_contracts::terminal::TerminalCloseInput) {
+        let _ = self.control.send(Control::TerminalClose { input });
     }
 }
 
@@ -134,6 +198,13 @@ fn run_with_control(
         attempt = 0;
         state.on_reconnect();
         thread_sub_id = None;
+        let mut terminal_metadata_sub_id = match conn.subscribe_terminal_metadata() {
+            Ok(id) => Some(id),
+            Err(e) => {
+                let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
+                None
+            }
+        };
         let mut provider_auth_sub_id = if let Some(instance_id) = provider_auth_instance.as_deref()
         {
             match conn.subscribe_provider_auth(instance_id) {
@@ -214,6 +285,48 @@ fn run_with_control(
                             }
                         }
                     }
+                    Control::TerminalOpen { input } => {
+                        if let Err(e) = conn.terminal_open(&input) {
+                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
+                        }
+                    }
+                    Control::TerminalAttach { input } => {
+                        if let Err(e) = conn.terminal_attach(&input) {
+                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
+                        }
+                    }
+                    Control::TerminalObserve { input } => {
+                        if let Err(e) = conn.terminal_observe(&input) {
+                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
+                        }
+                    }
+                    Control::TerminalWrite {
+                        thread_id,
+                        terminal_id,
+                        text,
+                        bracketed,
+                    } => {
+                        if let Err(e) =
+                            conn.terminal_write(&thread_id, &terminal_id, &text, bracketed)
+                        {
+                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
+                        }
+                    }
+                    Control::TerminalResize { input } => {
+                        if let Err(e) = conn.terminal_resize(&input) {
+                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
+                        }
+                    }
+                    Control::TerminalClear { input } => {
+                        if let Err(e) = conn.terminal_clear(&input) {
+                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
+                        }
+                    }
+                    Control::TerminalClose { input } => {
+                        if let Err(e) = conn.terminal_close(&input) {
+                            let _ = tx.send(ClientEvent::State(RpcState::Failed(e.to_string())));
+                        }
+                    }
                 }
             }
             if let Some(Action::Stop) = apply_actions(
@@ -239,7 +352,12 @@ fn run_with_control(
                         &mut state,
                     ) {
                         Some(Action::Reconnect) => break,
-                        Some(Action::Stop) => return,
+                        Some(Action::Stop) => {
+                            if let Some(id) = terminal_metadata_sub_id.take() {
+                                let _ = conn.interrupt(&id);
+                            }
+                            return;
+                        }
                         _ => {}
                     }
                 }
@@ -257,7 +375,12 @@ fn run_with_control(
                         &mut thread_sub_id,
                         &mut state,
                     ) {
-                        Some(Action::Stop) => return,
+                        Some(Action::Stop) => {
+                            if let Some(id) = terminal_metadata_sub_id.take() {
+                                let _ = conn.interrupt(&id);
+                            }
+                            return;
+                        }
                         _ => break,
                     }
                 }

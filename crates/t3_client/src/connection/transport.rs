@@ -66,6 +66,14 @@ pub enum ClientEvent {
     },
     /// 线程同步可恢复错误（对齐上游 `ThreadSyncError`），仅更新 UI 状态，不终止监管者。
     ThreadSyncError(String),
+    /// 终端 attach/observe 流事件（解码自 `terminal.attach` / `terminal.observe` 的 Chunk）。
+    TerminalAttach {
+        event: t3_contracts::terminal::TerminalAttachStreamEvent,
+    },
+    /// 终端元数据订阅事件（`subscribeTerminalMetadata`）。
+    TerminalMetadata {
+        event: t3_contracts::terminal::TerminalMetadataStreamEvent,
+    },
     /// `subscribeShell` 回复 `snapshot-required`：需 HTTP 快照回退后重新订阅。
     SnapshotRequired,
     /// 客户端主动 `Interrupt` 某个订阅后的正常终结确认。
@@ -110,7 +118,9 @@ impl Cursor {
             thread_id,
             event_log_id: self.event_log_id.clone(),
             after_sequence: self.sequence,
+            request_completion_marker: Some(true),
             accept_text_deltas: Some(true),
+            accept_compact_ids: Some(true),
         }
     }
 }
@@ -200,6 +210,116 @@ impl Connection {
             crate::commands::PROVIDER_INSTALL_SUBSCRIBE,
             crate::commands::provider_setup_payload(instance_id),
             None,
+        )
+    }
+
+    /// 订阅全部终端元数据流（`subscribeTerminalMetadata`）。
+    pub fn subscribe_terminal_metadata(&mut self) -> Result<RequestId, ConnectionError> {
+        self.request(
+            t3_contracts::terminal::WS_SUBSCRIBE_TERMINAL_METADATA,
+            serde_json::json!({}),
+            None,
+        )
+    }
+
+    /// `terminal.open` 一元 RPC：返回 `TerminalSessionSnapshot`。
+    pub fn terminal_open(
+        &mut self,
+        input: &t3_contracts::terminal::TerminalOpenInput,
+    ) -> Result<RequestId, ConnectionError> {
+        let payload = crate::terminal::open_payload(input).map_err(ConnectionError::Protocol)?;
+        self.request_unary(
+            t3_contracts::terminal::WS_TERMINAL_OPEN,
+            payload,
+            Some(input.thread_id.clone()),
+        )
+    }
+
+    /// `terminal.attach` 流：持续收到 `TerminalAttachStreamEvent`。
+    pub fn terminal_attach(
+        &mut self,
+        input: &t3_contracts::terminal::TerminalAttachInput,
+    ) -> Result<RequestId, ConnectionError> {
+        let payload = crate::terminal::attach_payload(input).map_err(ConnectionError::Protocol)?;
+        self.request(
+            t3_contracts::terminal::WS_TERMINAL_ATTACH,
+            payload,
+            Some(input.thread_id.clone()),
+        )
+    }
+
+    /// `terminal.observe` 只读流：持续收到 `TerminalAttachStreamEvent`。
+    pub fn terminal_observe(
+        &mut self,
+        input: &t3_contracts::terminal::TerminalObserveInput,
+    ) -> Result<RequestId, ConnectionError> {
+        let payload = crate::terminal::observe_payload(input).map_err(ConnectionError::Protocol)?;
+        self.request(
+            t3_contracts::terminal::WS_TERMINAL_OBSERVE,
+            payload,
+            Some(input.thread_id.clone()),
+        )
+    }
+
+    /// `terminal.write`：按 `TERMINAL_WRITE_MAX_LENGTH` 分块发送，返回全部请求 id。
+    pub fn terminal_write(
+        &mut self,
+        thread_id: &str,
+        terminal_id: &str,
+        text: &str,
+        bracketed: bool,
+    ) -> Result<Vec<RequestId>, ConnectionError> {
+        let payloads = crate::terminal::write_payloads(thread_id, terminal_id, text, bracketed)
+            .map_err(ConnectionError::Protocol)?;
+        payloads
+            .into_iter()
+            .map(|payload| {
+                self.request_unary(
+                    t3_contracts::terminal::WS_TERMINAL_WRITE,
+                    payload,
+                    Some(thread_id.to_owned()),
+                )
+            })
+            .collect()
+    }
+
+    /// `terminal.resize`。
+    pub fn terminal_resize(
+        &mut self,
+        input: &t3_contracts::terminal::TerminalResizeInput,
+    ) -> Result<RequestId, ConnectionError> {
+        let payload = crate::terminal::resize_payload(input).map_err(ConnectionError::Protocol)?;
+        self.request_unary(
+            t3_contracts::terminal::WS_TERMINAL_RESIZE,
+            payload,
+            Some(input.thread_id.clone()),
+        )
+    }
+
+    /// `terminal.clear`。
+    pub fn terminal_clear(
+        &mut self,
+        input: &t3_contracts::terminal::TerminalSessionInput,
+    ) -> Result<RequestId, ConnectionError> {
+        let payload =
+            serde_json::to_value(input).map_err(|e| ConnectionError::Protocol(e.to_string()))?;
+        self.request_unary(
+            t3_contracts::terminal::WS_TERMINAL_CLEAR,
+            payload,
+            Some(input.thread_id.clone()),
+        )
+    }
+
+    /// `terminal.close`。
+    pub fn terminal_close(
+        &mut self,
+        input: &t3_contracts::terminal::TerminalCloseInput,
+    ) -> Result<RequestId, ConnectionError> {
+        let payload = crate::terminal::close_payload(input).map_err(ConnectionError::Protocol)?;
+        self.request_unary(
+            t3_contracts::terminal::WS_TERMINAL_CLOSE,
+            payload,
+            Some(input.thread_id.clone()),
         )
     }
 
@@ -476,6 +596,8 @@ fn handle_chunk_values(state: &mut ChunkState<'_>, request_id: RequestId, values
             }
             "orchestration.subscribeThread" => {
                 let thread_id = thread_id.clone().unwrap_or_default();
+                let mut value = value;
+                crate::connection::id_table::expand_record_ids(&mut value);
                 match serde_json::from_value::<ThreadStreamItem>(value.clone()) {
                     Ok(item) => {
                         state
@@ -492,6 +614,28 @@ fn handle_chunk_values(state: &mut ChunkState<'_>, request_id: RequestId, values
                             });
                         continue;
                     }
+                }
+            }
+            "subscribeTerminalMetadata" => {
+                if let Ok(event) = serde_json::from_value::<
+                    t3_contracts::terminal::TerminalMetadataStreamEvent,
+                >(value.clone())
+                {
+                    state
+                        .event_queue
+                        .push_back(ClientEvent::TerminalMetadata { event });
+                    continue;
+                }
+            }
+            "terminal.attach" | "terminal.observe" => {
+                if let Ok(event) = serde_json::from_value::<
+                    t3_contracts::terminal::TerminalAttachStreamEvent,
+                >(value.clone())
+                {
+                    state
+                        .event_queue
+                        .push_back(ClientEvent::TerminalAttach { event });
+                    continue;
                 }
             }
             _ => {}
@@ -661,6 +805,69 @@ mod tests {
             defect: serde_json::json!("boom"),
         }];
         assert!(format_failure_cause(&cause).contains("boom"));
+    }
+
+    /// 终端流与元数据 Chunk 走强类型 ClientEvent，不再落入 Raw。
+    #[test]
+    fn terminal_chunks_dispatch_typed_events() {
+        let mut pending = HashMap::new();
+        pending.insert(
+            RequestId::Num(7),
+            Pending {
+                tag: t3_contracts::terminal::WS_TERMINAL_ATTACH.into(),
+                thread_id: Some("t1".into()),
+                unary: false,
+            },
+        );
+        pending.insert(
+            RequestId::Num(8),
+            Pending {
+                tag: t3_contracts::terminal::WS_SUBSCRIBE_TERMINAL_METADATA.into(),
+                thread_id: None,
+                unary: false,
+            },
+        );
+        let mut event_queue = VecDeque::new();
+        handle_chunk_values(
+            &mut ChunkState {
+                pending: &pending,
+                event_queue: &mut event_queue,
+            },
+            RequestId::Num(7),
+            vec![serde_json::json!({
+                "type": "output", "threadId": "t1", "terminalId": "term-1",
+                "sequence": 2, "data": "hi"
+            })],
+        );
+        handle_chunk_values(
+            &mut ChunkState {
+                pending: &pending,
+                event_queue: &mut event_queue,
+            },
+            RequestId::Num(8),
+            vec![serde_json::json!({
+                "type": "upsert",
+                "terminal": {
+                    "threadId": "t1", "terminalId": "term-1", "cwd": "/home/aa",
+                    "worktreePath": null, "status": "running", "pid": 42,
+                    "exitCode": null, "exitSignal": null, "hasRunningSubprocess": true,
+                    "label": "zsh", "updatedAt": "2027-01-01T00:00:00Z"
+                }
+            })],
+        );
+        assert!(matches!(
+            event_queue.pop_front(),
+            Some(ClientEvent::TerminalAttach {
+                event: t3_contracts::terminal::TerminalAttachStreamEvent::Output { data, .. }
+            }) if data == "hi"
+        ));
+        assert!(matches!(
+            event_queue.pop_front(),
+            Some(ClientEvent::TerminalMetadata {
+                event: t3_contracts::terminal::TerminalMetadataStreamEvent::Upsert { .. }
+            })
+        ));
+        assert!(event_queue.is_empty());
     }
 
     /// 端到端验证：先 `just dev-server`，再 `cargo test -p t3_client --offline -- --ignored`。

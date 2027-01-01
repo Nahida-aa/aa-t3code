@@ -78,6 +78,7 @@ def main() -> int:
     minimap_inview = "--minimap-inview" in sys.argv[1:]
     minimap_nav_hover = "--minimap-nav-hover" in sys.argv[1:]
     minimap_narrow = "--minimap-narrow" in sys.argv[1:]
+    timeline_tool_call_visibility = "--timeline-tool-call-visibility" in sys.argv[1:]
     minimap_medium = "--minimap-medium" in sys.argv[1:]
     provider_demo = "--providers-demo" in sys.argv[1:]
     providers_codex = "--providers-codex" in sys.argv[1:]
@@ -2034,6 +2035,19 @@ def main() -> int:
         check("provider-add-id-input" in by_key, "Add provider 缺少 ID 输入框")
         check("provider-add-submit" in by_key, "Add provider 缺少提交按钮")
         check("provider-add-cancel" in by_key, "Add provider 缺少取消按钮")
+    if timeline_tool_call_visibility:
+        check("turn-item-demo-file" not in by_key, "hideAll 后仍显示文件变更行")
+        check("turn-item-demo-command" not in by_key, "hideAll 后仍显示命令执行行")
+        for kept in [
+            "turn-item-demo-user",
+            "turn-item-demo-assistant",
+            "turn-item-demo-thought",
+            "turn-item-demo-plan",
+            "turn-item-demo-notice",
+            "turn-item-demo-system",
+            "turn-item-demo-error",
+        ]:
+            check(kept in by_key, f"hideAll 误隐藏非工具调用行 {kept}")
     if timeline_demo:
         expected = [
             "turn-item-demo-user",

@@ -113,6 +113,9 @@ pub struct AppState {
     pub(crate) minimap: MinimapState,
     /// 上游 `TimelineFollow`：是否仍跟随底部，用户主动向上滚动时释放。
     pub(crate) timeline_follow: t3_shared::timeline::TimelineFollow,
+    /// 按 threadKey 记忆的滚动位置（切线程前保存、切回后恢复）。
+    pub(crate) remembered_timeline_positions:
+        std::collections::HashMap<String, t3_shared::timeline::RememberedTimelinePosition>,
     pub(crate) composer: TextEdit,
     /// Composer 模型选择器弹层是否展开（对齐上游 `ComposerModelPicker`）。
     pub(crate) composer_model_picker_open: bool,
@@ -285,6 +288,53 @@ pub struct AppState {
 }
 
 impl AppState {
+    /// 切线程唯一入口：保存旧线程的滚动位置/跟随态，载入目标线程记忆的位置，
+    /// 并通知 supervisor 切换订阅（对齐上游 `readTimelinePosition` /
+    /// `rememberTimelinePosition`）。
+    pub(crate) fn select_thread(&mut self, next: Option<String>) {
+        use t3_shared::timeline::{
+            TimelineFollow, initial_timeline_follow, remember_timeline_position,
+        };
+
+        if let Some(old) = self.selected_thread.take() {
+            remember_timeline_position(
+                &mut self.remembered_timeline_positions,
+                old,
+                t3_shared::timeline::RememberedTimelinePosition {
+                    row_id: self
+                        .timeline
+                        .items
+                        .last()
+                        .map(|item| item.source_item_id.clone())
+                        .unwrap_or_default(),
+                    offset_within_row: 0.0,
+                    scroll_offset: self.minimap.scroll_offset,
+                    at_end: matches!(self.timeline_follow, TimelineFollow::Following),
+                },
+                false,
+            );
+        }
+        self.selected_thread = next.clone();
+        self.timeline.clear();
+        self.timeline_follow = match next.as_deref() {
+            Some(key) => self
+                .remembered_timeline_positions
+                .get(key)
+                .map(|pos| {
+                    if !pos.at_end && pos.scroll_offset > 0.0 {
+                        TimelineFollow::Released { at_end: false }
+                    } else {
+                        initial_timeline_follow(pos.at_end)
+                    }
+                })
+                .unwrap_or(TimelineFollow::Following),
+            None => TimelineFollow::Following,
+        };
+        if let Some(handle) = &self.handle {
+            handle.select_thread(next);
+        }
+    }
+
     pub(crate) fn shelf_expanded(&self, section: t3_shared::thread_status::SidebarSection) -> bool {
         self.expanded_shelves.contains(&section)
     }
@@ -666,6 +716,7 @@ pub(crate) fn persist_ui(s: &AppState) {
         thread_details: s.thread_details_prefs.clone(),
         chat: s.chat_prefs.clone(),
         voice: s.voice_prefs.clone(),
+        composer_model_favorites: s.composer_model_favorites.iter().cloned().collect(),
     });
 }
 
@@ -794,11 +845,7 @@ pub(crate) fn refresh_shell_rows(s: &mut AppState) {
         .is_some_and(|id| s.threads.iter().any(|t| t.id == id));
     if !selected_exists {
         let next = s.threads.first().map(|t| t.id.clone());
-        s.selected_thread = next.clone();
-        s.timeline.clear();
-        if let Some(handle) = &s.handle {
-            handle.select_thread(next);
-        }
+        s.select_thread(next);
     }
 }
 
@@ -1159,8 +1206,7 @@ pub(crate) fn select_project_scope(s: &mut AppState, id: &str) {
 
 /// New Thread 按钮：清理当前选择并进入新会话草稿（模型选择接入后再派发 thread.create）。
 pub(crate) fn start_new_thread(s: &mut AppState) {
-    s.selected_thread = None;
-    s.timeline.clear();
+    s.select_thread(None);
     s.composer.text.clear();
     s.composer.set_caret(0);
     s.status = "新会话草稿（等待模型选择）".to_owned();
@@ -1628,7 +1674,13 @@ mod tests {
     }
 
     fn apply_snapshot(s: &mut AppState, snapshot: ShellSnapshot) -> ShellApply {
-        apply_shell_item(s, &ShellStreamItem::Snapshot { snapshot })
+        apply_shell_item(
+            s,
+            &ShellStreamItem::Snapshot {
+                snapshot,
+                resolved_repository_identity_roots: None,
+            },
+        )
     }
 
     fn test_snapshot() -> ShellSnapshot {
@@ -2075,6 +2127,29 @@ mod tests {
             (send.scale - 1.05).abs() < 0.005,
             "悬停时应对齐上游 hover:scale-105，实际 {}",
             send.scale
+        );
+    }
+
+    #[test]
+    fn select_thread_remembers_and_restores_follow_state() {
+        use t3_shared::timeline::TimelineFollow;
+
+        let mut s = empty_state();
+        s.selected_thread = Some("t1".into());
+        s.timeline_follow = TimelineFollow::Released { at_end: false };
+        s.minimap.scroll_offset = 320.0;
+
+        s.select_thread(Some("t2".into()));
+        assert_eq!(s.selected_thread.as_deref(), Some("t2"));
+        assert_eq!(s.timeline_follow, TimelineFollow::Following);
+        assert_eq!(s.remembered_timeline_positions["t1"].scroll_offset, 320.0);
+        assert!(!s.remembered_timeline_positions["t1"].at_end);
+
+        s.timeline_follow = TimelineFollow::Following;
+        s.select_thread(Some("t1".into()));
+        assert_eq!(
+            s.timeline_follow,
+            TimelineFollow::Released { at_end: false }
         );
     }
 }

@@ -202,6 +202,14 @@ prove base="":
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/minimap_preview.json" "--minimap-preview"
     ./target/debug/aa-t3code-desktop \
         --scene timeline-demo \
+        --script "{{justfile_directory()}}/scripts/proof/timeline_tool_call_visibility.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/timeline_tool_call_visibility.json" \
+        --at 30.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/timeline_tool_call_visibility.json" "--timeline-tool-call-visibility"
+    ./target/debug/aa-t3code-desktop \
+        --scene timeline-demo \
         --script "{{justfile_directory()}}/scripts/proof/minimap_inview.json" \
         --tree "{{justfile_directory()}}/tmp/proof/minimap_inview.json" \
         --at 30.0 \

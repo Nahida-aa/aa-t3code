@@ -1730,3 +1730,13 @@
       仍未对齐项（依赖 server traits/effort/runtimeMode 契约，属显式未接线）：
       第三栏 `ComposerEffortColumn`、底部 `ComposerPickerFooter`、键盘上下导航、
       多实例 initials badge / ACP registry 图标。
+
+- [x] MessagesTimeline：`toolCallVisibility` 接线与按线程滚动位置恢复（2027-01-01）：
+      新增 `t3_shared::timeline::timeline_row_hidden_by_tool_call_visibility`
+      （对齐 `work-log/presentation.ts:534-549`），`chat_view` 按
+      `chat_prefs.tool_call_visibility` 过滤行；因 `TurnItem` 暂无工具生命周期状态，
+      `hideSuccessful` 暂与 `hideAll` 同效，失败仍以独立 `Error` 行呈现。
+      新增 `observe_timeline_run` / `remember_timeline_position` 纯逻辑与单测；
+      `AppState::select_thread` 收敛 3 处切线程入口，保存旧线程滚动偏移与跟随态，
+      切回时恢复 `TimelineFollow` 并通过 `timeline-restore-{thread_key}` 挂载点
+      执行 `scroll_to_instant`。新增 `--timeline-tool-call-visibility` proof 用例。

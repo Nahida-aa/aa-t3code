@@ -47,6 +47,23 @@ pub(crate) fn timeline(s: &AppState, theme: &theme::Theme, rows: &[TimelineRow])
         ));
     }
     let stick_bottom = s.timeline_follow == TimelineFollow::Following;
+    if !stick_bottom && let Some(thread_key) = s.selected_thread.clone() {
+        let saved = s
+            .remembered_timeline_positions
+            .get(&thread_key)
+            .filter(|pos| !pos.at_end)
+            .map(|pos| pos.scroll_offset);
+        if let Some(offset) = saved {
+            // 每个线程首次挂载时恢复该线程记忆的滚动偏移（上游 `useTimelinePositionRestore`）。
+            col_el = col_el.child(
+                rune::el()
+                    .key(format!("timeline-restore-{thread_key}"))
+                    .on_mount(move |_: &mut AppState, tx: &mut rune::Tx| {
+                        tx.scroll_to_instant("timeline", 0.0, offset);
+                    }),
+            );
+        }
+    }
     observe_timeline_scroll(col_el.scroll(rune::ScrollSpec { stick_bottom }))
 }
 

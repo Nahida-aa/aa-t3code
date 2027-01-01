@@ -378,6 +378,25 @@ fn strip_inline_markdown(line: &str) -> String {
     out
 }
 
+/// 对齐 `work-log/presentation.ts:534-549` 的 `HIDEABLE_TOOL_CALL_ITEM_TYPES`
+/// 与 `workEntryHiddenByToolCallVisibility`。
+/// 上游还按 `toolLifecycleStatus` 与 `workEntryDisplayIndicatesToolFailure`
+/// 判定 `hideSuccessful`；本客户端 `TurnItem` 尚未携带工具生命周期状态，
+/// 故 `hideSuccessful` 一并隐藏可隐藏工具调用类行，失败独立成 `Error` 行。
+pub fn timeline_row_hidden_by_tool_call_visibility(
+    kind: TimelineRowKind,
+    visibility: &str,
+) -> bool {
+    let hideable = matches!(
+        kind,
+        TimelineRowKind::FileChange | TimelineRowKind::CommandExecution
+    );
+    if !hideable {
+        return false;
+    }
+    matches!(visibility, "hideAll" | "hideSuccessful" | "zen")
+}
+
 /// 对齐 t3code `timelineViewport.ts:299-319` 的 `TimelineNavigation` 来源。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TimelineNavigationSource {
@@ -468,6 +487,70 @@ pub fn navigation_releases_follow(
 
 /// t3code `timelineScrollAnchoring.ts:38`：对齐标题栏渐隐高度的新轮次锚定余量。
 pub const CHAT_TIMELINE_ANCHOR_OFFSET: f32 = 24.0;
+
+/// 对齐 `timelineScrollAnchoring.ts:4-8` 的 `TimelineRunObservation`。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TimelineRunObservation {
+    pub thread_key: Option<String>,
+    pub hydrated: bool,
+    pub run_id: Option<String>,
+}
+
+/// 对齐 `timelineScrollAnchoring.ts:10-35` 的 `observeTimelineRun`：
+/// 同一已 hydrate 线程开始新 run 时返回新消息 id 作为锚点。
+pub fn observe_timeline_run(
+    previous: Option<&TimelineRunObservation>,
+    input: TimelineRunObservation,
+    queued: bool,
+    message_id: Option<String>,
+) -> (TimelineRunObservation, Option<String>) {
+    let observation = TimelineRunObservation {
+        thread_key: input.thread_key.clone(),
+        hydrated: input.hydrated,
+        run_id: if queued { None } else { input.run_id.clone() },
+    };
+    let Some(prev) = previous else {
+        return (observation, None);
+    };
+    if prev.thread_key != input.thread_key || !prev.hydrated {
+        return (observation, None);
+    }
+    if !input.hydrated
+        || input.run_id.is_none()
+        || queued
+        || prev.run_id == input.run_id
+        || message_id.is_none()
+    {
+        return (prev.clone(), None);
+    }
+    (observation, message_id)
+}
+
+/// 对齐 `timelineScrollAnchoring.ts:94-108` 的 `RememberedTimelinePosition`
+/// （不含折叠 disclosure 快照部分）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct RememberedTimelinePosition {
+    pub row_id: String,
+    pub offset_within_row: f32,
+    pub scroll_offset: f32,
+    pub at_end: bool,
+}
+
+/// 按 threadKey 记住时间线滚动位置，上限 100 项（对齐上游 `rememberTimelinePosition`）。
+pub fn remember_timeline_position(
+    positions: &mut std::collections::HashMap<String, RememberedTimelinePosition>,
+    thread_key: String,
+    mut position: RememberedTimelinePosition,
+    live_follow_enabled: bool,
+) {
+    position.at_end = live_follow_enabled || position.at_end;
+    positions.insert(thread_key, position);
+    if positions.len() > 100
+        && let Some(oldest) = positions.keys().next().cloned()
+    {
+        positions.remove(&oldest);
+    }
+}
 
 fn is_streaming(item: &TurnItem) -> bool {
     matches!(
@@ -765,6 +848,39 @@ mod tests {
     }
 
     #[test]
+    fn tool_call_visibility_filters_only_hideable_rows() {
+        use TimelineRowKind as K;
+        let cases = ["showAll", "hideSuccessful", "hideAll", "zen", "unknown"];
+        for visibility in cases {
+            let expected = !matches!(visibility, "showAll" | "unknown");
+            assert!(!timeline_row_hidden_by_tool_call_visibility(
+                K::UserMessage,
+                visibility
+            ));
+            assert!(!timeline_row_hidden_by_tool_call_visibility(
+                K::AssistantMessage,
+                visibility
+            ));
+            assert!(!timeline_row_hidden_by_tool_call_visibility(
+                K::Reasoning,
+                visibility
+            ));
+            assert!(!timeline_row_hidden_by_tool_call_visibility(
+                K::Error,
+                visibility
+            ));
+            assert_eq!(
+                timeline_row_hidden_by_tool_call_visibility(K::FileChange, visibility),
+                expected
+            );
+            assert_eq!(
+                timeline_row_hidden_by_tool_call_visibility(K::CommandExecution, visibility),
+                expected
+            );
+        }
+    }
+
+    #[test]
     fn follow_transitions_match_upstream_state_machine() {
         use TimelineFollow as F;
         use TimelineFollowEvent as E;
@@ -850,6 +966,98 @@ mod tests {
             true,
             true
         ));
+    }
+
+    #[test]
+    fn observe_timeline_run_anchors_only_new_run_on_same_hydrated_thread() {
+        let prev = TimelineRunObservation {
+            thread_key: Some("t1".into()),
+            hydrated: true,
+            run_id: Some("r1".into()),
+        };
+        let (_, anchor) = observe_timeline_run(
+            Some(&prev),
+            TimelineRunObservation {
+                thread_key: Some("t1".into()),
+                hydrated: true,
+                run_id: Some("r2".into()),
+            },
+            false,
+            Some("m2".into()),
+        );
+        assert_eq!(anchor.as_deref(), Some("m2"));
+
+        // 同一 run 不重复锚定。
+        let (_, anchor) = observe_timeline_run(
+            Some(&prev),
+            TimelineRunObservation {
+                thread_key: Some("t1".into()),
+                hydrated: true,
+                run_id: Some("r1".into()),
+            },
+            false,
+            Some("m2".into()),
+        );
+        assert_eq!(anchor, None);
+
+        // 排队中不锚定；切线程不锚定。
+        let (obs, anchor) = observe_timeline_run(
+            Some(&prev),
+            TimelineRunObservation {
+                thread_key: Some("t1".into()),
+                hydrated: true,
+                run_id: Some("r2".into()),
+            },
+            true,
+            Some("m2".into()),
+        );
+        assert_eq!(anchor, None);
+        assert_eq!(obs.run_id.as_deref(), Some("r1"));
+        let (_, anchor) = observe_timeline_run(
+            Some(&prev),
+            TimelineRunObservation {
+                thread_key: Some("t2".into()),
+                hydrated: true,
+                run_id: Some("r2".into()),
+            },
+            false,
+            Some("m2".into()),
+        );
+        assert_eq!(anchor, None);
+    }
+
+    #[test]
+    fn remember_timeline_position_caps_at_100_and_honors_live_follow() {
+        let mut positions = std::collections::HashMap::new();
+        for i in 0..101 {
+            remember_timeline_position(
+                &mut positions,
+                format!("t{i}"),
+                RememberedTimelinePosition {
+                    row_id: "u1".into(),
+                    offset_within_row: 4.0,
+                    scroll_offset: 120.0,
+                    at_end: false,
+                },
+                i == 100,
+            );
+        }
+        assert_eq!(positions.len(), 100);
+        assert!(positions.values().any(|pos| pos.at_end));
+        assert!(positions.values().any(|pos| !pos.at_end));
+        // 再次写入同一 key 时 live_follow_enabled 仍会强制 at_end = true。
+        remember_timeline_position(
+            &mut positions,
+            "t50".into(),
+            RememberedTimelinePosition {
+                row_id: "u1".into(),
+                offset_within_row: 0.0,
+                scroll_offset: 10.0,
+                at_end: false,
+            },
+            true,
+        );
+        assert!(positions["t50"].at_end);
     }
 
     #[test]

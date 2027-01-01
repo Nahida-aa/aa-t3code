@@ -1,0 +1,9 @@
+[
+  {"t": 0.50, "type": "wait", "key": "turn-item-demo-file", "wait_s": 30.0},
+  {"t": 0.90, "type": "tap", "key": "sidebar-settings"},
+  {"t": 1.30, "type": "tap", "key": "settings-nav-chat"},
+  {"t": 1.60, "type": "scroll", "dx": 0, "dy": -1200, "x": 700, "y": 400},
+  {"t": 2.00, "type": "tap", "key": "settings-chat-tool-call-visibility-trigger"},
+  {"t": 2.40, "type": "tap", "key": "settings-chat-tool-call-visibility-option-hideAll"},
+  {"t": 2.80, "type": "tap", "key": "settings-close"}
+]

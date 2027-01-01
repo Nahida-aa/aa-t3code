@@ -127,8 +127,13 @@ UI 上通常不显示「时间线」标题；无障碍/测试里出现过 `aria-
 `AppState::timeline_follow` 由 `observe_timeline_scroll` 按 Rune
 `ScrollPos::source`（Direct/Momentum 视为用户输入）驱动，`ScrollSpec.stick_bottom`
 仅在 Following 时开启，minimap 跳转释放跟随。
-`TIMELINE_MINIMAP_TARGET_OFFSET = 24` 仅在 `t3_shared::timeline` 定义为常量，
-跳转调用未施加该偏移。尚无细粒度导航方向事件、anchoring 新轮次、位置记忆与回退。
+`AppState::select_thread` 是切线程唯一入口，保存旧线程的 `scroll_offset` /
+跟随态并在切回时恢复（`remember_timeline_position` 100 项上限）；
+`toolCallVisibility` 已按 `timeline_row_hidden_by_tool_call_visibility`
+接入 `chat_view` 的派生行过滤。
+`TIMELINE_MINIMAP_TARGET_OFFSET = 24` 与 `CHAT_TIMELINE_ANCHOR_OFFSET = 24`
+仅在 `t3_shared::timeline` 定义为常量，跳转调用未施加偏移；
+尚无细粒度导航方向事件、实时 run 锚定输入与 `useTimelineRewind`。
 
 ## 4. 与上游尚未对齐的清单
 

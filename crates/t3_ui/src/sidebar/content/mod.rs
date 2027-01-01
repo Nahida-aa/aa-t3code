@@ -155,11 +155,7 @@ fn thread_list_row(
         .hover(st.hover)
         .press(st.active)
         .on_press(move |s: &mut AppState, _: &mut Tx| {
-            s.selected_thread = Some(id.clone());
-            s.timeline.clear();
-            if let Some(handle) = &s.handle {
-                handle.select_thread(Some(id.clone()));
-            }
+            s.select_thread(Some(id.clone()));
         })
         .child(
             row()

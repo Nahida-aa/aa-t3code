@@ -37,10 +37,12 @@
       `sent-message` / `home-widget` / `mcp-app` 等，并带
       `continuesWorkLog` / `historyEndOrdinal`。
 - [ ] 行状态稳定复用：`computeStableMessagesTimelineRows` / `sameRowsInput`
-      / `useTimelineRows` 缓存，流式更新不重建整行；`toolCallVisibility`
-      过滤与 Labs `foldBackgroundUpdates`（`toolCallVisibility` 已在
-      `t3_shared::prefs` 与 Settings/Chat 接线并持久化，但
-      `chat::mod::chat_view` 派生行时未读取，时间线仍全量展示）。
+      / `useTimelineRows` 缓存，流式更新不重建整行；Labs `foldBackgroundUpdates`。
+- [x] `toolCallVisibility` 接线：`t3_shared::timeline::timeline_row_hidden_by_tool_call_visibility`
+      （对齐 `work-log/presentation.ts:534-549`），`chat::mod::chat_view` 按
+      `chat_prefs.tool_call_visibility` 过滤行；单测 + `--timeline-tool-call-visibility` proof。
+      注：上游 `hideSuccessful` 依赖 `toolLifecycleStatus` 与失败指示，本客户端
+      `TurnItem` 尚无该字段，故暂按所有可隐藏工具调用类行处理；失败为独立 `Error` 行。
 - [ ] `deriveRevertTurnCountByUserMessageId`、`timelineRowHistoryEndOrdinal`、
       `turnDetail` / `nextTurnDetailAnnouncement` 无障碍播报。
 
@@ -69,8 +71,15 @@
 - [ ] 上游 6 类细粒度 `TimelineNavigation` 输入事件（wheel / key / pointer /
       touch / scroll / command 的方向与 scrollbar 判定）尚未逐一映射到 Rune
       事件；当前按 `ScrollSource` 粗粒度判定。
-- [ ] `observeTimelineRun` + `CHAT_TIMELINE_ANCHOR_OFFSET = 24` 的新轮次锚定；
-      `rememberTimelinePosition` / `readTimelinePosition` 按 threadKey 恢复位置。
+- [x] `observe_timeline_run`（对齐 `timelineScrollAnchoring.ts:10-35`）与
+      `remember_timeline_position`（100 项上限、`live_follow_enabled`）纯逻辑 + 单测；
+      `AppState::select_thread` 统一切线程入口，保存旧线程滚动位置/释放态，
+      切回时恢复 `TimelineFollow`；`observe_timeline_scroll` 按 `ScrollPos::source`
+      驱动状态转移。
+- [ ] 新轮次锚定尚未接到实时命令流（`observe_timeline_run` 纯逻辑已就绪，
+      但本客户端暂无 `runId` / `messageId` 的观测输入），
+      `CHAT_TIMELINE_ANCHOR_OFFSET = 24` 尚未作用于 `scroll_into_view_in`；
+      `row_id` / `offset_within_row` 的细粒度位置恢复尚未实现（当前按 `scroll_offset`）。
 - [ ] `useTimelinePositionRestore` / `useTimelineRewind` / `timelineScrollTarget`；
       `TimelineMinimap` 的 `TIMELINE_MINIMAP_TARGET_OFFSET = 24` 与键盘导航
       （明细见上层 `components.md` §4.1）。

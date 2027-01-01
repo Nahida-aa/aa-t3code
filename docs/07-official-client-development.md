@@ -1841,3 +1841,20 @@
       `worked_for_label` 与单测；`ProjectedTurnItem` / `TimelineRow` 补
       `created_at_ms`；流式助手行显示 `Working for Xs`，折叠工作项摘要附加
       `· Worked for Xs`。新增 `--scene timeline-timers` proof。
+
+- [x] 模型选择器默认思考等级 / 触发器后缀 / 模型行次要文字（2027-01-01）：
+      对齐上游 `getProviderOptionCurrentValue`（`packages/shared/src/model.ts:297-328`）：
+      新增 `current_select_value` 按显式 `selection.options` → `descriptor.currentValue`
+      → `options[].isDefault` 解析默认档位，第三栏选中勾也按该值显示。
+      对齐 `describeComposerEffort` / `ProviderModelPicker.triggerSuffix`，触发器在模型名后
+      以 muted 弱色显示当前推理强度（`composer-model-picker-effort-suffix`）。
+      对齐 `ModelListRow.tsx:109-120`，模型行使用两列文本，附加 `sub_provider`
+      （`p.secondary_label`）与 `notice`（`p.muted`）弱色次要文字。
+
+- [x] MessagesTimeline：细粒度导航跟随与 24pt reveal inset（2027-01-01）：
+      `t3_shared::timeline::apply_timeline_navigation` 组合
+      `navigation_releases_follow` + `transition_timeline_follow` 并补单测；
+      `observe_timeline_scroll` 按 `ScrollSource::Direct`/`Momentum` 与滚动方向
+      映射 wheel/scroll，`on_key` 映射 KeyUp/KeyDown，minimap 跳转映射 command；
+      时间线视口设置 `scroll_margin(CHAT_TIMELINE_ANCHOR_OFFSET)`（24pt），
+      对齐 `TIMELINE_MINIMAP_TARGET_OFFSET` / `CHAT_TIMELINE_ANCHOR_OFFSET`。

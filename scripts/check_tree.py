@@ -578,6 +578,42 @@ def main() -> int:
         ]
         if hdr:
             check(len(shelf_rules) >= 1, "Settled 货架标题缺少 1px 分隔细线")
+        # 上游 ProjectMonogram.tsx:33-43：16pt 容器内 8.25pt / 700 等宽双字母。
+        monograms = [
+            e for e in elements
+            if e.get("textStyle", {}).get("size") == 8.25
+            and len(e.get("text", "")) == 2
+        ]
+        check(len(monograms) >= 1, "侧边栏缺少项目 monogram")
+        for e in monograms:
+            st = e["textStyle"]
+            check(
+                st["weight"] == 700.0 and "Mono" in st.get("family", ""),
+                f"项目 monogram 非 700 等宽: {st}",
+            )
+        # 上游 DIMMED_PROJECT_ICON_CLASS_NAME：非 active 行 opacity-40、选中行 1.0。
+        project_tiles = [
+            e for e in elements
+            if e.get("radius") == 4.0
+            and abs(e["rect"][2] - 16.0) < 0.01
+            and abs(e["rect"][3] - 16.0) < 0.01
+            and e.get("label")
+        ]
+        check(len(project_tiles) >= 2, "侧边栏缺少项目图标 tile")
+        for e in project_tiles:
+            meta = [
+                t for t in elements
+                if t.get("text") == e.get("label")
+                and t.get("color") == "#818181ff"
+                and t.get("textStyle", {}).get("size") == 12.0
+                and t.get("textStyle", {}).get("weight") == 400.0
+            ]
+            check(len(meta) >= 1, f"项目名未使用 secondary-label 12/400: {e.get('label')}")
+        check(
+            any(abs(e["opacity"] - 0.4) < 0.01 for e in project_tiles)
+            and any(abs(e["opacity"] - 1.0) < 0.01 for e in project_tiles),
+            "项目图标未按选中/非选中切换 opacity-40",
+        )
         check(handle is not None, "缺少 sidebar-resize 手柄")
         if handle:
             check(
@@ -1059,6 +1095,11 @@ def main() -> int:
         check(
             by_key.get("composer-model-picker-menu-content", {}).get("rect", [])[2:] == [552.0, 346.0],
             "模型选择器弹层尺寸应对齐上游 w-11 + max-w-90 + w-48 / h-86.5",
+        )
+        check(
+            by_key.get("composer-model-picker-effort-suffix", {}).get("text", "")
+            and any(k.startswith("composer-model-picker-effort-check-") for k in by_key),
+            "触发器应显示默认思考等级后缀，第三栏应勾选默认档位",
         )
         check(
             "composer-model-picker-effort-header" in by_key

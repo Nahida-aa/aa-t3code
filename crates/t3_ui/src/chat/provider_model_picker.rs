@@ -97,6 +97,80 @@ fn active_provider(s: &AppState) -> Option<&t3_contracts::provider::ServerProvid
         .find(|provider| Some(provider.instance_id.as_str()) == instance_id.as_deref())
 }
 
+/// 对齐上游 `getProviderOptionCurrentValue`：显式 selection → descriptor.currentValue
+/// → `options` 中 `isDefault` 的档位。
+fn current_select_value(
+    descriptor: &t3_contracts::model::ProviderOptionDescriptor,
+    options: &[ProviderOptionSelection],
+) -> Option<String> {
+    if let Some(selected) = options.iter().find(|option| option.id == descriptor.id) {
+        return match &selected.value {
+            ProviderOptionSelectionValue::String(value) => Some(value.clone()),
+            ProviderOptionSelectionValue::Boolean(value) => Some(value.to_string()),
+        };
+    }
+    if let Some(value) = &descriptor.current_value {
+        return match value {
+            serde_json::Value::String(value) => Some(value.clone()),
+            serde_json::Value::Bool(value) => Some(value.to_string()),
+            _ => None,
+        };
+    }
+    descriptor
+        .options
+        .iter()
+        .find(|choice| choice.is_default == Some(true))
+        .map(|choice| choice.id.clone())
+}
+
+/// 当前触发器选中模型在 `ProviderSnapshot` 中的条目（Effort 列与触发器后缀共用）。
+fn selected_provider_model(s: &AppState) -> Option<&t3_contracts::provider::ServerProviderModel> {
+    let (label, instance_id) = resolved_model(s);
+    let selected = s
+        .composer_model_override
+        .as_ref()
+        .map(|(id, model)| (id.as_str(), model.as_str()));
+    s.provider_snapshot
+        .providers
+        .iter()
+        .find(|provider| Some(provider.instance_id.as_str()) == instance_id.as_deref())
+        .and_then(|provider| {
+            provider.models.iter().find(|model| {
+                selected == Some((provider.instance_id.as_str(), model.slug.as_str()))
+                    || model.name == label
+                    || model.slug == label
+            })
+        })
+}
+
+/// 上游 `describeComposerEffort` 的触发器后缀：当前推理强度词（muted 弱色），
+/// 无 descriptor 或无当前档位时不显示。
+fn effort_trigger_suffix(s: &AppState, p: Palette) -> Option<El> {
+    let descriptors = selected_provider_model(s)?
+        .capabilities
+        .as_ref()?
+        .option_descriptors
+        .as_slice();
+    let descriptor = descriptors.iter().find(|d| d.is_reasoning_control())?;
+    let value = current_select_value(descriptor, &s.composer_model_options)?;
+    let word = if descriptor.is_select() {
+        descriptor
+            .options
+            .iter()
+            .find(|choice| choice.id == value)
+            .map(|choice| choice.label.clone())
+            .unwrap_or(value)
+    } else {
+        format!("{} {}", descriptor.label, value)
+    };
+    Some(
+        text(word)
+            .key("composer-model-picker-effort-suffix")
+            .font(TextStyle::new(12.0, 400.0))
+            .color(p.muted),
+    )
+}
+
 /// 上游 `ComposerModelPicker` 触发器：`ComposerControl size="sm"`（h-7、px-2、
 /// 16pt 圆形 provider 图标 + 模型名 + 下拉箭头，对齐 `ProviderModelPicker`）。
 pub(super) fn model_button(s: &AppState, p: Palette) -> El {
@@ -133,12 +207,15 @@ pub(super) fn model_button(s: &AppState, p: Palette) -> El {
     if let Some(provider_icon) = provider_icon {
         button = button.child(provider_icon.key("composer-trigger-provider-icon"));
     }
+    button = button.child(
+        text(label.clone())
+            .font(TextStyle::new(MODEL_FONT_SIZE, 500.0))
+            .color(label_color),
+    );
+    if let Some(suffix) = effort_trigger_suffix(s, p) {
+        button = button.child(suffix);
+    }
     button
-        .child(
-            text(label.clone())
-                .font(TextStyle::new(MODEL_FONT_SIZE, 500.0))
-                .color(label_color),
-        )
         .child(icon(&icons::CHEVRON_DOWN, CHEVRON_ICON).color(p.muted))
         .on_press(|s: &mut AppState, _: &mut Tx| {
             s.composer_model_picker_open = !s.composer_model_picker_open;
@@ -351,6 +428,18 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
             .iter()
             .find(|provider| provider.instance_id == option.instance_id);
         let unavailable = provider.is_some_and(|provider| !provider.enabled || !provider.installed);
+        let model_meta = provider.and_then(|provider| {
+            provider
+                .models
+                .iter()
+                .find(|model| model.slug == option.model || model.name == option.label)
+        });
+        let sub_provider = model_meta
+            .and_then(|model| model.sub_provider.as_deref())
+            .filter(|text| !text.is_empty());
+        let notice = model_meta
+            .and_then(|model| model.notice.as_deref())
+            .filter(|text| !text.is_empty());
         let provider_icon = provider.map(|provider| {
             composer_provider_icon(
                 &provider.driver,
@@ -366,12 +455,13 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
         let select_model = option.model.clone();
         let mut row_el = row()
             .key(format!("composer-model-picker-menu-option-{idx}"))
-            .h(36.0)
+            .min_h(36.0)
             .w_full()
             .shrink()
             .items_center()
             .gap(8.0)
             .px(8.0)
+            .py(6.0)
             .radius(8.0)
             .role("option")
             .label(option.label.clone())
@@ -389,13 +479,36 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
         if let Some(provider_icon) = provider_icon {
             row_el = row_el.child(provider_icon);
         }
-        row_el = row_el.child(
-            text(option.label.clone())
-                .key(format!("composer-model-option-{idx}"))
-                .font(TextStyle::new(13.0, 400.0))
-                .color(p.fg)
-                .grow(1.0),
-        );
+        let mut text_column = col()
+            .key(format!("composer-model-picker-option-text-{idx}"))
+            .min_w(0.0)
+            .gap(2.0)
+            .grow(1.0)
+            .child(
+                text(option.label.clone())
+                    .key(format!("composer-model-option-{idx}"))
+                    .font(TextStyle::new(13.0, 400.0))
+                    .color(p.fg),
+            );
+        // 对齐 `ModelListRow.tsx:110-120`：subProvider 用更弱的 70% muted，notice 用 muted。
+        if let Some(sub_provider) = sub_provider {
+            text_column = text_column.child(
+                text(sub_provider.to_owned())
+                    .key(format!("composer-model-picker-subprovider-{idx}"))
+                    .font(TextStyle::new(11.0, 400.0))
+                    .color(p.secondary_label),
+            );
+        }
+        if let Some(notice) = notice {
+            text_column = text_column.child(
+                text(notice.to_owned())
+                    .key(format!("composer-model-picker-notice-{idx}"))
+                    .font(TextStyle::new(11.0, 400.0))
+                    .color(p.muted)
+                    .wrap(),
+            );
+        }
+        row_el = row_el.child(text_column);
         if is_selected {
             row_el = row_el.child(icon(&icons::CHECK, 14.0).color(p.accent));
         }
@@ -492,23 +605,8 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
 /// 上游 `ComposerEffortColumn`：弹层第三栏（w-48，border-l，bg-muted/40），
 /// 按当前选中模型的 `capabilities.optionDescriptors` 渲染 Effort/Options 行。
 fn effort_column(s: &AppState, p: Palette) -> El {
-    let (label, instance_id) = resolved_model(s);
-    let descriptors = s
-        .provider_snapshot
-        .providers
-        .iter()
-        .find(|provider| Some(provider.instance_id.as_str()) == instance_id.as_deref())
-        .and_then(|provider| {
-            let selected_model = s
-                .composer_model_override
-                .as_ref()
-                .map(|(id, model)| (id.as_str(), model.as_str()));
-            provider.models.iter().find(|model| {
-                selected_model == Some((provider.instance_id.as_str(), model.slug.as_str()))
-                    || model.name == label
-                    || model.slug == label
-            })
-        })
+    let (label, _) = resolved_model(s);
+    let descriptors = selected_provider_model(s)
         .and_then(|model| model.capabilities.as_ref())
         .map(|capabilities| capabilities.option_descriptors.as_slice())
         .unwrap_or(&[]);
@@ -532,14 +630,7 @@ fn effort_column(s: &AppState, p: Palette) -> El {
         .py(8.0);
     let mut row_count = 0usize;
     for descriptor in descriptors {
-        let selected_value = s
-            .composer_model_options
-            .iter()
-            .find(|option| option.id == descriptor.id)
-            .map(|option| match &option.value {
-                ProviderOptionSelectionValue::String(value) => value.clone(),
-                ProviderOptionSelectionValue::Boolean(value) => value.to_string(),
-            });
+        let selected_value = current_select_value(descriptor, &s.composer_model_options);
         if descriptor.is_select() {
             for choice in &descriptor.options {
                 let idx = row_count;
@@ -583,10 +674,19 @@ fn effort_column(s: &AppState, p: Palette) -> El {
                 );
             }
         } else if descriptor.is_boolean() {
+            let default_bool = descriptor.current_value.as_ref().and_then(|v| v.as_bool());
             for (value, text_value) in [(true, "On"), (false, "Off")] {
                 let idx = row_count;
                 row_count += 1;
-                let selected = selected_value.as_deref() == Some(text_value);
+                let selected = if s
+                    .composer_model_options
+                    .iter()
+                    .any(|o| o.id == descriptor.id)
+                {
+                    selected_value.as_deref() == Some(text_value)
+                } else {
+                    default_bool == Some(value)
+                };
                 rows = rows.child(
                     row()
                         .key(format!("composer-model-picker-effort-{idx}"))
@@ -763,9 +863,53 @@ mod tests {
                 label: "GPT-5.4".into(),
             },
         ];
-        assert_eq!(resolve_override_label(("opencode", "gpt-5.4"), &options), "GPT-5.4");
-        assert_eq!(resolve_override_label(("codex", "gpt-5.4"), &options), "gpt-5.4");
-        assert_eq!(resolve_override_label(("opencode", "unknown"), &options), "unknown");
+        assert_eq!(
+            resolve_override_label(("opencode", "gpt-5.4"), &options),
+            "GPT-5.4"
+        );
+        assert_eq!(
+            resolve_override_label(("codex", "gpt-5.4"), &options),
+            "gpt-5.4"
+        );
+        assert_eq!(
+            resolve_override_label(("opencode", "unknown"), &options),
+            "unknown"
+        );
+    }
+
+    #[test]
+    fn current_select_value_uses_explicit_then_descriptor_default() {
+        use t3_contracts::model::{ProviderOptionChoice, ProviderOptionDescriptor};
+
+        let descriptor = ProviderOptionDescriptor {
+            id: "reasoningEffort".into(),
+            options: vec![
+                ProviderOptionChoice {
+                    id: "low".into(),
+                    label: "Low".into(),
+                    ..Default::default()
+                },
+                ProviderOptionChoice {
+                    id: "medium".into(),
+                    label: "Medium".into(),
+                    is_default: Some(true),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        assert_eq!(
+            current_select_value(&descriptor, &[]),
+            Some("medium".into())
+        );
+        let explicit = vec![ProviderOptionSelection {
+            id: "reasoningEffort".into(),
+            value: ProviderOptionSelectionValue::String("low".into()),
+        }];
+        assert_eq!(
+            current_select_value(&descriptor, &explicit),
+            Some("low".into())
+        );
     }
 
     #[test]

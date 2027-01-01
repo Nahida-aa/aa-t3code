@@ -18,4 +18,5 @@ pub mod settings;
 pub mod shared;
 pub mod sidebar;
 pub mod surface_grain;
+pub mod terminal;
 pub mod theme;

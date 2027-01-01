@@ -47,13 +47,14 @@ pub(crate) fn project_scope_chip(
         palette.accent.alpha(0.5)
     };
     let icon_color = palette.muted;
+    // 上游 `Sidebar.tsx:3937-3962`：Button `variant="outline" size="xs"`（h-7 / radius 6 / px 2）。
     let chip = row()
         .key("sidebar-project-scope-chip")
-        .h(24.0)
+        .h(28.0)
         .max_w(max_w)
-        .px(7.0)
+        .px(8.0)
         .gap(6.0)
-        .radius(8.0)
+        .radius(6.0)
         .items_center()
         .border(1.0, palette.input)
         .fill(fill)
@@ -65,7 +66,7 @@ pub(crate) fn project_scope_chip(
         .on_press(|s: &mut AppState, _: &mut Tx| {
             crate::app::select_project_scope(s, "all");
         })
-        .child(icon(&icons::LIST_FILTER, 14.0).color(icon_color))
+        .child(icon(&icons::LIST_FILTER, 16.0).color(icon_color))
         .child(
             text(project.title.clone())
                 .key("sidebar-project-scope-name")
@@ -75,7 +76,7 @@ pub(crate) fn project_scope_chip(
                 .shrink()
                 .min_w(0.0),
         )
-        .child(icon(&icons::X, 14.0).color(icon_color));
+        .child(icon(&icons::X, 16.0).color(icon_color));
     Some(
         row()
             .key("sidebar-project-scope-row")
@@ -88,20 +89,23 @@ pub(crate) fn project_scope_chip(
 
 pub(crate) fn search_row(s: &AppState, st: theme::SidebarStyle) -> El {
     let query = s.sidebar_search.text.to_lowercase();
+    // 上游 `SidebarThreadHeader.tsx:67-68`：h-8 px-2 gap-2 rounded-md text-sm font-medium；
+    // 搜索图标用 `--sidebar-icon-color`（muted 与 sidebar 底色 85:15 混色）。
+    let icon_color = st.muted.mix(st.bg, 0.15);
     let mut search = row()
         .key("sidebar-search")
         .grow(1.0)
         .h(32.0)
         .min_w(0.0)
         .px(8.0)
-        .gap(6.0)
+        .gap(8.0)
         .radius(6.0)
         .items_center()
         .fill(Color::TRANSPARENT)
         .hover(st.hover)
-        .child(icon(&icons::SEARCH, 16.0).color(st.muted))
+        .child(icon(&icons::SEARCH, 16.0).color(icon_color))
         .child(
-            text_input(&s.sidebar_search, TextStyle::new(13.0, 400.0))
+            text_input(&s.sidebar_search, TextStyle::new(14.0, 500.0))
                 .key("sidebar-search-input")
                 .single_line()
                 .grow(1.0)
@@ -156,15 +160,16 @@ pub(crate) fn search_row(s: &AppState, st: theme::SidebarStyle) -> El {
     } else if let Some(project) = scoped.first() {
         projects_btn = projects_btn.child(project_tile(project, 16.0));
     } else {
-        projects_btn = projects_btn.child(icon(&icons::LIST_FILTER, 16.0).color(st.muted));
+        projects_btn = projects_btn.child(icon(&icons::LIST_FILTER, 16.0).color(icon_color));
     }
     if !scoped.is_empty() {
-        // t3code：筛选生效时右上角显示告警圆点。
+        // 上游 `SidebarProjectScopeMenu.tsx:315-320`：top-1 right-1 size-1.5 + ring-2 ring-sidebar。
         projects_btn = projects_btn.child(
             el().key("sidebar-projects-dot")
-                .pin(Some(20.0), Some(3.0), None, None)
-                .size(6.0, 6.0)
-                .radius(3.0)
+                .pin(Some(16.0), Some(2.0), None, None)
+                .size(10.0, 10.0)
+                .radius(5.0)
+                .border(2.0, st.bg)
                 .fill(oklch(0.75, 0.14, 75.0)),
         );
     }
@@ -180,16 +185,19 @@ pub(crate) fn search_row(s: &AppState, st: theme::SidebarStyle) -> El {
         .label("New Thread")
         .help("新建会话")
         .on_press(|s: &mut AppState, _: &mut Tx| start_new_thread(s))
-        .child(icon(&icons::SQUARE_PEN_1, 16.0).color(st.muted));
+        .child(icon(&icons::SQUARE_PEN_1, 16.0).color(icon_color));
 
-    row()
+    let mut header = row()
         .key("sidebar-search-row")
         .w_full()
         .h(32.0)
         .px(8.0)
         .gap(4.0)
         .items_center()
-        .child(search)
-        .child(projects_btn)
-        .child(new_thread_btn)
+        .child(search);
+    // 上游 `SidebarThreadHeader.tsx:96`：`{hasProjects ? projectScope : null}`。
+    if !s.projects.is_empty() {
+        header = header.child(projects_btn);
+    }
+    header.child(new_thread_btn)
 }

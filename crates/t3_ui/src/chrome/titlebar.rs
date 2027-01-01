@@ -102,6 +102,7 @@ fn thread_details_toggle(s: &AppState, cx: &Cx<AppState>, theme: &theme::Theme) 
         glyph: &aa_ui_rune::icons::SQUARE_MENU,
         label: "切换线程详情",
         help: "Toggle thread details panel",
+        size_px: None,
     }
     .build(
         theme.sidebar,

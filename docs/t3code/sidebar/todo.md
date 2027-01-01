@@ -93,6 +93,17 @@ Linux 上也能观察到这一差异，并非某个平台的特例。当前决�
       其余 4 项依赖对应视图与 server 能力，尚无接线，按 AGENTS.md 不做无功能占位按钮。
       图标源可从上游 `lucide-react@0.564.0` 直接取得。
 
+## 待对齐：纯样式 / 结构细节
+
+以下均不依赖缺失的业务功能，可按上游 CSS 直接对齐：
+
+- [x] **搜索行结构**：上游 `SidebarThreadHeader.tsx:66-119` 只有搜索框 + 一个 `SidebarHeaderIconButton`（size-7 = 28pt）的 New thread；项目范围按钮 `SidebarProjectScopeMenu.tsx:275` 复用同一构造器，仅在 `hasProjects` 时出现。已按 `hasProjects` 条件渲染 `sidebar-projects`，筛选圆点改为 `top 4 / right 4 / 6pt + 2pt ring-sidebar`（`SidebarProjectScopeMenu.tsx:315-320`）；按钮仍是 28pt 独立构造，未复用同一函数（视觉等价）。
+- [x] **搜索框样式与状态**：上游 `SidebarThreadHeader.tsx:67` 为 `h-8 px-2 py-1.5 gap-2 rounded-md text-sm font-medium`，搜索图标用 `--sidebar-icon-color`（muted 与 sidebar 底色 85:15 混色）。已对齐 `h 32 / px 8 / gap 8 / radius 6`、14pt/500 输入字号与 `st.muted.mix(st.bg, 0.15)` 图标色。**剩余差异**：Rune 无 `focus-within` 样式选择器，未实现聚焦高亮与 `ring-1 ring-ring/70`。
+- [x] **货架标题**：上游 `collapsible-section-header.tsx:24-46` 为 `h-8 px-2 gap-2 rounded-md text-xs font-medium`，label 与计数之间有一条 `h-px min-w-2 flex-1 bg-sidebar-border/50` 细线，外层 `mx-0.5`。已补齐 1px 细线、`mx-0.5`、12/500 标题与 12/400 计数；折叠箭头仍切换两个 chevron 图标（上游是 `ChevronDownIcon` 旋转 -90°，视觉等价），计数无 `tabular-nums`（Rune 无该字体特性开关）。
+- [x] **线程行卡片**：已抽出 `sidebar/content/sidebar_thread_row.rs`，对齐 `px 10pt / py 8pt / radius 6pt`、`<li> py 2pt`、top 行 `h 20pt gap 6pt`、middle 行 `mt 4pt h 20pt`、bottom 行 `mt 2pt min-h 16pt`、无第三行 78pt 高、14pt 标题按 `shouldRecede` 用 400/500 字重。**剩余差异**：Rune 无 `group-hover`，recede 标题 hover 时不恢复 `text-sidebar-foreground`；状态槽沿用 `st.muted` 而非 `--secondary-label`（见下文单列字段说明）。
+- [x] **容器间距与 footer 图标尺寸**：`SidebarGroup` 对齐 `p 8pt`、`SidebarMenu` `gap 4pt`、列表项 `<li> py 2pt`；`SidebarIconButton` 新增 `.size(px)`，footer 设置按钮对齐 32pt（`ui/sidebar.tsx:932`），其余 header 按钮保持 28pt。
+- [x] **项目范围 chip**：上游 `Sidebar.tsx:3937-3962` 为 `mt-1 px-2` + `Button variant="outline" size="xs"`（h 28pt、radius 6pt、px 8pt、16pt 图标）；已对齐 `h 28 / px 8 / radius 6 / pt 4` 与 16pt 图标。
+
 ## 参考
 
 - 视觉对照截图：`tmp/proof/head.png`（我们的）、桌面端 Electron 实拍见

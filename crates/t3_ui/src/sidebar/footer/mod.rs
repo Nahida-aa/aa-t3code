@@ -23,7 +23,10 @@ pub(crate) fn bar(theme: &theme::Theme) -> El {
                 glyph: &icons::SETTINGS,
                 label: "设置",
                 help: "打开设置",
+                size_px: None,
             }
+            // 上游 `SidebarMenuButton size="icon"` 为 32pt（ui/sidebar.tsx:932）。
+            .size(32.0)
             .build(st, &theme.palette, false, |s: &mut AppState, _: &mut Tx| {
                 settings::open(s);
             }),

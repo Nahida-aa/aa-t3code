@@ -556,14 +556,14 @@ def main() -> int:
             )
         # 对齐上游 SidebarThreadRow.tsx 卡片几何：px 10 / py 8 / radius 6 / 高 78pt（无第三行）。
         thread_cards = [
-            e for k, e in by_key.items() if k.startswith("thread-") and not k.startswith("thread-lines-")
+            e for k, e in by_key.items() if k.startswith("thread-") and not k.startswith("thread-details-")
         ]
         for card in thread_cards:
             check(
                 abs(card["rect"][3] - 78.0) < 0.01,
                 f"侧边栏线程卡片高度非 78pt: {card['rect']}",
             )
-        thread_lines = [e for k, e in by_key.items() if k.startswith("thread-lines-")]
+        thread_lines = [e for k, e in by_key.items() if k.startswith("sidebar-row-lines-")]
         for card, lines in zip(thread_cards, thread_lines):
             check(
                 abs((lines["rect"][0] - card["rect"][0]) - 10.0) < 0.01
@@ -783,8 +783,8 @@ def main() -> int:
         check(chip is not None and chip.get("role") == "button", "项目筛选后缺少 Show all projects chip")
         if chip:
             check(
-                abs(chip["rect"][3] - 24.0) < 0.01,
-                f"项目范围 chip 高度不是 24: {chip['rect']}",
+                abs(chip["rect"][3] - 28.0) < 0.01,
+                f"项目范围 chip 高度不是 28（上游 outline size=xs）: {chip['rect']}",
             )
             check(
                 chip["rect"][0] >= 8.0 - 0.01 and chip["rect"][0] <= 9.0,

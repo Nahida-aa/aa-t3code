@@ -18,9 +18,16 @@ pub(crate) struct SidebarIconButton {
     pub(crate) glyph: &'static rune::Icon,
     pub(crate) label: &'static str,
     pub(crate) help: &'static str,
+    pub(crate) size_px: Option<f32>,
 }
 
 impl SidebarIconButton {
+    /// 覆盖默认按钮边长（上游 header 为 `size-7` = 28pt，footer 为 `size-8` = 32pt）。
+    pub(crate) fn size(mut self, px: f32) -> Self {
+        self.size_px = Some(px);
+        self
+    }
+
     pub(crate) fn build(
         self,
         st: theme::SidebarStyle,
@@ -39,16 +46,18 @@ impl SidebarIconButton {
         skin.ink = st.muted;
         skin.icon = st.muted;
         skin.disabled_opacity = 0.4;
-        rune_kit::IconButton::new(self.glyph)
+        let mut button = rune_kit::IconButton::new(self.glyph)
             .variant(rune_kit::IconButtonVariant::Ghost)
             .control_size(rune_kit::ControlSize::Large)
             .label(self.label)
             .help(self.help)
             .skin(skin)
             .pressed(active)
-            .on_press(handler)
-            .build(&k)
-            .key(self.key)
+            .on_press(handler);
+        if let Some(px) = self.size_px {
+            button = button.size_px(px, px);
+        }
+        button.build(&k).key(self.key)
     }
 }
 
@@ -118,6 +127,7 @@ pub(crate) fn sidebar_control_overlay(s: &AppState, theme: &theme::Theme) -> El 
             } else {
                 "展开侧边栏"
             },
+            size_px: None,
         }
         .build(st, &theme.palette, false, |s, _| {
             s.sidebar_open = !s.sidebar_open;

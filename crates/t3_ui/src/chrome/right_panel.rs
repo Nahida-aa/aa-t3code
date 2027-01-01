@@ -21,6 +21,7 @@ pub(crate) fn right_panel_toggle(s: &AppState, theme: &theme::Theme) -> El {
         glyph,
         label: "切换右面板",
         help: "切换右面板",
+        size_px: None,
     }
     .build(theme.sidebar, &theme.palette, false, |s, _| {
         s.right_panel_open = !s.right_panel_open;

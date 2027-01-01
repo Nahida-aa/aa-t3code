@@ -18,6 +18,7 @@ pub mod shell;
 pub mod sidebar;
 pub mod state;
 pub mod supervisor;
+pub mod terminal;
 pub mod timeline;
 pub mod voice;
 

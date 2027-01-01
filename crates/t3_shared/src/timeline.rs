@@ -378,6 +378,97 @@ fn strip_inline_markdown(line: &str) -> String {
     out
 }
 
+/// 对齐 t3code `timelineViewport.ts:299-319` 的 `TimelineNavigation` 来源。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimelineNavigationSource {
+    WheelUp,
+    WheelDown,
+    KeyUp,
+    KeyDown,
+    Pointer { on_scrollbar: bool },
+    Touch,
+    Scroll,
+    Command { releases_follow: bool },
+}
+
+/// 对齐 `timelineViewport.ts:327-341` 的 `TimelineFollow`。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TimelineFollow {
+    #[default]
+    Following,
+    Released {
+        at_end: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimelineFollowEvent {
+    Navigated,
+    FollowEnd,
+    ReachedEnd,
+    LeftEnd,
+}
+
+pub const fn initial_timeline_follow(follow_end: bool) -> TimelineFollow {
+    if follow_end {
+        TimelineFollow::Following
+    } else {
+        TimelineFollow::Released { at_end: false }
+    }
+}
+
+/// 对齐 `timelineViewport.ts:343-361` 的 `transitionTimelineFollow`。
+pub fn transition_timeline_follow(
+    state: TimelineFollow,
+    event: TimelineFollowEvent,
+) -> TimelineFollow {
+    use TimelineFollowEvent as E;
+    match event {
+        E::Navigated => match state {
+            TimelineFollow::Following => TimelineFollow::Released { at_end: true },
+            TimelineFollow::Released { .. } => state,
+        },
+        E::FollowEnd => TimelineFollow::Following,
+        E::ReachedEnd => match state {
+            TimelineFollow::Released { at_end: false } => TimelineFollow::Following,
+            _ => state,
+        },
+        E::LeftEnd => match state {
+            TimelineFollow::Released { at_end: true } => TimelineFollow::Released { at_end: false },
+            _ => state,
+        },
+    }
+}
+
+/// 对齐 `timelineViewport.ts:299-319` 的 `navigationReleasesFollow`。
+/// `content_scrolls_up` / `away_from_end` 由宿主根据当前滚动位置传入。
+pub fn navigation_releases_follow(
+    source: TimelineNavigationSource,
+    content_scrolls_up: bool,
+    away_from_end: bool,
+) -> bool {
+    use TimelineNavigationSource as S;
+    match source {
+        S::WheelUp => content_scrolls_up,
+        S::WheelDown => false,
+        S::KeyUp => content_scrolls_up,
+        S::KeyDown => away_from_end,
+        S::Pointer { on_scrollbar } => {
+            if on_scrollbar {
+                content_scrolls_up
+            } else {
+                away_from_end
+            }
+        }
+        S::Touch => away_from_end,
+        S::Scroll => true,
+        S::Command { releases_follow } => releases_follow,
+    }
+}
+
+/// t3code `timelineScrollAnchoring.ts:38`：对齐标题栏渐隐高度的新轮次锚定余量。
+pub const CHAT_TIMELINE_ANCHOR_OFFSET: f32 = 24.0;
+
 fn is_streaming(item: &TurnItem) -> bool {
     matches!(
         item,
@@ -671,6 +762,94 @@ mod tests {
         assert!(
             (TIMELINE_MINIMAP_IDLE_STRIP_WIDTH - timeline_minimap_strip_width(3)).abs() < 0.001
         );
+    }
+
+    #[test]
+    fn follow_transitions_match_upstream_state_machine() {
+        use TimelineFollow as F;
+        use TimelineFollowEvent as E;
+
+        assert_eq!(initial_timeline_follow(true), F::Following);
+        assert_eq!(
+            initial_timeline_follow(false),
+            F::Released { at_end: false }
+        );
+        assert_eq!(
+            transition_timeline_follow(F::Following, E::Navigated),
+            F::Released { at_end: true }
+        );
+        assert_eq!(
+            transition_timeline_follow(F::Released { at_end: true }, E::Navigated),
+            F::Released { at_end: true }
+        );
+        assert_eq!(
+            transition_timeline_follow(F::Released { at_end: false }, E::FollowEnd),
+            F::Following
+        );
+        assert_eq!(
+            transition_timeline_follow(F::Released { at_end: false }, E::ReachedEnd),
+            F::Following
+        );
+        // 仍在 end band 内时保持 released，避免 scroll key 重新武装跟随。
+        assert_eq!(
+            transition_timeline_follow(F::Released { at_end: true }, E::ReachedEnd),
+            F::Released { at_end: true }
+        );
+        assert_eq!(
+            transition_timeline_follow(F::Released { at_end: true }, E::LeftEnd),
+            F::Released { at_end: false }
+        );
+        // 流式 chunk 导致的单帧 leftEnd 不应释放 following。
+        assert_eq!(
+            transition_timeline_follow(F::Following, E::LeftEnd),
+            F::Following
+        );
+    }
+
+    #[test]
+    fn navigation_releases_follow_matches_upstream_sources() {
+        use TimelineNavigationSource as S;
+
+        assert!(navigation_releases_follow(S::WheelUp, true, false));
+        assert!(!navigation_releases_follow(S::WheelUp, false, true));
+        assert!(!navigation_releases_follow(S::WheelDown, false, true));
+        assert!(navigation_releases_follow(S::KeyUp, true, false));
+        assert!(navigation_releases_follow(S::KeyDown, false, true));
+        assert!(navigation_releases_follow(
+            S::Pointer {
+                on_scrollbar: false
+            },
+            false,
+            true
+        ));
+        assert!(!navigation_releases_follow(
+            S::Pointer {
+                on_scrollbar: false
+            },
+            true,
+            false
+        ));
+        assert!(navigation_releases_follow(
+            S::Pointer { on_scrollbar: true },
+            true,
+            false
+        ));
+        assert!(navigation_releases_follow(S::Touch, false, true));
+        assert!(navigation_releases_follow(S::Scroll, false, false));
+        assert!(navigation_releases_follow(
+            S::Command {
+                releases_follow: true
+            },
+            false,
+            false
+        ));
+        assert!(!navigation_releases_follow(
+            S::Command {
+                releases_follow: false
+            },
+            true,
+            true
+        ));
     }
 
     #[test]

@@ -60,9 +60,15 @@
 
 ### 3. 滚动与定位
 
-- [ ] `TimelineFollow` 状态机（`navigationReleasesFollow` /
-      `initialTimelineFollow` / `transitionTimelineFollow`）替代单纯的
-      `stick_bottom()`，区分 wheel / key / pointer / touch / command。
+- [x] `TimelineFollow` 纯状态机与基础接线：`t3_shared::timeline` 的
+      `TimelineFollow` / `TimelineFollowEvent` / `initial_timeline_follow` /
+      `transition_timeline_follow` / `navigation_releases_follow` /
+      `CHAT_TIMELINE_ANCHOR_OFFSET`；`AppState::timeline_follow` 由
+      `observe_timeline_scroll` 的 `ScrollPos::source`（Direct/Momentum）
+      驱动，`stick_bottom` 仅在 Following 时开启，minimap 跳转释放跟随；单测覆盖。
+- [ ] 上游 6 类细粒度 `TimelineNavigation` 输入事件（wheel / key / pointer /
+      touch / scroll / command 的方向与 scrollbar 判定）尚未逐一映射到 Rune
+      事件；当前按 `ScrollSource` 粗粒度判定。
 - [ ] `observeTimelineRun` + `CHAT_TIMELINE_ANCHOR_OFFSET = 24` 的新轮次锚定；
       `rememberTimelinePosition` / `readTimelinePosition` 按 threadKey 恢复位置。
 - [ ] `useTimelinePositionRestore` / `useTimelineRewind` / `timelineScrollTarget`；

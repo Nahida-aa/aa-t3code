@@ -14,12 +14,14 @@
 //!   轮次少于 2 条时完全不显示（`TIMELINE_MINIMAP_MIN_ITEMS`）。
 
 use aa_ui_rune::icons;
-use rune::{Color, El, Icon, PointerEvent, ScrollPos, TextStyle, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, Icon, PointerEvent, ScrollPos, ScrollSource, TextStyle, Tx, col, el, icon, row, text,
+};
 use t3_shared::timeline::{
-    TimelineMinimapItem, TimelineRow, derive_timeline_minimap_items, timeline_minimap_mark_count,
-    timeline_minimap_mark_index, timeline_minimap_mark_top, timeline_minimap_preview_text,
-    timeline_minimap_rail_height, timeline_minimap_strip_alpha, timeline_minimap_strip_width,
-    timeline_minimap_turn_in_view,
+    TimelineFollowEvent, TimelineMinimapItem, TimelineRow, derive_timeline_minimap_items,
+    timeline_minimap_mark_count, timeline_minimap_mark_index, timeline_minimap_mark_top,
+    timeline_minimap_preview_text, timeline_minimap_rail_height, timeline_minimap_strip_alpha,
+    timeline_minimap_strip_width, timeline_minimap_turn_in_view, transition_timeline_follow,
 };
 
 use crate::app::AppState;
@@ -446,22 +448,46 @@ pub(crate) fn observe_turn_visibility(el: El, item_index: Option<usize>) -> El {
     })
 }
 
-/// 在时间线滚动视口上观察视口矩形与滚动偏移，驱动 in-view 与当前轮次。
+/// 在时间线滚动视口上观察视口矩形与滚动偏移，驱动 in-view、当前轮次与 `TimelineFollow`。
 pub(crate) fn observe_timeline_scroll(el: El) -> El {
     el.on_layout_tx(|s: &mut AppState, rect: [f32; 4], tx: &mut Tx| {
         s.minimap.timeline_rect = Some(rect);
         tx.live_only();
     })
     .on_scroll_offset_state(|s: &mut AppState, pos: ScrollPos, tx: &mut Tx| {
+        let at_end = pos.max[1] <= 0.0 || pos.offset[1] >= pos.max[1] - FOLLOW_END_BAND_PT;
+        // 对齐 `timelineViewport.ts:343-361`：
+        // 直接用户输入/惯性离开底部带 → Released{at_end:false}（navigated）；
+        // 用户滚动回底部带 → reachedEnd 重新武装（仅在已离开过底部带时生效）；
+        // 程序化滚动（含 stick_bottom 补帧）不产生 navigated。
+        let before = s.timeline_follow;
+        match pos.source {
+            ScrollSource::Direct | ScrollSource::Momentum => {
+                let event = if at_end {
+                    TimelineFollowEvent::ReachedEnd
+                } else {
+                    TimelineFollowEvent::Navigated
+                };
+                s.timeline_follow = transition_timeline_follow(before, event);
+            }
+            _ => {}
+        }
         s.minimap.scroll_offset = pos.offset[1];
         s.minimap.scroll_viewport_h = pos.viewport[1];
-        tx.live_only();
+        if before == s.timeline_follow {
+            tx.live_only();
+        }
     })
 }
+
+/// 对齐上游 `LEGEND_LIST_END_BAND` 的 24pt 末端判定带。
+const FOLLOW_END_BAND_PT: f32 = 24.0;
 
 fn select_turn(s: &mut AppState, tx: &mut Tx, item_id: &str, target_key: &str) {
     s.timeline_minimap_active = Some(item_id.to_owned());
     if !target_key.is_empty() {
+        s.timeline_follow =
+            transition_timeline_follow(s.timeline_follow, TimelineFollowEvent::Navigated);
         tx.scroll_into_view_in("timeline", target_key.to_owned());
     }
 }

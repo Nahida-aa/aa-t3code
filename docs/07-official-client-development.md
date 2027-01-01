@@ -1706,3 +1706,15 @@
       `environments::load_catalog` / `save_catalog` 改走加密路径，
       不再把旧版明文 snake_case 残留的 decode 错误打到 stderr。
       新增加解密 round-trip、篡改检测与坏文件备份重建单测。
+
+- [x] MessagesTimeline 文档纠偏与 `TimelineFollow` 状态机首层（2027-01-01）：
+      修正 `docs/t3code/chat/messages_timeline/{components,todo}.md` 中
+      `derive_timeline_rows` 排序/去重描述与 proof 范围的表述，明确 11 类
+      `TurnItem` 与上游 8 种 `TimelineEntry` / 19 种 `MessagesTimelineRowContent`
+      不是同一层。按 `timelineViewport.ts:299-361` 在 `t3_shared::timeline`
+      新增 `TimelineFollow` / `TimelineFollowEvent` /
+      `initial_timeline_follow` / `transition_timeline_follow` /
+      `navigation_releases_follow` / `CHAT_TIMELINE_ANCHOR_OFFSET` 与单测；
+      `AppState::timeline_follow` 由 `observe_timeline_scroll` 的
+      `ScrollPos::source`（Direct/Momentum）驱动，`ScrollSpec.stick_bottom`
+      仅在 Following 时开启，minimap 跳转释放跟随。

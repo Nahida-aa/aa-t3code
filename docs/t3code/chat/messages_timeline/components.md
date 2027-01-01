@@ -121,10 +121,14 @@ UI 上通常不显示「时间线」标题；无障碍/测试里出现过 `aria-
 - `useTimelineFollow.ts`、`useTimelinePositionRestore.ts`、`useTimelineRewind.ts`、
   `timelineScrollTarget.ts`：跟随、恢复、回退与跳转目标计算。
 
-本客户端目前使用 Rune `ScrollSpec::stick_bottom()` 跟随新消息，
-minimap 跳转走 `tx.scroll_into_view_in("timeline", dom_key)`；
+本客户端已在 `t3_shared::timeline` 落地 `TimelineFollow` /
+`TimelineFollowEvent` / `initial_timeline_follow` / `transition_timeline_follow` /
+`navigation_releases_follow` / `CHAT_TIMELINE_ANCHOR_OFFSET` 的纯逻辑与单测；
+`AppState::timeline_follow` 由 `observe_timeline_scroll` 按 Rune
+`ScrollPos::source`（Direct/Momentum 视为用户输入）驱动，`ScrollSpec.stick_bottom`
+仅在 Following 时开启，minimap 跳转释放跟随。
 `TIMELINE_MINIMAP_TARGET_OFFSET = 24` 仅在 `t3_shared::timeline` 定义为常量，
-跳转调用未施加该偏移。尚无 released/anchoring 状态机、位置记忆与回退。
+跳转调用未施加该偏移。尚无细粒度导航方向事件、anchoring 新轮次、位置记忆与回退。
 
 ## 4. 与上游尚未对齐的清单
 

@@ -12,7 +12,9 @@ use crate::theme;
 use rune::tok::type_;
 use rune::{Color, El, col, row, text};
 use rune_kit::{Markdown, MarkdownStyle};
-use t3_shared::timeline::{TimelineRow, TimelineRowKind, derive_timeline_minimap_items};
+use t3_shared::timeline::{
+    TimelineFollow, TimelineRow, TimelineRowKind, derive_timeline_minimap_items,
+};
 
 use super::timeline_minimap::{observe_timeline_scroll, observe_turn_visibility};
 
@@ -44,7 +46,8 @@ pub(crate) fn timeline(s: &AppState, theme: &theme::Theme, rows: &[TimelineRow])
             item_index,
         ));
     }
-    observe_timeline_scroll(col_el.scroll(rune::ScrollSpec::stick_bottom()))
+    let stick_bottom = s.timeline_follow == TimelineFollow::Following;
+    observe_timeline_scroll(col_el.scroll(rune::ScrollSpec { stick_bottom }))
 }
 
 /// 上游 `MessagesTimeline.tsx:2196-2218` 的行底间距：`message && groupedWithNext` 用 `pb-1`，

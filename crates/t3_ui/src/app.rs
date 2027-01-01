@@ -111,6 +111,8 @@ pub struct AppState {
     pub(crate) timeline_minimap_active: Option<String>,
     /// 时间线 minimap 交互状态（悬停、可见轮次、滚动位置）。
     pub(crate) minimap: MinimapState,
+    /// 上游 `TimelineFollow`：是否仍跟随底部，用户主动向上滚动时释放。
+    pub(crate) timeline_follow: t3_shared::timeline::TimelineFollow,
     pub(crate) composer: TextEdit,
     /// Composer 模型选择器弹层是否展开（对齐上游 `ComposerModelPicker`）。
     pub(crate) composer_model_picker_open: bool,
@@ -472,6 +474,7 @@ fn state_from_prefs(
         timeline: TimelineState::new(),
         timeline_minimap_active: None,
         minimap: MinimapState::default(),
+        timeline_follow: t3_shared::timeline::TimelineFollow::Following,
         composer: TextEdit::default(),
         composer_model_picker_open: false,
         composer_model_override: None,

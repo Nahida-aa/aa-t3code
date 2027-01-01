@@ -53,8 +53,14 @@
 
 ### 2. 行组件与交互
 
-- [ ] 用户消息行 `TimelineUserMessageRow`：文件/图片/视频 chip、附件预览、
-      `LONE_IMAGE_MIN_SIDE_PX` / `LONE_VIDEO_LIMITS`、steer 标签与 `continuesSteer`。
+- [x] 用户消息行附件 chip 与 steer 标签首层：`TurnItem::UserMessage` 补
+      `attachments: Vec<ChatAttachment>` / `input_intent`，`t3_shared::timeline`
+      的 `format_attachment_size` / `lone_image_frame_size` /
+      `attachment_chip_label` / `is_steer_intent` / `continues_steer` 与单测；
+      `chat/timeline.rs` 渲染 Steer 标签、图片/文件/未知附件 chip。
+      新增 `--scene timeline-attachments` + `--timeline-attachments` proof。
+- [ ] 附件预览缩略图/视频播放、上下文 chips（`@file` 等）与
+      `continuesSteer` 按连续消息折叠显示。
 - [ ] 助手消息行 `TimelineAssistantRows`：`MessageAuthorHeading`、
       `assistant-meta` 复制按钮与流式态、Markdown 引用 chip、
       代码块复制与 diff/终端/命令输出面板（`TimelineWorkEntryRow`）。

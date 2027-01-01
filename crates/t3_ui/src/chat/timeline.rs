@@ -13,7 +13,8 @@ use rune::tok::type_;
 use rune::{Color, El, col, row, text};
 use rune_kit::{Markdown, MarkdownStyle};
 use t3_shared::timeline::{
-    TimelineFollow, TimelineRow, TimelineRowKind, derive_timeline_minimap_items,
+    TimelineFollow, TimelineRow, TimelineRowKind, attachment_chip_label,
+    derive_timeline_minimap_items, is_steer_intent,
 };
 
 use super::timeline_minimap::{observe_timeline_scroll, observe_turn_visibility};
@@ -96,16 +97,50 @@ fn row_el(
             } else {
                 14.0
             };
-            row().w_full().justify_end().child(
-                col()
-                    .max_w(USER_BUBBLE_MAX_W)
-                    .px(14.0)
-                    .py(10.0)
-                    .radius(radius)
-                    .fill(p.card)
-                    .gap(4.0)
-                    .child(content_el(&md, md_style, word_wrap, t.text_secondary)),
-            )
+            let mut bubble = col()
+                .max_w(USER_BUBBLE_MAX_W)
+                .px(14.0)
+                .py(10.0)
+                .radius(radius)
+                .fill(p.card)
+                .gap(4.0);
+            if let t3_contracts::TurnItem::UserMessage {
+                attachments,
+                input_intent,
+                ..
+            } = &timeline_row.item
+            {
+                if is_steer_intent(input_intent.as_deref()) {
+                    bubble = bubble.child(label_text("Steer".to_owned(), p.accent));
+                }
+                for attachment in attachments {
+                    let glyph = match attachment {
+                        t3_contracts::ChatAttachment::Image { .. } => "▣",
+                        t3_contracts::ChatAttachment::File { .. } => "◫",
+                        t3_contracts::ChatAttachment::Other => "•",
+                    };
+                    bubble = bubble.child(
+                        row()
+                            .gap(6.0)
+                            .items_center()
+                            .px(8.0)
+                            .py(4.0)
+                            .radius(6.0)
+                            .fill(p.surface_raised)
+                            .child(label_text(glyph.to_owned(), t.text_secondary))
+                            .child(label_text(
+                                attachment_chip_label(attachment),
+                                t.text_secondary,
+                            )),
+                    );
+                }
+            }
+            row().w_full().justify_end().child(bubble.child(content_el(
+                &md,
+                md_style,
+                word_wrap,
+                t.text_secondary,
+            )))
         }
         TimelineRowKind::AssistantMessage => col()
             .w_full()

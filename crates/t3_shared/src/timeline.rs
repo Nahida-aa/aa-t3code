@@ -292,7 +292,7 @@ pub fn derive_timeline_minimap_items(rows: &[TimelineRow]) -> Vec<TimelineMinima
             continue;
         }
         let user_text = match &row.item {
-            TurnItem::UserMessage { text } => text.clone(),
+            TurnItem::UserMessage { text, .. } => text.clone(),
             _ => String::new(),
         };
         let mut assistant_text = None;
@@ -781,6 +781,77 @@ fn work_group_summary(items: &[TurnItem]) -> String {
     }
 }
 
+/// 对齐 `state/attachments.ts:262-290` 的 `formatAttachmentSize`：
+/// 0 显示 `0 bytes`，<1024 KB 向上取整显示 `N KB`，否则 1 位小数 `N.N MB`。
+pub fn format_attachment_size(size_bytes: u64) -> String {
+    if size_bytes == 0 {
+        return "0 bytes".to_owned();
+    }
+    let kilobytes = size_bytes.div_ceil(1024);
+    if kilobytes < 1024 {
+        format!("{kilobytes} KB")
+    } else {
+        let tenths = (kilobytes * 10 + 512) / 1024;
+        format!("{}.{} MB", tenths / 10, tenths % 10)
+    }
+}
+
+/// 上游 `TimelineUserMessageRow.logic.ts:19-32` 的 `LONE_IMAGE_MAX_HEIGHT_PX` /
+/// `LONE_IMAGE_MIN_SIDE_PX` / `loneImageFrameSize`。
+pub const LONE_IMAGE_MAX_HEIGHT_PX: f32 = 192.0;
+pub const LONE_IMAGE_MIN_SIDE_PX: f32 = 24.0;
+
+pub fn lone_image_frame_size(natural: (f32, f32)) -> (f32, f32) {
+    let (natural_w, natural_h) = natural;
+    if natural_w <= 0.0 || natural_h <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let height = natural_h.min(LONE_IMAGE_MAX_HEIGHT_PX);
+    let width = ((height * natural_w) / natural_h).max(LONE_IMAGE_MIN_SIDE_PX.min(natural_w));
+    (width, height)
+}
+
+/// 对齐 `packages/client-runtime/src/userMessage.ts:210-228`。
+pub fn is_steer_intent(intent: Option<&str>) -> bool {
+    matches!(intent, Some("steer" | "promoted_queued_to_steer"))
+}
+
+pub fn continues_steer(previous_intent: Option<&str>, current_intent: Option<&str>) -> bool {
+    is_steer_intent(current_intent) && is_steer_intent(previous_intent)
+}
+
+/// 附件 chip 文案：图片显示 `name · size`，文件同样显示 `name · size`，
+/// 未知类型显示 `name`；空名回落到 mime 类型或 "Attachment"。
+pub fn attachment_chip_label(attachment: &t3_contracts::ChatAttachment) -> String {
+    use t3_contracts::ChatAttachment;
+    match attachment {
+        ChatAttachment::Image {
+            name,
+            mime_type,
+            size_bytes,
+            ..
+        }
+        | ChatAttachment::File {
+            name,
+            mime_type,
+            size_bytes,
+            ..
+        } => {
+            let label = if name.is_empty() {
+                if mime_type.is_empty() {
+                    "Attachment"
+                } else {
+                    mime_type.as_str()
+                }
+            } else {
+                name.as_str()
+            };
+            format!("{label} · {}", format_attachment_size(*size_bytes))
+        }
+        ChatAttachment::Other => "Attachment".to_owned(),
+    }
+}
+
 /// 对齐 `work-log/presentation.ts:534-549` 的 `HIDEABLE_TOOL_CALL_ITEM_TYPES`
 /// 与 `workEntryHiddenByToolCallVisibility`。
 /// 上游还按 `toolLifecycleStatus` 与 `workEntryDisplayIndicatesToolFailure`
@@ -987,7 +1058,7 @@ mod tests {
     #[test]
     fn classifies_every_turn_item_kind_and_label() {
         let items = vec![
-            projected("u", 0, TurnItem::UserMessage { text: "hi".into() }),
+            projected("u", 0, TurnItem::user_message("hi")),
             projected(
                 "a",
                 1,
@@ -1090,9 +1161,9 @@ mod tests {
     #[test]
     fn keeps_stable_ids_and_dedupes_missing_or_duplicate_source_ids() {
         let items = vec![
-            projected("same", 0, TurnItem::UserMessage { text: "a".into() }),
-            projected("", 4, TurnItem::UserMessage { text: "b".into() }),
-            projected("same", 2, TurnItem::UserMessage { text: "c".into() }),
+            projected("same", 0, TurnItem::user_message("a")),
+            projected("", 4, TurnItem::user_message("b")),
+            projected("same", 2, TurnItem::user_message("c")),
         ];
         let rows = derive_timeline_rows(&items);
         assert_eq!(rows[0].id, "same");
@@ -1104,16 +1175,8 @@ mod tests {
     #[test]
     fn dom_key_strips_duplicate_turn_item_prefix() {
         let items = vec![
-            projected(
-                "turn-item:message:abc",
-                0,
-                TurnItem::UserMessage { text: "a".into() },
-            ),
-            projected(
-                "turn-item-demo",
-                1,
-                TurnItem::UserMessage { text: "b".into() },
-            ),
+            projected("turn-item:message:abc", 0, TurnItem::user_message("a")),
+            projected("turn-item-demo", 1, TurnItem::user_message("b")),
         ];
         let rows = derive_timeline_rows(&items);
         assert_eq!(rows[0].dom_key(), "turn-item-message:abc");
@@ -1123,8 +1186,8 @@ mod tests {
     #[test]
     fn marks_consecutive_user_messages_as_grouped() {
         let items = vec![
-            projected("u1", 0, TurnItem::UserMessage { text: "a".into() }),
-            projected("u2", 1, TurnItem::UserMessage { text: "b".into() }),
+            projected("u1", 0, TurnItem::user_message("a")),
+            projected("u2", 1, TurnItem::user_message("b")),
             projected(
                 "a",
                 2,
@@ -1134,7 +1197,7 @@ mod tests {
                     streaming: false,
                 },
             ),
-            projected("u3", 3, TurnItem::UserMessage { text: "c".into() }),
+            projected("u3", 3, TurnItem::user_message("c")),
         ];
         let rows = derive_timeline_rows(&items);
         assert!(rows[0].grouped_with_next);
@@ -1146,13 +1209,7 @@ mod tests {
     #[test]
     fn minimap_marks_only_user_turns_and_tracks_final_assistant_reply() {
         let items = vec![
-            projected(
-                "u1",
-                0,
-                TurnItem::UserMessage {
-                    text: "first".into(),
-                },
-            ),
+            projected("u1", 0, TurnItem::user_message("first")),
             projected(
                 "a1",
                 1,
@@ -1171,13 +1228,7 @@ mod tests {
                     streaming: false,
                 },
             ),
-            projected(
-                "u2",
-                3,
-                TurnItem::UserMessage {
-                    text: "second".into(),
-                },
-            ),
+            projected("u2", 3, TurnItem::user_message("second")),
         ];
         let rows = derive_timeline_rows(&items);
         let marks = derive_timeline_minimap_items(&rows);
@@ -1253,9 +1304,39 @@ mod tests {
     }
 
     #[test]
+    fn attachment_size_and_lone_image_frame_match_upstream() {
+        assert_eq!(format_attachment_size(0), "0 bytes");
+        assert_eq!(format_attachment_size(1), "1 KB");
+        assert_eq!(format_attachment_size(1024), "1 KB");
+        assert_eq!(format_attachment_size(1025), "2 KB");
+        assert_eq!(format_attachment_size(1024 * 1024), "1.0 MB");
+        assert_eq!(format_attachment_size(1536 * 1024), "1.5 MB");
+        assert_eq!(lone_image_frame_size((600.0, 400.0)), (288.0, 192.0));
+        assert_eq!(lone_image_frame_size((10.0, 200.0)), (10.0, 192.0));
+        assert_eq!(lone_image_frame_size((100.0, 40.0)), (100.0, 40.0));
+    }
+
+    #[test]
+    fn attachment_chips_and_steer_intents() {
+        use t3_contracts::ChatAttachment;
+        let img = ChatAttachment::Image {
+            id: "i".into(),
+            name: "shot.png".into(),
+            mime_type: "image/png".into(),
+            size_bytes: 2048,
+        };
+        assert_eq!(attachment_chip_label(&img), "shot.png · 2 KB");
+        assert_eq!(attachment_chip_label(&ChatAttachment::Other), "Attachment");
+        assert!(is_steer_intent(Some("steer")));
+        assert!(is_steer_intent(Some("promoted_queued_to_steer")));
+        assert!(continues_steer(Some("steer"), Some("steer")));
+        assert!(!continues_steer(Some("send"), Some("steer")));
+    }
+
+    #[test]
     fn project_timeline_entries_produces_eight_input_kinds_subset() {
         let items = vec![
-            projected("u", 0, TurnItem::UserMessage { text: "hi".into() }),
+            projected("u", 0, TurnItem::user_message("hi")),
             projected(
                 "p",
                 1,
@@ -1300,7 +1381,7 @@ mod tests {
     #[test]
     fn derives_work_toggle_for_consecutive_tool_calls_and_expands_on_demand() {
         let entries = project_timeline_entries(&[
-            projected("u", 0, TurnItem::UserMessage { text: "hi".into() }),
+            projected("u", 0, TurnItem::user_message("hi")),
             projected(
                 "f1",
                 1,

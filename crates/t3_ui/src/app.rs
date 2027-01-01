@@ -1387,9 +1387,7 @@ fn scene_timeline_demo(s: &mut AppState) {
         };
         push(
             "demo-user",
-            TurnItem::UserMessage {
-                text: "帮我检查 timeline 渲染".into(),
-            },
+            TurnItem::user_message("帮我检查 timeline 渲染"),
         );
         push(
             "demo-assistant",
@@ -1399,12 +1397,7 @@ fn scene_timeline_demo(s: &mut AppState) {
                 streaming: false,
             },
         );
-        push(
-            "demo-user-2",
-            TurnItem::UserMessage {
-                text: "继续检查 minimap".into(),
-            },
-        );
+        push("demo-user-2", TurnItem::user_message("继续检查 minimap"));
         push(
             "demo-thought",
             TurnItem::Reasoning {

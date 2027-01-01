@@ -14,6 +14,7 @@ pub mod provider_setup;
 pub mod secret_reference;
 pub mod server_settings;
 pub mod settings;
+pub mod terminal;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -291,6 +292,35 @@ pub struct ProjectedTurnItem {
     pub item: TurnItem,
 }
 
+/// 上游 `ChatAttachment`（chatAttachment.ts:237）的 UI 相关子集。
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ChatAttachment {
+    Image {
+        #[serde(default)]
+        id: String,
+        #[serde(default)]
+        name: String,
+        #[serde(default)]
+        mime_type: String,
+        #[serde(default)]
+        size_bytes: u64,
+    },
+    File {
+        #[serde(default)]
+        id: String,
+        #[serde(default)]
+        name: String,
+        #[serde(default)]
+        mime_type: String,
+        #[serde(default)]
+        size_bytes: u64,
+    },
+    /// 未来服务端新增的附件类型以不可变行呈现，不丢弃。
+    #[serde(other)]
+    Other,
+}
+
 /// `OrchestrationV2TurnItem` 的 UI 相关子集（orchestrationV2.ts:2284）。
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all_fields = "camelCase")]
@@ -299,6 +329,12 @@ pub enum TurnItem {
     UserMessage {
         #[serde(default)]
         text: String,
+        /// 上游 `OrchestrationV2UserMessage.attachments`（`ChatAttachment`）。
+        #[serde(default)]
+        attachments: Vec<ChatAttachment>,
+        /// 上游 `inputIntent`（`"steer"` 时用 steer 标签替代普通发送者标签）。
+        #[serde(default)]
+        input_intent: Option<String>,
     },
     #[serde(rename = "assistant_message")]
     AssistantMessage {
@@ -381,6 +417,14 @@ pub enum TurnItem {
 }
 
 impl TurnItem {
+    pub fn user_message(text: impl Into<String>) -> Self {
+        Self::UserMessage {
+            text: text.into(),
+            attachments: Vec::new(),
+            input_intent: None,
+        }
+    }
+
     pub fn label(&self) -> &'static str {
         match self {
             Self::UserMessage { .. } => "USER",
@@ -448,7 +492,7 @@ impl TurnItem {
     /// `FileChange` 用 diff fence 让 `rune-kit` 复用其 diff 高亮。
     pub fn markdown(&self) -> String {
         match self {
-            Self::UserMessage { text } | Self::AssistantMessage { text, .. } => text.clone(),
+            Self::UserMessage { text, .. } | Self::AssistantMessage { text, .. } => text.clone(),
             Self::ProposedPlan { markdown: text, .. } => text.clone(),
             Self::Reasoning { text, .. } if !text.trim().is_empty() => {
                 format!("> {}\n", text.trim().replace('\n', "\n> "))

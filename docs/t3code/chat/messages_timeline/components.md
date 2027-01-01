@@ -93,6 +93,9 @@ UI 上通常不显示「时间线」标题；无障碍/测试里出现过 `aria-
   4 / 16 / 8pt 与圆角 6 / 14pt（`MessagesTimeline.tsx:2196-2218`），
   文件/图片/视频 chip（`LONE_IMAGE_MIN_SIDE_PX = 24`、`LONE_VIDEO_LIMITS`）、
   附件与 steer 标签（`continuesSteer` 时仅在首条显示）。
+  本客户端已实现附件 chip（`name · 2 KB` / `name · 1.5 MB`）、steer 标签与
+  `format_attachment_size` / `lone_image_frame_size` / `continues_steer` 纯逻辑，
+  尚无缩略图与视频预览。
 - `TimelineAssistantRows.tsx` / `turnDetailAnnouncement.ts`：每个助手消息的
   `MessageAuthorHeading`（`MESSAGE_HEADING_LEVEL`）、`assistant-meta` 复制按钮、
   流式状态、turn detail 无障碍播报（`turnDetail` / `nextTurnDetailAnnouncement`）。

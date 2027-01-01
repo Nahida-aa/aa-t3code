@@ -548,6 +548,34 @@ def main() -> int:
                 <= fy0 + footer["rect"][3] + 0.01,
                 f"Settings 按钮不在 footer 内: {settings_btn['rect']} vs {footer['rect']}",
             )
+        if settings_btn:
+            check(
+                abs(settings_btn["rect"][2] - 32.0) < 0.01
+                and abs(settings_btn["rect"][3] - 32.0) < 0.01,
+                f"侧边栏 footer 图标非 32pt（上游 SidebarMenuButton size=icon）: {settings_btn['rect']}",
+            )
+        # 对齐上游 SidebarThreadRow.tsx 卡片几何：px 10 / py 8 / radius 6 / 高 78pt（无第三行）。
+        thread_cards = [
+            e for k, e in by_key.items() if k.startswith("thread-") and not k.startswith("thread-lines-")
+        ]
+        for card in thread_cards:
+            check(
+                abs(card["rect"][3] - 78.0) < 0.01,
+                f"侧边栏线程卡片高度非 78pt: {card['rect']}",
+            )
+        thread_lines = [e for k, e in by_key.items() if k.startswith("thread-lines-")]
+        for card, lines in zip(thread_cards, thread_lines):
+            check(
+                abs((lines["rect"][0] - card["rect"][0]) - 10.0) < 0.01
+                and abs((lines["rect"][1] - card["rect"][1]) - 8.0) < 0.01,
+                f"侧边栏线程卡片内容内边距非 10/8pt: card={card['rect']} lines={lines['rect']}",
+            )
+        # 上游 collapsible-section-header.tsx:38 的 h-px bg-sidebar-border/50 细线。
+        shelf_rules = [
+            e for k, e in by_key.items() if k.startswith("shelf-rule-") and e.get("fill") == "#14141480"
+        ]
+        if hdr:
+            check(len(shelf_rules) >= 1, "Settled 货架标题缺少 1px 分隔细线")
         check(handle is not None, "缺少 sidebar-resize 手柄")
         if handle:
             check(

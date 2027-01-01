@@ -39,6 +39,61 @@ impl ShellState {
     /// 应用订阅快照。空白的瞬时快照（无 eventLogId、无 sequence、无项目/线程）
     /// 不覆盖已有内容，避免 HTTP 回退中间态把侧边栏清空。
     pub fn apply_snapshot(&mut self, snapshot: ShellSnapshot) -> ShellApply {
+        self.apply_snapshot_with_options(snapshot, None)
+    }
+
+    /// 对齐官方 `mergeShellSnapshotProjects` / `environmentShells.ts`：
+    /// 带 `resolved_repository_identity_roots` 的快照只是仓库身份元信息增量（只含部分 projects、
+    /// 空 threads），不得替换已有线程列表、sequence 或项目结构，只同步已解析的 `repositoryIdentity`。
+    fn apply_snapshot_with_options(
+        &mut self,
+        snapshot: ShellSnapshot,
+        enrichment_roots: Option<&[String]>,
+    ) -> ShellApply {
+        if let Some(roots) = enrichment_roots {
+            let resolved: std::collections::HashSet<&str> =
+                roots.iter().map(String::as_str).collect();
+            let by_id: std::collections::HashMap<&str, &Value> = snapshot
+                .projects
+                .iter()
+                .filter_map(|p| {
+                    let id = id_of(p)?;
+                    let root = p.get("workspaceRoot")?.as_str()?;
+                    resolved.contains(root).then_some((id, p))
+                })
+                .collect();
+            let mut changed = false;
+            for project in &mut self.projects {
+                let Some(id) = id_of(project) else { continue };
+                let Some(root) = project.get("workspaceRoot").and_then(Value::as_str) else {
+                    continue;
+                };
+                if !resolved.contains(root) {
+                    continue;
+                }
+                let candidate = by_id.get(id).copied();
+                let next_identity = candidate.and_then(|c| c.get("repositoryIdentity"));
+                let current_identity = project.get("repositoryIdentity");
+                if next_identity != current_identity
+                    && let Some(obj) = project.as_object_mut()
+                {
+                    match next_identity {
+                        Some(identity) => {
+                            obj.insert("repositoryIdentity".into(), identity.clone());
+                        }
+                        None => {
+                            obj.remove("repositoryIdentity");
+                        }
+                    }
+                    changed = true;
+                }
+            }
+            return if changed {
+                ShellApply::Applied
+            } else {
+                ShellApply::Unchanged
+            };
+        }
         let empty_transient = snapshot.event_log_id.is_none()
             && snapshot.snapshot_sequence == 0
             && snapshot.projects.is_empty()
@@ -65,7 +120,13 @@ impl ShellState {
     /// 消费一条 shell 流项（snapshot / cursor / 各类增量）。
     pub fn apply_item(&mut self, item: &ShellStreamItem) -> ShellApply {
         match item {
-            ShellStreamItem::Snapshot { snapshot } => self.apply_snapshot(snapshot.clone()),
+            ShellStreamItem::Snapshot {
+                snapshot,
+                resolved_repository_identity_roots,
+            } => self.apply_snapshot_with_options(
+                snapshot.clone(),
+                resolved_repository_identity_roots.as_deref(),
+            ),
             ShellStreamItem::Synchronized {
                 event_log_id,
                 through_sequence,
@@ -255,6 +316,7 @@ mod tests {
         assert_eq!(
             shell.apply_item(&ShellStreamItem::Snapshot {
                 snapshot: snapshot(10, &[("t1", "One")]),
+                resolved_repository_identity_roots: None,
             }),
             ShellApply::Applied
         );
@@ -282,6 +344,7 @@ mod tests {
         let mut shell = ShellState::new();
         shell.apply_item(&ShellStreamItem::Snapshot {
             snapshot: snapshot(10, &[("t1", "One")]),
+            resolved_repository_identity_roots: None,
         });
         let outcome = shell.apply_item(&ShellStreamItem::ThreadUpdated {
             sequence: 10,
@@ -308,6 +371,7 @@ mod tests {
         let mut shell = ShellState::new();
         shell.apply_item(&ShellStreamItem::Snapshot {
             snapshot: snapshot(10, &[("t1", "One")]),
+            resolved_repository_identity_roots: None,
         });
         let outcome = shell.apply_item(&ShellStreamItem::ThreadPatched {
             sequence: 20,
@@ -336,6 +400,7 @@ mod tests {
         let mut shell = ShellState::new();
         shell.apply_item(&ShellStreamItem::Snapshot {
             snapshot: snapshot(10, &[("t1", "One"), ("t2", "Two")]),
+            resolved_repository_identity_roots: None,
         });
         // 归档 delta 只从活动列表移除。
         shell.apply_item(&ShellStreamItem::ThreadUpdated {
@@ -369,10 +434,12 @@ mod tests {
         let mut shell = ShellState::new();
         shell.apply_item(&ShellStreamItem::Snapshot {
             snapshot: snapshot(10, &[("t1", "One")]),
+            resolved_repository_identity_roots: None,
         });
         assert_eq!(
             shell.apply_item(&ShellStreamItem::Snapshot {
                 snapshot: ShellSnapshot::default(),
+                resolved_repository_identity_roots: None,
             }),
             ShellApply::Unchanged
         );
@@ -385,6 +452,7 @@ mod tests {
         let mut shell = ShellState::new();
         shell.apply_item(&ShellStreamItem::Snapshot {
             snapshot: snapshot(1536, &[("t1", "One"), ("t2", "Two")]),
+            resolved_repository_identity_roots: None,
         });
         let stale = ShellSnapshot {
             event_log_id: None,
@@ -394,10 +462,70 @@ mod tests {
             archived_threads: Vec::new(),
         };
         assert_eq!(
-            shell.apply_item(&ShellStreamItem::Snapshot { snapshot: stale }),
+            shell.apply_item(&ShellStreamItem::Snapshot {
+                snapshot: stale,
+                resolved_repository_identity_roots: None
+            }),
             ShellApply::Unchanged
         );
         assert_eq!(shell.threads.len(), 2);
         assert_eq!(shell.event_log_id.as_deref(), Some("log-1"));
+    }
+
+    #[test]
+    fn repository_identity_enrichment_snapshot_does_not_wipe_threads() {
+        let mut shell = ShellState::new();
+        shell.apply_item(&ShellStreamItem::Snapshot {
+            snapshot: ShellSnapshot {
+                event_log_id: Some("log-1".into()),
+                snapshot_sequence: 941285,
+                projects: vec![json!({
+                    "id": "p1", "title": "Alpha", "workspaceRoot": "/repo/alpha",
+                    "repositoryIdentity": null
+                })],
+                threads: vec![json!({"id": "t1", "projectId": "p1", "title": "One"})],
+                archived_threads: Vec::new(),
+            },
+            resolved_repository_identity_roots: None,
+        });
+
+        // 官方 server 的 enrichmentSnapshotItem：同 eventLogId/sequence，仅部分 projects、
+        // 空 threads/archivedThreads，并带 resolvedRepositoryIdentityRoots。
+        let outcome = shell.apply_item(&ShellStreamItem::Snapshot {
+            snapshot: ShellSnapshot {
+                event_log_id: Some("log-1".into()),
+                snapshot_sequence: 941285,
+                projects: vec![json!({
+                    "id": "p1", "title": "Alpha", "workspaceRoot": "/repo/alpha",
+                    "repositoryIdentity": {"provider": "github", "owner": "acme"}
+                })],
+                threads: Vec::new(),
+                archived_threads: Vec::new(),
+            },
+            resolved_repository_identity_roots: Some(vec!["/repo/alpha".into()]),
+        });
+        assert_eq!(outcome, ShellApply::Applied);
+        assert_eq!(shell.threads.len(), 1);
+        assert_eq!(shell.sequence, 941285);
+        assert_eq!(shell.projects.len(), 1);
+        assert_eq!(shell.projects[0]["repositoryIdentity"]["owner"], "acme");
+        // 再次收到相同 enrichment 不产生重复应用。
+        assert_eq!(
+            shell.apply_item(&ShellStreamItem::Snapshot {
+                snapshot: ShellSnapshot {
+                    event_log_id: None,
+                    snapshot_sequence: 0,
+                    projects: vec![json!({
+                        "id": "p1", "workspaceRoot": "/repo/alpha",
+                        "repositoryIdentity": {"provider": "github", "owner": "acme"}
+                    })],
+                    threads: Vec::new(),
+                    archived_threads: Vec::new(),
+                },
+                resolved_repository_identity_roots: Some(vec!["/repo/alpha".into()]),
+            }),
+            ShellApply::Unchanged
+        );
+        assert_eq!(shell.threads.len(), 1);
     }
 }

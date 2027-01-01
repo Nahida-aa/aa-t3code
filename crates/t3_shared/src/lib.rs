@@ -29,5 +29,6 @@ pub mod sidebar_width;
 pub mod theme;
 pub mod thread_details;
 pub mod thread_status;
+pub mod thread_visibility;
 pub mod timeline;
 pub mod timestamp;

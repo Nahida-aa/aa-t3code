@@ -138,7 +138,10 @@ impl SupervisorState {
                     events: Vec::new(),
                 }
             }
-            ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot }) => {
+            ClientEvent::Shell(ShellStreamItem::Snapshot {
+                snapshot,
+                resolved_repository_identity_roots,
+            }) if resolved_repository_identity_roots.is_none() => {
                 if snapshot.event_log_id.is_some() {
                     self.cursor.event_log_id = snapshot.event_log_id.clone();
                 }
@@ -153,7 +156,10 @@ impl SupervisorState {
                 }
                 Step {
                     actions: Vec::new(),
-                    events: vec![ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot })],
+                    events: vec![ClientEvent::Shell(ShellStreamItem::Snapshot {
+                        snapshot,
+                        resolved_repository_identity_roots: None,
+                    })],
                 }
             }
             // shell 增量也要推进游标（官方：每收到一个 delta 就提交 cursor）。
@@ -238,7 +244,10 @@ impl SupervisorState {
                 };
                 Step {
                     actions: vec![Action::Reconnect],
-                    events: vec![ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot })],
+                    events: vec![ClientEvent::Shell(ShellStreamItem::Snapshot {
+                        snapshot,
+                        resolved_repository_identity_roots: None,
+                    })],
                 }
             }
             HttpShellSnapshotResponse::Resumable { .. } => Step {
@@ -279,6 +288,7 @@ mod tests {
                 threads,
                 archived_threads: Vec::new(),
             },
+            resolved_repository_identity_roots: None,
         })
     }
 
@@ -309,7 +319,10 @@ mod tests {
         assert_eq!(step.actions, vec![Action::Reconnect]);
         assert_eq!(step.events.len(), 1);
         match &step.events[0] {
-            ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot }) => {
+            ClientEvent::Shell(ShellStreamItem::Snapshot {
+                snapshot,
+                resolved_repository_identity_roots: None,
+            }) => {
                 assert_eq!(snapshot.event_log_id.as_deref(), Some("log-new"));
                 assert_eq!(snapshot.threads.len(), 1);
             }
@@ -430,6 +443,7 @@ mod tests {
                 threads: Vec::new(),
                 archived_threads: Vec::new(),
             },
+            resolved_repository_identity_roots: None,
         }));
         assert_eq!(state.cursor.sequence, Some(355));
 

@@ -1740,3 +1740,19 @@
       `AppState::select_thread` 收敛 3 处切线程入口，保存旧线程滚动偏移与跟随态，
       切回时恢复 `TimelineFollow` 并通过 `timeline-restore-{thread_key}` 挂载点
       执行 `scroll_to_instant`。新增 `--timeline-tool-call-visibility` proof 用例。
+
+- [x] 生产 server 线程列表闪现后消失修复（2027-01-01）：
+      实测 `http://127.0.0.1:3773`（t3code 0.1.18）的 `subscribeShell` 在权威快照后
+      紧跟一份 `resolvedRepositoryIdentityRoots` 元信息增量快照（同 `eventLogId` /
+      `snapshotSequence`，仅部分 `projects`，`threads: []`）。上游
+      `ShellStream.ts::enrichmentSnapshotItem` + `shellReducer.ts::mergeShellSnapshotProjects`
+      只合并 `repositoryIdentity`，不替换线程列表与游标；我方此前忽略该标记，
+      导致空快照把侧边栏清空，只剩 Working 里的活跃线程。
+      `t3_contracts::ShellStreamItem::Snapshot` 新增
+      `resolved_repository_identity_roots`，`cursor_sequence()` 对元信息快照返回 `None`；
+      `ShellState::apply_snapshot_with_options` 只同步已解析 root 的 `repositoryIdentity`；
+      `SupervisorState` 不为元信息快照更新游标/首线程。新增契约解码与 reducer 回归单测。
+      另在 `t3_shared::thread_visibility` 对齐 `isListedThreadLineage` /
+      `movedThreadCopyKeys` / `filterVisibleThreadListThreads`，过滤 subagent、
+      sideChat、workflowStep、归档与已迁走副本，并接入 `refresh_shell_rows`。
+      3773 实测 8s/12s/25s 稳定显示 17 条线程 + Working/Settled 货架。

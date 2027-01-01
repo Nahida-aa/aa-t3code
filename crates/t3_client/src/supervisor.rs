@@ -410,7 +410,10 @@ mod tests {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while std::time::Instant::now() < deadline {
             match rx.recv_timeout(std::time::Duration::from_millis(500)) {
-                Ok(ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot })) => {
+                Ok(ClientEvent::Shell(ShellStreamItem::Snapshot {
+                    snapshot,
+                    resolved_repository_identity_roots: None,
+                })) => {
                     assert!(!snapshot.threads.is_empty());
                     got_shell = true;
                 }
@@ -443,7 +446,10 @@ mod tests {
         let mut got_first_snapshot = false;
         while std::time::Instant::now() < deadline {
             match rx.recv_timeout(std::time::Duration::from_millis(300)) {
-                Ok(ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot })) => {
+                Ok(ClientEvent::Shell(ShellStreamItem::Snapshot {
+                    snapshot,
+                    resolved_repository_identity_roots: None,
+                })) => {
                     thread_ids = snapshot
                         .threads
                         .iter()
@@ -498,8 +504,10 @@ mod tests {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         let mut thread_id: Option<String> = None;
         while std::time::Instant::now() < deadline {
-            if let Ok(ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot })) =
-                rx.recv_timeout(std::time::Duration::from_millis(300))
+            if let Ok(ClientEvent::Shell(ShellStreamItem::Snapshot {
+                snapshot,
+                resolved_repository_identity_roots: None,
+            })) = rx.recv_timeout(std::time::Duration::from_millis(300))
                 && let Some(id) = snapshot
                     .threads
                     .first()

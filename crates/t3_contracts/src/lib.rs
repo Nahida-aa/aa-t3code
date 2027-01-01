@@ -100,7 +100,13 @@ pub enum ShellStreamItem {
     #[serde(rename = "cursor")]
     Cursor { sequence: u64 },
     #[serde(rename = "snapshot")]
-    Snapshot { snapshot: ShellSnapshot },
+    Snapshot {
+        snapshot: ShellSnapshot,
+        /// 上游 `resolvedRepositoryIdentityRoots`：标记此快照仅为仓库身份元信息增量，
+        /// 不替换线程列表、sequence 或项目结构（ShellStream.ts::enrichmentSnapshotItem）。
+        #[serde(default)]
+        resolved_repository_identity_roots: Option<Vec<String>>,
+    },
     #[serde(rename = "project.updated")]
     ProjectUpdated { sequence: u64, project: Value },
     #[serde(rename = "project.removed")]
@@ -134,9 +140,14 @@ impl ShellStreamItem {
     /// 推进入 shell 游标的 sequence：快照用 `snapshotSequence`，delta/cursor 用自身 `sequence`。
     pub fn cursor_sequence(&self) -> Option<u64> {
         match self {
-            Self::Snapshot { snapshot } => {
+            Self::Snapshot {
+                snapshot,
+                resolved_repository_identity_roots,
+            } if resolved_repository_identity_roots.is_none() => {
                 (snapshot.snapshot_sequence > 0).then_some(snapshot.snapshot_sequence)
             }
+            // 元信息增量快照不改变 sequence。
+            Self::Snapshot { .. } => None,
             Self::Cursor { sequence } => Some(*sequence),
             Self::Synchronized {
                 through_sequence, ..
@@ -584,7 +595,7 @@ mod tests {
         }))
         .unwrap();
         assert!(
-            matches!(snap, ShellStreamItem::Snapshot { snapshot } if snapshot.projects.len() == 1)
+            matches!(snap, ShellStreamItem::Snapshot { snapshot, resolved_repository_identity_roots: None } if snapshot.projects.len() == 1)
         );
 
         let removed: ShellStreamItem = serde_json::from_value(serde_json::json!({
@@ -743,10 +754,36 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(snap.cursor_sequence(), Some(355));
-        let ShellStreamItem::Snapshot { snapshot } = snap else {
+        let ShellStreamItem::Snapshot {
+            snapshot,
+            resolved_repository_identity_roots: None,
+        } = snap
+        else {
             panic!("expected snapshot");
         };
         assert_eq!(snapshot.snapshot_sequence, 355);
+
+        let enrichment: ShellStreamItem = serde_json::from_value(serde_json::json!({
+            "kind": "snapshot",
+            "snapshot": {
+                "eventLogId": "log-1",
+                "snapshotSequence": 355,
+                "projects": [],
+                "threads": [],
+                "archivedThreads": []
+            },
+            "resolvedRepositoryIdentityRoots": ["/repo/alpha"]
+        }))
+        .unwrap();
+        assert_eq!(enrichment.cursor_sequence(), None);
+        let ShellStreamItem::Snapshot {
+            resolved_repository_identity_roots: Some(roots),
+            ..
+        } = enrichment
+        else {
+            panic!("expected enrichment snapshot");
+        };
+        assert_eq!(roots, vec!["/repo/alpha"]);
 
         let delta: ThreadStreamItem = serde_json::from_value(serde_json::json!({
             "kind": "text-delta",

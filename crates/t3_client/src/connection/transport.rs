@@ -663,7 +663,10 @@ mod tests {
                     got_config = true;
                 }
                 ClientEvent::State(RpcState::Failed(msg)) => panic!("rpc failed: {msg}"),
-                ClientEvent::Shell(ShellStreamItem::Snapshot { snapshot }) => {
+                ClientEvent::Shell(ShellStreamItem::Snapshot {
+                    snapshot,
+                    resolved_repository_identity_roots: None,
+                }) => {
                     assert!(snapshot.event_log_id.is_some());
                     got_shell = true;
                 }

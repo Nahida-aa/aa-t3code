@@ -1693,3 +1693,16 @@
       `composer_model_favorites`。新增 `composer_model_picker_filter` proof 并增强
       `--composer-model-picker` 双栏/尺寸/搜索/指示器/收藏星断言。
       另：运行中 dev server 已把 `opencode` 与 `pi` 推送到 provider 快照，左栏已可见。
+
+- [x] 桌面端连接目录加密存储对齐 t3code v0.1.18（2027-01-01）：
+      上游 `DesktopConnectionCatalogStore.ts` 把 `connection-catalog.json` 写成
+      `{"version":1,"encryptedCatalog":"<base64>"}`，明文 `ConnectionCatalogDocument`
+      由 Electron `safeStorage` 加密；不可读/不可解密时备份为
+      `connection-catalog.json.unreadable-<ms>` 并静默重建。
+      新增 `apps/desktop/src/encrypted_catalog.rs`：Linux 通过 libsecret FFI 存取
+      per-state-dir 的 AES-256-GCM 密钥（等价于 Electron safeStorage 的 Linux 后端），
+      密文以 nonce+ciphertext 存于 `encryptedCatalog`；`apps/desktop/build.rs`
+      用 pkg-config 探测 `libsecret-1` 并声明 `has_libsecret` cfg。
+      `environments::load_catalog` / `save_catalog` 改走加密路径，
+      不再把旧版明文 snake_case 残留的 decode 错误打到 stderr。
+      新增加解密 round-trip、篡改检测与坏文件备份重建单测。

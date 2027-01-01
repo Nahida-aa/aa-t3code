@@ -4,7 +4,7 @@ pub(crate) mod panel_resize;
 pub(crate) mod right_panel;
 pub(crate) mod titlebar;
 
-use crate::project_tile::project_tile_named;
+use crate::shared::project_monogram::project_tile_named;
 use crate::theme;
 use aa_ui_rune::{icons, window_buttons};
 use rune::{El, Tx, el, row};
@@ -159,7 +159,7 @@ pub(crate) fn project_tile_for_dimmed(
         .find(|p| p.id == project_id)
         .map(|p| p.title.as_str())
         .unwrap_or(fallback_name);
-    crate::project_tile::project_tile_named_dimmed(name, size, dimmed)
+    crate::shared::project_monogram::project_tile_named_dimmed(name, size, dimmed)
 }
 
 pub(crate) fn project_tile(project: &ProjectRow, size: f32) -> El {

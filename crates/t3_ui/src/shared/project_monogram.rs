@@ -1,6 +1,8 @@
-//! t3code 项目图标组件（配色与 monogram 算法在 `t3_shared::project`）。
+//! t3code 项目图标/字母徽标组件（配色与 monogram 算法在 `t3_shared::project`）。
 //!
-//! 算法与配色来自 t3code 上游，是项目专属的可复用视觉组件。
+//! 对齐上游 `ProjectMonogram.tsx`（圆角 25%、14% 淡色底 + 等宽双字母 8.25pt / 700）与
+//! `ProjectFavicon` 的 16pt 容器；算法与配色来自 t3code 上游，是全应用唯一的项目图标实现，
+//! 侧边栏 Projects 按钮、Projects 菜单、设置页与线程行都走这里。
 
 use rune::{El, TextStyle, row, text};
 
@@ -8,8 +10,6 @@ use crate::theme::color;
 
 pub use t3_shared::project::{PROJECT_ICON_COLORS, project_color_index, project_monogram};
 
-/// t3code `ProjectFavicon` / `ProjectMonogram`：圆角 25%、14% 淡色底 + 等宽双字母。
-/// 全应用唯一的项目图标实现：侧边栏 Projects 按钮、Projects 菜单与线程行都走这里。
 pub fn project_tile_named(name: &str, size: f32) -> El {
     project_tile_named_dimmed(name, size, false)
 }

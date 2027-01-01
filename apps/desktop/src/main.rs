@@ -3,9 +3,11 @@
 //! 共享状态、视图与交互在 `t3_ui::app` / `sidebar` / `chat` / `settings`；本 crate 只保留
 //! 桌面平台适配（`app/state_paths` 状态路径、`DesktopHost` 文件读写实现）与进程入口。
 
-#![forbid(unsafe_code)]
+// 桌面端通过 libsecret FFI 访问 OS keyring（对齐 Electron safeStorage 的 Linux 后端）。
+#![allow(unsafe_code)]
 
 mod app;
+mod encrypted_catalog;
 mod environments;
 mod host;
 mod prefs;

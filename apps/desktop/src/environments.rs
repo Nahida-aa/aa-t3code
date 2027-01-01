@@ -27,27 +27,21 @@ pub fn client_settings_path() -> Option<PathBuf> {
 }
 
 pub fn load_catalog() -> ConnectionCatalogDocument {
-    let Some(path) = catalog_path() else {
+    let (Some(path), Some(state_dir)) = (catalog_path(), state_dir()) else {
         return ConnectionCatalogDocument::default();
     };
-    match t3_shared::atomic_write::load_json(&path) {
-        Ok(Some(doc)) => doc,
-        Ok(None) => ConnectionCatalogDocument::default(),
-        Err(error) => {
-            eprintln!(
-                "warn: could not read connection catalog at {}: {error}",
-                path.display()
-            );
-            ConnectionCatalogDocument::default()
-        }
-    }
+    crate::encrypted_catalog::load_catalog(&path, &state_dir)
 }
 
 pub fn save_catalog(doc: &ConnectionCatalogDocument) -> Result<(), JsonFileError> {
-    let Some(path) = catalog_path() else {
+    let (Some(path), Some(state_dir)) = (catalog_path(), state_dir()) else {
         return Ok(());
     };
-    t3_shared::atomic_write::save_json(&path, doc)
+    crate::encrypted_catalog::save_catalog(&path, &state_dir, doc)
+}
+
+fn state_dir() -> Option<PathBuf> {
+    crate::app::state_paths::state_path("")
 }
 
 pub fn load_client_settings() -> ClientSettings {

@@ -5,6 +5,8 @@ token_file := justfile_directory() / "tmp/dev-auth-token"
 # server/dev-runner 用到 import.meta.main，Node 23 下为 undefined 会静默退出，需要 Node 24+
 node_bin := "/home/aa/.local/share/pnpm/nodejs/24.14.1/bin/node"
 server_port := "13773"
+# 本机正式（生产）t3code server：3773，状态目录 ~/.t3/userdata，凭据不入库。
+prod_origin := "http://127.0.0.1:3773"
 
 # 生成（或复用）本地 dev token，并打印可直接传给客户端 --token= 的值
 dev-token:
@@ -38,6 +40,18 @@ dev-client: dev-token
 # 需先在另一个终端执行 just dev-server。
 dev-hot: dev-token
     cd "{{justfile_directory()}}" && rune dev --manifest-path apps/desktop/Cargo.toml --no-interactive -- --server=http://127.0.0.1:{{server_port}} --token="$(cat {{token_file}})"
+
+# 连接本机正式（生产）t3code server（127.0.0.1:3773）。
+# 通过 `t3 auth pairing create` 每次签发一次性配对 token（消费后即失效，不能缓存复用）；
+# 也可直接 `just client <token>` 传入刚从浏览器/CLI 签发的 token。
+client token="":
+    if [ -n "{{token}}" ]; then \
+        cargo run -p aa-t3code-desktop -- --server="{{prod_origin}}" --token="{{token}}"; \
+    else \
+        issued="$(~/.t3/bin/t3 auth pairing create --ttl 5m --label aa-t3code-client --json \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["credential"])')"; \
+        cargo run -p aa-t3code-desktop -- --server="{{prod_origin}}" --token="$issued"; \
+    fi
 
 # 用已有凭据连接指定 server（token 或 wsTicket 二选一）
 connect-token token:

@@ -119,14 +119,12 @@ Web 与 mobile 共享同一上游 revision 与 license（`native/libghostty-vt/`
 `terminalWheelDeltaRows`、`terminalSelectionAutoscrollRows`、
 `advanceTerminalSelectionClickSequence`（单击/双击/三击选择）。
 
-## 3. Rune 侧的待论证点
+## 3. Rune 侧渲染路径（已定）
 
-Rune 当前没有对应的 Canvas/Ghostty 终端后端。对齐时需在
-`crates/t3_client`（纯逻辑与 RPC，Rune 无关）之外确定渲染路径：
+已确认采用 [opencode-terminal-reference.md](./opencode-terminal-reference.md) 的方案：
+**原生 `libghostty-vt` v1.4.0 静态 C 库 + 受控 FFI**（`crates/t3_terminal`），
+**Rune `canvas()` 逐 cell 渲染**（`t3_ui`），与 t3code server 的 `terminalSequenceStateAfter`
+解析器状态天然一致。unsafe 严格限制在 `crates/t3_terminal` 内。
 
-- Rune 是否提供 Canvas 绘图或可嵌入 WASM 实例的能力，能否承载 `ghostty-vt.wasm`；
-- 若不能直接承载，是否以 Rune 原生文本网格实现 VT 解析与样式，或提供宿主桥接；
-- 无论哪条路径，每终端实例隔离与关闭释放、字符网格测量、键盘编码、
-  选择与链接命中都必须补齐，才能覆盖 [components.md](./components.md) 的 UI 形态。
-
-这些属于实现决策，需在实际开工前通过 Rune 源码确认，不在本参考文档中预设结论。
+起步阶段仍需补齐：每终端实例隔离与关闭释放、字符网格测量、键盘编码、选择与链接命中，
+才能覆盖 [components.md](./components.md) 的 UI 形态；实现清单见 [todo.md](./todo.md) §3–4。

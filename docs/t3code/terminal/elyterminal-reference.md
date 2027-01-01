@@ -1,8 +1,11 @@
 # ELYTerminal 本地参考（Rust + GPUI 终端实现）
 
 本地克隆：[ELYTerminal](/home/aa/repos/ui_ls/learn_ls/ELYTerminal)（MIT，GPUI 0.3 + Ely 组件，Rust 1.100，v0.2.12）。
-这是**独立于 t3code 上游的另一套终端实现，仅作本地参考**，不是 t3code 契约事实源；t3code 的 RPC/状态机事实仍以
-[components.md](./components.md)、[data-model.md](./data-model.md)、[capabilities.md](./capabilities.md) 为准。
+这是**独立于 t3code 上游的另一套终端实现，仅作本地结构对照**，不是 t3code 契约事实源；
+t3code 的 RPC/状态机事实仍以 [components.md](./components.md)、[data-model.md](./data-model.md)、
+[capabilities.md](./capabilities.md) 为准。本客户端最终**采纳 opencode 的 `libghostty-vt` 方案**，
+见 [opencode-terminal-reference.md](./opencode-terminal-reference.md)；本文件保留用于对照纯 Rust VT 路径与
+`alacritty_terminal` fork 情况。
 
 ## 1. 为什么值得参考
 

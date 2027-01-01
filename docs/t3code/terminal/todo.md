@@ -3,7 +3,8 @@
 上游基准见 [components.md](./components.md)（UI）、
 [data-model.md](./data-model.md)（契约与数据模型）、
 [capabilities.md](./capabilities.md)（运行时与渲染后端），全部为源码事实。
-本地参考见 [elyterminal-reference.md](./elyterminal-reference.md)（纯 Rust GPUI 终端栈，非 t3code 事实源）。
+本地参考：[opencode-terminal-reference.md](./opencode-terminal-reference.md)（**已决定采纳**的 VT 后端方案）、
+[elyterminal-reference.md](./elyterminal-reference.md)（纯 Rust GPUI 终端栈，仅作结构对照，非 t3code 事实源）。
 按 `契约 → client-runtime 状态机 → 渲染后端 → UI → 验证` 推进，不做额外设计决策。
 
 ## 分层约定
@@ -13,6 +14,11 @@
 使 `t3_ui`、`settings` 认证终端、欢迎页等入口共用唯一视口实现；
 `t3_ui/src/terminal/` 为 Rune 共享视口，`t3_ui/src/chat/terminal/` 为 chat 内编排与行组件。
 空壳 crate 暂不加入 `Cargo.toml` workspace members，等真实内容落地后再加入。
+
+**VT 后端已定**：采用 opencode 方案 —— 原生 `libghostty-vt` v1.4.0 静态 C 库 + 受控 FFI，
+Rune `canvas()` 逐 cell 渲染；与 t3code server 的 `terminalSequenceStateAfter`
+解析器状态天然一致。unsafe 严格隔离在 `crates/t3_terminal`（`t3_ui` 保持 `#![forbid(unsafe_code)]`）。
+工程细节见 [opencode-terminal-reference.md](./opencode-terminal-reference.md) §4。
 
 ## 已完成
 
@@ -48,13 +54,12 @@
 - [ ] 权限门控：`terminal:read` / `terminal:operate`（`AuthTerminalOperateScope`）。
 - [ ] 输入写队列与粘贴分块、括号粘贴与 `expectedPid` 条件写。
 
-### 3. 渲染后端（`crates/t3_terminal`，需按 Rune 能力确定）
+### 3. 渲染后端（`crates/t3_terminal`，方案已定：opencode / `libghostty-vt`）
 
-- [ ] 调研 Rune 端终端渲染方案：Ghostty WASM/Canvas 或纯 Rust VT 解析（参考
-      [elyterminal-reference.md](./elyterminal-reference.md) 的 `alacritty_terminal` + GPUI canvas 路径），
-      对齐 `GhosttyTerminalCore` 的 VT 解析、cell 网格、主题色、光标与滚动。
-- [ ] 建立 `crates/t3_terminal` 并加入 workspace：cell/frame 快照、键盘编码、鼠标/滚轮/选择/复制、
-      链接提取与命中、查找高亮、字体加载与 Nerd Font 符号回退；渲染后端以 trait 隔离。
+- [ ] `build.rs`：SHA256 校验获取 `libghostty-vt` v1.4.0（`83fb95624b`）并构建/定位静态库，
+      支持 `GHOSTTY_VT_LIB` 离线覆盖与机器级缓存（照搬 opencode `crates/terminal/build.rs` 策略）。
+- [ ] `VtCore` 安全封装：RAII handle、`!Send`/`!Sync`、VT 字节喂入、resize reflow、
+      快照与 cell 数据；unsafe 仅留在 `ffi_fns` / `ghostty` 模块，`t3_terminal` 以外禁止 unsafe。
 - [ ] 每个终端独立实例并在关闭时释放（WASM 内存不可收缩）。
 
 ### 4. UI（`crates/t3_ui`）

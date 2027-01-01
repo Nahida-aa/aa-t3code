@@ -52,7 +52,8 @@ just dev-hot    # rune dev 热更新开发
 | 跨客户端纯逻辑 / 数据模型（无 Rune） | `crates/t3_shared`（默认纯逻辑：`prefs::UiPrefs` 模型与校验、`theme` 偏好与色板数据、`sidebar_width`、`project` monogram/配色、`timestamp`、`timeline` 行派生与 minimap 索引、`provider` 状态与 enable 纯逻辑；可选 `fs` feature 下的 `atomic_write` 原子文件写与 JSON 读写，仅桌面/CLI 等宿主启用） |
 | 连接、订阅状态机、游标、命令 | `crates/t3_client`（纯 Rust，不依赖 Rune；**所有客户端共享**，对应 t3code `packages/client-runtime`） |
 | Rune GUI 共享状态/生命周期/根视图 | `crates/t3_ui/src/app.rs`（`AppState`、`UiHost`、`poll`、`view`）；平台入口在 `apps/desktop/src/main.rs`（仅组装 `AppSpec`） |
-| Rune GUI 共享功能模块（按功能建目录） | `crates/t3_ui/src/settings/`（导航、General、Appearance、Environments 列表/`map` 地图、Sharing & access）、`sidebar/`、`chat/`、`chrome/`（偏好的纯模型/校验在 `t3_shared::prefs`，`t3_ui::prefs` 仅 re-export） |
+| Rune GUI 共享功能模块（按功能建目录） | `crates/t3_ui/src/settings/`（导航、General、Appearance、Environments 列表/`map` 地图、Sharing & access）、`sidebar/`、`chat/`（`chat/terminal/` 为 chat 内终端编排与行组件）、`chrome/`、`terminal/`（thread 级终端抽屉与右面板持久化终端的共享视口；偏好的纯模型/校验在 `t3_shared::prefs`，`t3_ui::prefs` 仅 re-export） |
+| 终端网格/VT 与渲染后端（独立 crate，待落地） | `crates/t3_terminal`（对齐上游 `@t3tools/terminal-ghostty` 的边界但不绑定具体后端；cell/frame 快照、键盘编码、链接提取、渲染后端 trait；事实源见 `docs/t3code/terminal/`，本地对照见 `docs/t3code/terminal/elyterminal-reference.md`） |
 | Rune GUI 共享组件（主题/Settings 原语/项目图标） | `crates/t3_ui`（桌面/web/iOS/Android 的 Rune 端共享；CLI 不用 Rune；不放非 Rune 平台耦合逻辑） |
 | 各端平台适配（状态路径、文件/浏览器存储、入口） | `apps/desktop/src/{main.rs,host.rs,prefs.rs,environments.rs,app/mod.rs,app/state_paths.rs}`；通过 `t3_ui::app::UiHost` 注入 |
 | 跨项目 Rune 原语（图标、窗口按钮） | `aa_ui_rune`（`aa-stack/packages/ui/aa_ui_rune`）；图标按钮用 `rune_kit::IconButton` |

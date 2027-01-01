@@ -46,9 +46,12 @@ Rune `canvas()` 逐 cell 渲染；与 t3code server 的 `terminalSequenceStateAf
 - [x] `Connection` 7 个 RPC 方法 + `subscribe_terminal_metadata`，`ClientEvent::TerminalAttach`
       / `TerminalMetadata` 强类型分发；`Supervisor` 连接时订阅元数据、转发 `Control::Terminal*`
       并释放订阅；含单测。
-- [ ] 生命周期调度：按 `(environmentId, threadId)` 串行 open/clear/close、
-      resize latest 合并、pending-open 竞态、attachLaunchSignature 与 `resume` 判定、
-      权限门控（`terminal:read` / `terminal:operate`）。
+- [x] 生命周期调度：`terminal_scheduler.rs` 按 `(environmentId, threadId)` 串行 open/clear/close/attach/observe、
+      resize latest 合并、pending-open 竞态门控、`attachLaunchSignature` 与 `resume` 判定、
+      64 项 LRU 缓存与增量游标；`terminal_coordinator.rs` 接入 `Supervisor`，
+      在 `terminal.open` 一元结果到达时释放门控，重连后清空门控保留缓存；含单测。
+- [ ] 权限门控（`terminal:read` / `terminal:operate`）与 attach/observe 订阅的显式释放：
+      上游 `idleTtlMs: 0` 要求视图关闭立即 `Interrupt` 对应流，目前 `Control` 尚无 detach 入口。
 
 ### 3. 渲染后端（`crates/t3_terminal`，方案已定：opencode / `libghostty-vt`）
 

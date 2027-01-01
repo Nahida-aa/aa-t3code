@@ -3,6 +3,7 @@
 //! （`pull_request_routing`），对应 t3code `packages/client-runtime/src/connection/`。
 
 pub mod catalog;
+pub(crate) mod deduped_bodies;
 pub mod environment_pool;
 pub(crate) mod id_table;
 pub mod model;

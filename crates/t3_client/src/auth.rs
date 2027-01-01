@@ -179,6 +179,7 @@ pub fn fetch_http_thread_snapshot(
     let mut value: serde_json::Value =
         serde_json::from_str(&raw).map_err(|e| AuthError::Json(e.to_string()))?;
     crate::connection::id_table::expand_record_ids(&mut value);
+    crate::connection::deduped_bodies::restore_snapshot_bodies(&mut value);
     serde_json::from_value(value).map_err(|e| AuthError::Json(e.to_string()))
 }
 

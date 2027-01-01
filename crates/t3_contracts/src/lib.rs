@@ -628,6 +628,12 @@ pub struct SubscribeThreadInput {
     /// 紧凑 id 表：server 把 `id`/`*Id`/`*Ids` 替换为 `ids` 数组下标，客户端展开。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accept_compact_ids: Option<bool>,
+    /// 去重正文：server 清空与记录重复的 turn item 正文并加 `*Omitted`，客户端按记录恢复。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accept_deduped_bodies: Option<bool>,
+    /// 紧凑正文：已结束的 reasoning 只发送预览、checkpoint 省略文件，细节视图按需拉取。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accept_compact_item_bodies: Option<bool>,
 }
 
 /// `dispatchCommand` 输入（orchestrationV2.ts）。

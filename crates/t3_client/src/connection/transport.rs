@@ -121,6 +121,8 @@ impl Cursor {
             request_completion_marker: Some(true),
             accept_text_deltas: Some(true),
             accept_compact_ids: Some(true),
+            accept_deduped_bodies: Some(true),
+            accept_compact_item_bodies: Some(true),
         }
     }
 }
@@ -598,6 +600,7 @@ fn handle_chunk_values(state: &mut ChunkState<'_>, request_id: RequestId, values
                 let thread_id = thread_id.clone().unwrap_or_default();
                 let mut value = value;
                 crate::connection::id_table::expand_record_ids(&mut value);
+                crate::connection::deduped_bodies::restore_snapshot_bodies(&mut value);
                 match serde_json::from_value::<ThreadStreamItem>(value.clone()) {
                     Ok(item) => {
                         state

@@ -803,6 +803,7 @@ mod tests {
         );
     }
 
+    #[test]
     fn turn_item_markdown_renders_diff_and_rich_cards() {
         let diff: TurnItem = serde_json::from_value(serde_json::json!({
             "type": "file_change",

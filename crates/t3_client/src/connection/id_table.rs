@@ -16,12 +16,11 @@ fn is_id_list_key(key: &str) -> bool {
 
 fn expand_record(record: &mut Map<String, Value>, ids: &[Value]) {
     for (key, value) in record.iter_mut() {
-        if let Some(index) = value.as_u64() {
-            if is_id_key(key) {
-                if let Some(id) = ids.get(index as usize) {
-                    *value = id.clone();
-                }
-            }
+        if let Some(index) = value.as_u64()
+            && is_id_key(key)
+            && let Some(id) = ids.get(index as usize)
+        {
+            *value = id.clone();
         } else if let Some(entries) = value.as_array_mut() {
             if is_id_list_key(key) {
                 for entry in entries.iter_mut() {

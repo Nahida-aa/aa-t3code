@@ -97,6 +97,7 @@ proof_cases := " \
     composer_model_picker_add_provider:composer_model_picker_add_provider:--composer-model-picker-add-provider \
     composer_model_picker_select:composer_model_picker_select:--composer-model-picker-select \
     composer_model_picker_effort:composer_model_picker_effort:--composer-model-picker-effort \
+    composer_model_picker_opencode:composer_model_picker_opencode:--composer-model-picker-opencode \
     composer_voice:composer_voice:--composer-voice \
     settings_voice:settings_voice:--settings-voice \
     projects_menu:projects_menu:--projects-menu \
@@ -217,6 +218,14 @@ prove base="":
         --server="http://127.0.0.1:{{server_port}}" \
         --token="$(cat {{token_file}})"
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/timeline_work_toggle.json" "--timeline-work-toggle"
+    ./target/debug/aa-t3code-desktop \
+        --scene timeline-attachments \
+        --script "{{justfile_directory()}}/scripts/proof/timeline_attachments.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/timeline_attachments.json" \
+        --at 30.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/timeline_attachments.json" "--timeline-attachments"
     ./target/debug/aa-t3code-desktop \
         --scene timeline-demo \
         --script "{{justfile_directory()}}/scripts/proof/minimap_inview.json" \

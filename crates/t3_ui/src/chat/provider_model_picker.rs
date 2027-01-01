@@ -43,6 +43,18 @@ fn resolve_active_instance_id<'a>(
         })
 }
 
+/// 用精确的 `(instanceId, model)` 在模型中找显示名，避免同名模型跨 provider 混淆。
+fn resolve_override_label(
+    (instance_id, model): (&str, &str),
+    options: &[ComposerModelOption],
+) -> String {
+    options
+        .iter()
+        .find(|option| option.instance_id == instance_id && option.model == model)
+        .map(|option| option.label.clone())
+        .unwrap_or_else(|| model.to_owned())
+}
+
 /// 解析当前触发器显示的模型与 provider（对齐上游 `draftModelResolution`：
 /// 显式选择 → `defaultModelSelection` → 第一个 ready provider 的默认模型）。
 fn resolved_model(s: &AppState) -> (String, Option<String>) {
@@ -50,12 +62,12 @@ fn resolved_model(s: &AppState) -> (String, Option<String>) {
         .env_server_configs
         .values()
         .find_map(|config| config.settings.as_ref());
-    if let Some(label) = &s.composer_model_override {
-        let instance_id = composer_model_options(&s.provider_snapshot)
-            .into_iter()
-            .find(|option| option.label == *label)
-            .map(|option| option.instance_id);
-        return (label.clone(), instance_id);
+    if let Some((instance_id, model)) = &s.composer_model_override {
+        let label = resolve_override_label(
+            (instance_id, model),
+            &composer_model_options(&s.provider_snapshot),
+        );
+        return (label, Some(instance_id.clone()));
     }
     if let Some(settings) = settings {
         let label = composer_model_label(Some(settings));
@@ -288,7 +300,10 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
                 .on_edit(|s: &mut AppState| &mut s.composer_model_search),
         );
 
-    let selected_model = resolved_model(s).0;
+    let selected_selection = s.composer_model_override.clone().or_else(|| {
+        let (label, instance_id) = resolved_model(s);
+        instance_id.map(|id| (id, label))
+    });
     let mut list = col()
         .key("composer-model-picker-menu-list")
         .w_full()
@@ -324,7 +339,9 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
         }
         let idx = visible;
         visible += 1;
-        let is_selected = option.label == selected_model || option.model == selected_model;
+        let is_selected = selected_selection.as_ref().is_some_and(|(id, model)| {
+            id == &option.instance_id && (model == &option.model || model == &option.label)
+        });
         let is_favorite = s
             .composer_model_favorites
             .contains(&(option.instance_id.clone(), option.model.clone()));
@@ -345,6 +362,8 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
                 &p,
             )
         });
+        let select_instance_id = option.instance_id.clone();
+        let select_model = option.model.clone();
         let mut row_el = row()
             .key(format!("composer-model-picker-menu-option-{idx}"))
             .h(36.0)
@@ -412,7 +431,9 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
                         }
                     }),
             )
-            .on_press(move |s: &mut AppState, _: &mut Tx| choose_model(s, idx));
+            .on_press(move |s: &mut AppState, _: &mut Tx| {
+                choose_model(s, &select_instance_id, &select_model);
+            });
         list = list.child(row_el);
     }
     if visible == 0 {
@@ -476,18 +497,17 @@ fn effort_column(s: &AppState, p: Palette) -> El {
         .provider_snapshot
         .providers
         .iter()
-        .find(|provider| {
-            Some(provider.instance_id.as_str()) == instance_id.as_deref()
-                || provider
-                    .models
-                    .iter()
-                    .any(|model| model.name == label || model.slug == label)
-        })
+        .find(|provider| Some(provider.instance_id.as_str()) == instance_id.as_deref())
         .and_then(|provider| {
-            provider
-                .models
-                .iter()
-                .find(|model| model.name == label || model.slug == label)
+            let selected_model = s
+                .composer_model_override
+                .as_ref()
+                .map(|(id, model)| (id.as_str(), model.as_str()));
+            provider.models.iter().find(|model| {
+                selected_model == Some((provider.instance_id.as_str(), model.slug.as_str()))
+                    || model.name == label
+                    || model.slug == label
+            })
         })
         .and_then(|model| model.capabilities.as_ref())
         .map(|capabilities| capabilities.option_descriptors.as_slice())
@@ -663,15 +683,32 @@ fn choose_model_option(s: &mut AppState, descriptor_id: &str, choice_id: &str) {
     send_current_model_selection(s);
 }
 
-/// 用当前 `composer_model_override`（或默认模型）与已选 options 发送 `server.updateSettings`。
+/// 用当前 `composer_model_override`（或 server 设置）与已选 options 发送 `server.updateSettings`。
 fn send_current_model_selection(s: &mut AppState) {
-    let (label, _) = resolved_model(s);
-    let option = composer_model_options(&s.provider_snapshot)
-        .into_iter()
-        .find(|option| option.label == label);
-    let (instance_id, model) = option
-        .map(|option| (option.instance_id, option.model))
-        .unwrap_or_else(|| (String::new(), label.clone()));
+    let (instance_id, model) = match s.composer_model_override.clone() {
+        Some(selection) => selection,
+        None => s
+            .env_server_configs
+            .values()
+            .find_map(|config| config.settings.as_ref())
+            .and_then(|settings| {
+                let selection = settings.get("textGenerationModelSelection")?;
+                Some((
+                    selection
+                        .get("instanceId")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
+                    selection
+                        .get("model")
+                        .and_then(serde_json::Value::as_str)
+                        .or_else(|| selection.as_str())
+                        .unwrap_or_default()
+                        .to_owned(),
+                ))
+            })
+            .unwrap_or_default(),
+    };
     let patch = ServerSettingsPatch {
         text_generation_model_selection: Some(ModelSelection {
             instance_id,
@@ -684,12 +721,10 @@ fn send_current_model_selection(s: &mut AppState) {
     send_settings_update(s, payload, format!("已选择模型 {}", model));
 }
 
-fn choose_model(s: &mut AppState, index: usize) {
-    let options = composer_model_options(&s.provider_snapshot);
-    let Some(option) = options.get(index) else {
-        return;
-    };
-    s.composer_model_override = Some(option.label.clone());
+/// 对齐上游 `ModelPickerContent.handleModelClick` → `onInstanceModelChange(instanceId, model)`：
+/// 直接传模型行所属的 `(instanceId, model)`，不能用可见行下标反查未过滤的全量列表。
+fn choose_model(s: &mut AppState, instance_id: &str, model: &str) {
+    s.composer_model_override = Some((instance_id.to_owned(), model.to_owned()));
     s.composer_model_options.clear();
     // 上游 `handleInstanceModelChange`：docked 弹层选模型后保持展开，以便继续在第三栏选 Effort。
     send_current_model_selection(s);
@@ -712,6 +747,25 @@ mod tests {
                 label: "Mock".into(),
             },
         ]
+    }
+
+    #[test]
+    fn override_label_matches_exact_instance_and_model_for_duplicate_labels() {
+        let options = vec![
+            ComposerModelOption {
+                instance_id: "codex".into(),
+                model: "gpt-5.4".into(),
+                label: "gpt-5.4".into(),
+            },
+            ComposerModelOption {
+                instance_id: "opencode".into(),
+                model: "gpt-5.4".into(),
+                label: "GPT-5.4".into(),
+            },
+        ];
+        assert_eq!(resolve_override_label(("opencode", "gpt-5.4"), &options), "GPT-5.4");
+        assert_eq!(resolve_override_label(("codex", "gpt-5.4"), &options), "gpt-5.4");
+        assert_eq!(resolve_override_label(("opencode", "unknown"), &options), "unknown");
     }
 
     #[test]

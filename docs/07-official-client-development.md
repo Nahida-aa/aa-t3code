@@ -1782,3 +1782,15 @@
       折叠为一个 `work-toggle` 开关行（默认折叠，显示 `hidden_count` 与摘要，
       点击展开子行）。`--timeline-demo` 断言同步为折叠后行序，新增
       `--timeline-work-toggle` proof。
+
+- [x] 修复跨 provider 选模型串到 codex 的错误（2027-01-01）：
+      用户反馈在 opencode 选模型后触发器自动变成 codex 的模型。根因是
+      `composer-model-picker-menu-option-{idx}` 用可见/筛选/排序后的行下标，
+      而 `choose_model(s, idx)` 反查未过滤的全量 `composer_model_options`，
+      导致选非首个 provider 时下标落到 codex 首模型；且乐观选择仅存 label，
+      同名模型会跨 provider 混淆。改为直接把模型行的 `(instanceId, model)`
+      传入 `choose_model`，`AppState.composer_model_override` 改为
+      `Option<(String, String)>`，`send_current_model_selection` 与 `effort_column`
+      均按精确 `(instanceId, model)` 解析（对齐上游
+      `ModelPickerContent.handleModelClick` → `onInstanceModelChange(instanceId, model)`）。
+      新增 `composer_model_picker_opencode` proof 与 `resolve_override_label` 单测。

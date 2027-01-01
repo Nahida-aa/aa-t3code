@@ -31,6 +31,7 @@ def main() -> int:
     composer_model_picker_filter = "--composer-model-picker-filter" in sys.argv[1:]
     composer_model_picker_add_provider = "--composer-model-picker-add-provider" in sys.argv[1:]
     composer_model_picker_effort = "--composer-model-picker-effort" in sys.argv[1:]
+    composer_model_picker_opencode = "--composer-model-picker-opencode" in sys.argv[1:]
     settings_voice = "--settings-voice" in sys.argv[1:]
     projects_menu = "--projects-menu" in sys.argv[1:]
     labs = "--labs" in sys.argv[1:]
@@ -81,6 +82,7 @@ def main() -> int:
     minimap_narrow = "--minimap-narrow" in sys.argv[1:]
     timeline_tool_call_visibility = "--timeline-tool-call-visibility" in sys.argv[1:]
     timeline_work_toggle = "--timeline-work-toggle" in sys.argv[1:]
+    timeline_attachments = "--timeline-attachments" in sys.argv[1:]
     minimap_medium = "--minimap-medium" in sys.argv[1:]
     provider_demo = "--providers-demo" in sys.argv[1:]
     providers_codex = "--providers-codex" in sys.argv[1:]
@@ -1106,6 +1108,20 @@ def main() -> int:
             by_key.get("composer-model-picker", {}).get("label") == "gpt-5.4",
             "选模型与 Effort 后触发器应显示所选模型",
         )
+    if composer_model_picker_opencode:
+        check(
+            by_key.get("composer-model-picker", {}).get("label") == "Agnes 2.0 Flash",
+            "在 opencode 左栏选模型后应保持该 provider 的模型，而非回退到 codex 首模型",
+        )
+        check(
+            [
+                e.get("label")
+                for e in elements
+                if e.get("key", "").startswith("composer-model-picker-effort-")
+                and e.get("role") == "radio"
+            ] == ["Default", "Low", "Medium", "High"],
+            "第三栏应显示所选 opencode 模型的 Effort 档位",
+        )
     if composer_voice:
         check(
             "composer-voice-notice" in by_key
@@ -2065,6 +2081,10 @@ def main() -> int:
         check("provider-add-id-input" in by_key, "Add provider 缺少 ID 输入框")
         check("provider-add-submit" in by_key, "Add provider 缺少提交按钮")
         check("provider-add-cancel" in by_key, "Add provider 缺少取消按钮")
+    if timeline_attachments:
+        check("turn-item-attach-user" in by_key, "附件场景缺少用户消息行")
+        for label in ["Steer", "shot.png · 2 KB", "notes.md · 1.5 MB"]:
+            check(any(label in tx for tx in texts), f"附件/steer 标签缺失: {label}")
     if timeline_work_toggle:
         check("work-toggle:demo-file-toggle" in by_key, "缺少工作项折叠开关")
         check("turn-item-demo-file-expanded-0" in by_key, "展开后缺少文件变更子行")

@@ -121,8 +121,8 @@ pub struct AppState {
     pub(crate) composer: TextEdit,
     /// Composer 模型选择器弹层是否展开（对齐上游 `ComposerModelPicker`）。
     pub(crate) composer_model_picker_open: bool,
-    /// 乐观显示的已选模型名，等待 server config 快照同步后由配置接管。
-    pub(crate) composer_model_override: Option<String>,
+    /// 乐观显示的已选 `(instanceId, model)`，等待 server config 快照同步后由配置接管。
+    pub(crate) composer_model_override: Option<(String, String)>,
     /// 模型选择器左栏选中的 provider（`None` 表示跟随当前模型所属 provider）。
     pub(crate) composer_model_picker_instance: Option<String>,
     pub(crate) composer_model_search: TextEdit,

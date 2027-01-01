@@ -38,13 +38,17 @@ Rune `canvas()` 逐 cell 渲染；与 t3code server 的 `terminalSequenceStateAf
       `chunk_terminal_write`（不切代理对）、`terminal_write_phase`、
       `terminal_sequence_state_after` / `terminal_sequence_end`；含单测。
 
-### 2. 运行时（`crates/t3_client`）— 状态机已完成，连接层待接线
+### 2. 运行时（`crates/t3_client`）— 已完成基础接线
 
 - [x] `terminal.rs` 纯状态机：`TerminalState` / `TerminalSessionState` 消费
       `TerminalAttachStreamEvent` 与元数据流，喂字节给 `VtCore`、维护增量游标，
       以及 `open/observe/attach/resize/close/write_payloads` 构造器；含单测。
-- [ ] 在 `Connection` / `Supervisor` 中接线 7 个 RPC 与 `subscribeTerminalMetadata`，
-      把 `ClientEvent::Raw` 的终端 tag 分发给 `TerminalState`。
+- [x] `Connection` 7 个 RPC 方法 + `subscribe_terminal_metadata`，`ClientEvent::TerminalAttach`
+      / `TerminalMetadata` 强类型分发；`Supervisor` 连接时订阅元数据、转发 `Control::Terminal*`
+      并释放订阅；含单测。
+- [ ] 生命周期调度：按 `(environmentId, threadId)` 串行 open/clear/close、
+      resize latest 合并、pending-open 竞态、attachLaunchSignature 与 `resume` 判定、
+      权限门控（`terminal:read` / `terminal:operate`）。
 
 ### 3. 渲染后端（`crates/t3_terminal`，方案已定：opencode / `libghostty-vt`）
 

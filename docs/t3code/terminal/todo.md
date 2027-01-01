@@ -59,7 +59,9 @@ Rune `canvas()` 逐 cell 渲染；与 t3code server 的 `terminalSequenceStateAf
       `cursor` / `snapshot`；unsafe 仅留在 `ffi_fns` / `ghostty` 模块，`t3_terminal` 以外禁止 unsafe，含单测。
 - [x] `TerminalSnapshot` / `TerminalRow` / `RenderedCell` / `CursorSnapshot` 与 render-state 提取，
       供 `t3_ui::terminal::terminal_viewport` 渲染。
-- [ ] 键盘/鼠标编码、选择与链接命中、查找高亮、主题色同步。
+- [x] `VtCore::encode_key` / `encode_mouse`：Ghostty `KeyEncoder` / `MouseEncoder` FFI 封装，
+      输出 server `terminal.write` 可直接消费的字节；含 Enter / Ctrl+C / ArrowUp / 鼠标单测。
+- [ ] 选择/链接命中、查找高亮、主题色同步。
 - [ ] 每个终端独立实例并在关闭时释放（WASM 内存不可收缩）。
 
 ### 4. UI（`crates/t3_ui`）

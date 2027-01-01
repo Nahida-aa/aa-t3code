@@ -1858,3 +1858,28 @@
       映射 wheel/scroll，`on_key` 映射 KeyUp/KeyDown，minimap 跳转映射 command；
       时间线视口设置 `scroll_margin(CHAT_TIMELINE_ANCHOR_OFFSET)`（24pt），
       对齐 `TIMELINE_MINIMAP_TARGET_OFFSET` / `CHAT_TIMELINE_ANCHOR_OFFSET`。
+
+- [x] 有界快照与历史分页对齐（2027-01-01）：
+      按官方 `environmentThreads.ts:1930-1949`、`boundedThreadSnapshotHttp.ts`、
+      `threadHistoryHttp.ts` 与 `orchestrationV2BoundedSnapshot.ts`，补齐
+      `subscribeThread` 全部紧凑 wire opt-in（`acceptBoundedSnapshot`、
+      `acceptDeferredWork`、`acceptDeferredTurns`、`acceptCompactTurnItems`、
+      `acceptPrunedOffWindowMessages`、`acceptHistoryGap`，与已有的
+      `acceptCompactIds`、`acceptDedupedBodies`、`acceptCompactItemBodies`、
+      `acceptTextDeltas`、`requestCompletionMarker`）：
+      - 冷打开改为 `GET /api/orchestration/threads/:threadId/bounded`（带完整
+        compact/dedupe/bounded/defer 参数），3773 生产线程实测首屏体积
+        609 KB → 275 KB；
+      - `bounded_snapshot.rs` 实现 `boundedSnapshotProjection` 与
+        `restoreHistoryPageBodies` 等价恢复：展开 `ids` ID 表后，从
+        `visibleTurnItems` 恢复本地可见 `turnItems`、按 `messages`/`checkpoints`/
+        `subagents` 记录恢复 `*Omitted` 正文；
+      - `ThreadStreamItem::Snapshot` / `HttpThreadSnapshot` 携带
+        `historyCursor` / `hasMoreHistory` / `latestLocalTurnOrdinal` /
+        `historyGapCursor` / `turnItemsOmitLocalVisible`，`ThreadHistoryPage`
+        实现 `GET /api/orchestration/threads/:threadId/history?cursor=...`，
+        状态机持有 `history_cursor` 并在快照替换或线程切换时失效；
+      - 时间线顶部提供 `Load earlier messages` 入口（`load_thread_history`），
+        分页结果按 `position` 升序去重拼接到头部。
+      新增有界快照恢复、history 分页正文恢复、生产紧凑快照解码与历史游标推进单测，
+      `just check` 通过。

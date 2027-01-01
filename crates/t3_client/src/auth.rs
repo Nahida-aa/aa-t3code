@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use serde::Deserialize;
-use t3_contracts::HttpShellSnapshotResponse;
+use t3_contracts::{HttpShellSnapshotResponse, ThreadHistoryPage};
 
 /// 换票结果：短时 `wsTicket` 与浏览器会话 cookie（供 HTTP 快照回退复用）。
 #[derive(Clone, Debug)]
@@ -151,7 +151,11 @@ pub fn fetch_http_shell_snapshot(
     serde_json::from_str(&raw).map_err(|e| AuthError::Json(e.to_string()))
 }
 
-/// `GET /api/orchestration/threads/:threadId` 的线程详情快照（冷打开首屏）。
+/// `GET /api/orchestration/threads/:threadId/bounded` 的有界线程快照（冷打开首屏）。
+///
+/// 对齐上游 `boundedThreadSnapshotHttp.ts`：请求紧凑/去重/有界/剪枝/延迟工作的全部
+/// opt-in 参数，使生产长线程首屏体积与官方客户端一致；解码前先展开紧凑 ID 表，
+/// 再按 `boundedSnapshotProjection` 恢复本地可见 turnItems 与去重正文。
 pub fn fetch_http_thread_snapshot(
     origin: &str,
     cookie: &str,
@@ -162,7 +166,7 @@ pub fn fetch_http_thread_snapshot(
         .build()
         .new_agent();
     let url = format!(
-        "{}/api/orchestration/threads/{}",
+        "{}/api/orchestration/threads/{}/bounded?compactTurnItems=1&dedupeBodies=1&compactIds=1&compactItemBodies=1&pruneOffWindowMessages=1&deferWork=1&deferTurns=1&historyGap=1",
         origin.trim_end_matches('/'),
         thread_id
     );
@@ -179,8 +183,56 @@ pub fn fetch_http_thread_snapshot(
     let mut value: serde_json::Value =
         serde_json::from_str(&raw).map_err(|e| AuthError::Json(e.to_string()))?;
     crate::connection::id_table::expand_record_ids(&mut value);
-    crate::connection::deduped_bodies::restore_snapshot_bodies(&mut value);
+    crate::connection::bounded_snapshot::restore_bounded_snapshot(&mut value);
     serde_json::from_value(value).map_err(|e| AuthError::Json(e.to_string()))
+}
+
+/// `GET /api/orchestration/threads/:threadId/history?cursor=...` 的历史分页
+/// （对齐上游 `threadHistoryHttp.ts`）。
+pub fn fetch_http_thread_history_page(
+    origin: &str,
+    cookie: &str,
+    thread_id: &str,
+    cursor: &str,
+) -> Result<ThreadHistoryPage, AuthError> {
+    let agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(60)))
+        .build()
+        .new_agent();
+    let url = format!(
+        "{}/api/orchestration/threads/{}/history?cursor={}&dedupeBodies=1&compactIds=1&compactItemBodies=1&deferWork=1&deferTurns=1",
+        origin.trim_end_matches('/'),
+        thread_id,
+        urlencode(cursor),
+    );
+    let mut req = agent.get(&url).header("x-t3-orchestration-protocol", "2");
+    if !cookie.is_empty() {
+        req = req.header("cookie", cookie);
+    }
+    let raw = req
+        .call()
+        .map_err(|e| AuthError::Http(e.to_string()))?
+        .into_body()
+        .read_to_string()
+        .map_err(|e| AuthError::Http(e.to_string()))?;
+    let mut value: serde_json::Value =
+        serde_json::from_str(&raw).map_err(|e| AuthError::Json(e.to_string()))?;
+    crate::connection::id_table::expand_record_ids(&mut value);
+    crate::connection::bounded_snapshot::restore_history_page_bodies(&mut value);
+    serde_json::from_value(value).map_err(|e| AuthError::Json(e.to_string()))
+}
+
+fn urlencode(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
 }
 
 #[cfg(test)]

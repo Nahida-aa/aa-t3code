@@ -2,6 +2,7 @@
 //! 路线（`routes`）、连接呈现（`presentation`）与 PR routing 权限
 //! （`pull_request_routing`），对应 t3code `packages/client-runtime/src/connection/`。
 
+pub(crate) mod bounded_snapshot;
 pub mod catalog;
 pub(crate) mod deduped_bodies;
 pub mod environment_pool;

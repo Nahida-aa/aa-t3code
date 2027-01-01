@@ -28,6 +28,28 @@ impl TimelineState {
         self.items.clear();
     }
 
+    /// 将 history 分页中的更旧行按 `position` 升序拼接到时间线头部并去重。
+    pub fn prepend_history_page(&mut self, page: &t3_contracts::ThreadHistoryPage) -> bool {
+        let mut seen: std::collections::HashSet<String> = self
+            .items
+            .iter()
+            .map(|row| row.source_item_id.clone())
+            .collect();
+        let mut older: Vec<ProjectedTurnItem> = page
+            .items
+            .iter()
+            .filter(|row| seen.insert(row.source_item_id.clone()))
+            .cloned()
+            .collect();
+        if older.is_empty() {
+            return false;
+        }
+        older.sort_by_key(|row| row.position);
+        older.append(&mut self.items);
+        self.items = older;
+        true
+    }
+
     /// 消费一条线程流项；返回是否改动了可见时间线。
     pub fn apply_stream_item(&mut self, item: &ThreadStreamItem) -> bool {
         match item {
@@ -182,7 +204,13 @@ mod tests {
             projection: ThreadProjection {
                 thread: json!({"id": "t1"}),
                 visible_turn_items: vec![item("i1", json!({"type": "user_message", "text": "hi"}))],
+                turn_items: Vec::new(),
             },
+            history_cursor: None,
+            has_more_history: false,
+            latest_local_turn_ordinal: None,
+            history_gap_cursor: None,
+            turn_items_omit_local_visible: false,
         });
         assert_eq!(timeline.items.len(), 1);
 

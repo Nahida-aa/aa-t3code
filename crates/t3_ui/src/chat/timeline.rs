@@ -13,9 +13,9 @@ use rune::tok::type_;
 use rune::{Color, El, col, row, text};
 use rune_kit::{Markdown, MarkdownStyle};
 use t3_shared::timeline::{
-    TimelineFollow, TimelineNavigationSource, TimelineRow, TimelineRowKind,
-    apply_timeline_navigation, attachment_chip_label, derive_timeline_minimap_items,
-    is_steer_intent, resolve_assistant_message_copy_state, worked_for_label, working_for_label,
+    TimelineFollow, TimelineNavigationSource, TimelineRow, TimelineRowKind, attachment_chip_label,
+    derive_timeline_minimap_items, is_steer_intent, resolve_assistant_message_copy_state,
+    worked_for_label, working_for_label,
 };
 
 use super::timeline_minimap::{observe_timeline_scroll, observe_turn_visibility};
@@ -37,6 +37,9 @@ pub(crate) fn timeline(s: &AppState, theme: &theme::Theme, rows: &[TimelineRow])
     if rows.is_empty() {
         // 空草稿线程不占据剩余高度，由 `chat_view` 将 hero + composer 一起垂直居中。
         return col().key("timeline").w_full().child(draft_hero(s, theme));
+    }
+    if s.history_cursor.is_some() {
+        col_el = col_el.child(load_earlier_row(theme));
     }
     let now_ms = crate::app::now_ms();
     let minimap_items = derive_timeline_minimap_items(rows);
@@ -114,6 +117,27 @@ pub(crate) fn timeline(s: &AppState, theme: &theme::Theme, rows: &[TimelineRow])
                 },
             ),
     )
+}
+
+/// 时间线顶部「加载更早消息」（对齐上游 `Load earlier turns` 触发 history 分页）。
+fn load_earlier_row(theme: &theme::Theme) -> El {
+    row()
+        .key("thread-load-earlier")
+        .w_full()
+        .py(8.0)
+        .center()
+        .child(
+            text("Load earlier messages")
+                .font(theme::ui_font(type_::LABEL, false))
+                .color(theme.tok().text_secondary)
+                .role("button")
+                .label("Load earlier messages")
+                .on_press(|s: &mut AppState, _: &mut rune::Tx| {
+                    if let Some(handle) = s.handle.as_ref() {
+                        handle.load_thread_history();
+                    }
+                }),
+        )
 }
 
 /// 时间线末尾同步提示（对齐上游 `threadSyncLabel` / `ThreadScreen.tsx:1253`）。

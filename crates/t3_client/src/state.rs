@@ -3,7 +3,9 @@
 //! 这里只处理游标、线程选择与事件投影，不触碰 socket、不 sleep、不轮询。
 //! 真实监管者在 [crate::supervisor] 里驱动它；测试用 `FakeHost` 脚本精确推演。
 
-use t3_contracts::{HttpShellSnapshotResponse, ShellStreamItem, ThreadStreamItem};
+use t3_contracts::{
+    HttpShellSnapshotResponse, ShellStreamItem, ThreadHistoryPage, ThreadStreamItem,
+};
 
 use crate::connection::{ClientEvent, Cursor, RpcState};
 
@@ -23,6 +25,8 @@ pub enum Action {
     },
     /// 强制放弃线程游标并重订完整快照（对齐上游 `forceSnapshot`）。
     ResubscribeThread { thread_id: String },
+    /// 通过 HTTP history 分页加载更早的线程行。
+    FetchThreadHistoryPage { thread_id: String, cursor: String },
     /// 终止监管者。
     Stop,
 }
@@ -51,6 +55,10 @@ pub struct SupervisorState {
     pub interrupted: bool,
     /// 当前线程连续解码/恢复失败次数；达到上限后停止重试并暴露错误。
     thread_resyncs: u32,
+    /// 有界快照的历史游标（仅当前线程；`None` 表示已加载全部历史）。
+    pub history_cursor: Option<String>,
+    /// 当前历史游标属于哪个线程；切换线程时重置。
+    history_cursor_thread: Option<String>,
 }
 
 impl SupervisorState {
@@ -67,6 +75,8 @@ impl SupervisorState {
             first_thread: None,
             interrupted: false,
             thread_resyncs: 0,
+            history_cursor: None,
+            history_cursor_thread: None,
         }
     }
 
@@ -110,6 +120,8 @@ impl SupervisorState {
             self.thread_cursor = Cursor::default();
             self.thread_cursor_thread = wanted.clone();
             self.thread_resyncs = 0;
+            self.history_cursor = None;
+            self.history_cursor_thread = wanted.clone();
         }
         let mut actions = Vec::new();
         if self.subscribed_thread.take().is_some() {
@@ -185,9 +197,18 @@ impl SupervisorState {
                 if self.thread_cursor_thread.as_deref() == Some(thread_id.as_str()) {
                     match &item {
                         ThreadStreamItem::Snapshot {
-                            snapshot_sequence, ..
-                        } if *snapshot_sequence > 0 => {
-                            self.thread_cursor.sequence = Some(*snapshot_sequence);
+                            snapshot_sequence,
+                            has_more_history,
+                            history_cursor,
+                            ..
+                        } => {
+                            if *snapshot_sequence > 0 {
+                                self.thread_cursor.sequence = Some(*snapshot_sequence);
+                            }
+                            self.history_cursor_thread = Some(thread_id.clone());
+                            self.history_cursor = (*has_more_history)
+                                .then(|| history_cursor.clone())
+                                .flatten();
                         }
                         ThreadStreamItem::Synchronized {
                             event_log_id: Some(id),
@@ -229,6 +250,7 @@ impl SupervisorState {
                 }
                 // 对齐上游 `onDefect`：forceSnapshot=true，放弃线程游标并重订完整快照。
                 self.thread_cursor = Cursor::default();
+                self.history_cursor = None;
                 Step {
                     actions: vec![Action::ResubscribeThread { thread_id }],
                     events: vec![ClientEvent::ThreadSyncError(format!(
@@ -320,6 +342,11 @@ impl SupervisorState {
             event_log_id: snapshot.event_log_id.clone(),
         };
         self.thread_cursor_thread = Some(thread_id.clone());
+        self.history_cursor_thread = Some(thread_id.clone());
+        self.history_cursor = snapshot
+            .has_more_history
+            .then(|| snapshot.history_cursor.clone())
+            .flatten();
         Step {
             actions: vec![Action::SubscribeThread(thread_id.clone())],
             events: vec![ClientEvent::Thread {
@@ -327,8 +354,70 @@ impl SupervisorState {
                 item: ThreadStreamItem::Snapshot {
                     snapshot_sequence: snapshot.snapshot_sequence,
                     projection: snapshot.projection,
+                    history_cursor: snapshot.history_cursor,
+                    has_more_history: snapshot.has_more_history,
+                    latest_local_turn_ordinal: snapshot.latest_local_turn_ordinal,
+                    history_gap_cursor: snapshot.history_gap_cursor,
+                    turn_items_omit_local_visible: snapshot.turn_items_omit_local_visible,
                 },
             }],
+        }
+    }
+
+    /// UI 触发「加载更早的对话」：只有当前线程有未消耗的历史游标才发请求。
+    pub fn request_thread_history(&mut self) -> Step {
+        let (Some(thread_id), Some(cursor)) =
+            (self.active_thread.clone(), self.history_cursor.clone())
+        else {
+            return Step {
+                actions: Vec::new(),
+                events: Vec::new(),
+            };
+        };
+        if self.history_cursor_thread.as_deref() != Some(thread_id.as_str()) {
+            return Step {
+                actions: Vec::new(),
+                events: Vec::new(),
+            };
+        }
+        Step {
+            actions: vec![Action::FetchThreadHistoryPage { thread_id, cursor }],
+            events: Vec::new(),
+        }
+    }
+
+    /// history 分页结果：仅当游标仍有效（未被新快照替换）时推进游标并交给 UI 拼接。
+    pub fn on_thread_history_page(
+        &mut self,
+        thread_id: String,
+        cursor: String,
+        page: Result<ThreadHistoryPage, String>,
+    ) -> Step {
+        if self.active_thread.as_deref() != Some(thread_id.as_str())
+            || self.history_cursor_thread.as_deref() != Some(thread_id.as_str())
+            || self.history_cursor.as_deref() != Some(cursor.as_str())
+        {
+            return Step {
+                actions: Vec::new(),
+                events: Vec::new(),
+            };
+        }
+        let Ok(page) = page else {
+            let err = page.unwrap_err();
+            return Step {
+                actions: Vec::new(),
+                events: vec![ClientEvent::ThreadSyncError(format!(
+                    "加载更早消息失败: {err}"
+                ))],
+            };
+        };
+        self.history_cursor = page
+            .has_more_history
+            .then(|| page.next_cursor.clone())
+            .flatten();
+        Step {
+            actions: Vec::new(),
+            events: vec![ClientEvent::ThreadHistoryPage { thread_id, page }],
         }
     }
 
@@ -567,6 +656,11 @@ mod tests {
             item: ThreadStreamItem::Snapshot {
                 snapshot_sequence: 120,
                 projection: t3_contracts::ThreadProjection::default(),
+                history_cursor: None,
+                has_more_history: false,
+                latest_local_turn_ordinal: None,
+                history_gap_cursor: None,
+                turn_items_omit_local_visible: false,
             },
         });
         assert_eq!(
@@ -615,6 +709,11 @@ mod tests {
             item: ThreadStreamItem::Snapshot {
                 snapshot_sequence: 200,
                 projection: t3_contracts::ThreadProjection::default(),
+                history_cursor: None,
+                has_more_history: false,
+                latest_local_turn_ordinal: None,
+                history_gap_cursor: None,
+                turn_items_omit_local_visible: false,
             },
         });
         state.on_event(ClientEvent::Thread {
@@ -646,6 +745,11 @@ mod tests {
                 snapshot_sequence: 42,
                 event_log_id: Some("log-t1".into()),
                 projection: t3_contracts::ThreadProjection::default(),
+                history_cursor: Some("before-42".into()),
+                has_more_history: true,
+                latest_local_turn_ordinal: None,
+                history_gap_cursor: None,
+                turn_items_omit_local_visible: false,
             }),
         );
         assert_eq!(step.actions, vec![Action::SubscribeThread("t1".into())]);
@@ -657,6 +761,32 @@ mod tests {
                 event_log_id: Some("log-t1".into()),
             }
         );
+        assert_eq!(state.history_cursor.as_deref(), Some("before-42"));
+        let step = state.request_thread_history();
+        assert_eq!(
+            step.actions,
+            vec![Action::FetchThreadHistoryPage {
+                thread_id: "t1".into(),
+                cursor: "before-42".into()
+            }]
+        );
+        let step = state.on_thread_history_page(
+            "t1".into(),
+            "before-42".into(),
+            Ok(t3_contracts::ThreadHistoryPage {
+                snapshot_sequence: 42,
+                items: vec![],
+                next_cursor: Some("before-10".into()),
+                has_more_history: true,
+                subagents: vec![],
+                messages: vec![],
+            }),
+        );
+        assert_eq!(state.history_cursor.as_deref(), Some("before-10"));
+        assert!(matches!(
+            step.events.as_slice(),
+            [ClientEvent::ThreadHistoryPage { .. }]
+        ));
     }
 
     #[test]
@@ -669,6 +799,11 @@ mod tests {
             item: ThreadStreamItem::Snapshot {
                 snapshot_sequence: 42,
                 projection: t3_contracts::ThreadProjection::default(),
+                history_cursor: None,
+                has_more_history: false,
+                latest_local_turn_ordinal: None,
+                history_gap_cursor: None,
+                turn_items_omit_local_visible: false,
             },
         });
 

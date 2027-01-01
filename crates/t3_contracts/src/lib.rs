@@ -212,6 +212,19 @@ pub enum ThreadStreamItem {
         snapshot_sequence: u64,
         #[serde(default)]
         projection: ThreadProjection,
+        /// 有界快照的历史游标；`has_more_history` 为 true 时通过 history 分页向左加载。
+        #[serde(default)]
+        history_cursor: Option<String>,
+        #[serde(default)]
+        has_more_history: bool,
+        #[serde(default)]
+        latest_local_turn_ordinal: Option<u64>,
+        #[serde(default)]
+        history_gap_cursor: Option<String>,
+        /// `acceptCompactTurnItems` 时 `projection.turnItems` 省略了可见行的前 N 项，
+        /// 客户端解码前须从 `projection.visibleTurnItems` 恢复。
+        #[serde(default)]
+        turn_items_omit_local_visible: bool,
     },
     #[serde(rename = "synchronized")]
     Synchronized {
@@ -279,6 +292,35 @@ pub struct HttpThreadSnapshot {
     pub event_log_id: Option<String>,
     #[serde(default)]
     pub projection: ThreadProjection,
+    #[serde(default)]
+    pub history_cursor: Option<String>,
+    #[serde(default)]
+    pub has_more_history: bool,
+    #[serde(default)]
+    pub latest_local_turn_ordinal: Option<u64>,
+    #[serde(default)]
+    pub history_gap_cursor: Option<String>,
+    #[serde(default)]
+    pub turn_items_omit_local_visible: bool,
+}
+
+/// `GET /api/orchestration/threads/:threadId/history?cursor=...` 的响应
+/// （`OrchestrationV2ThreadHistoryPage`，orchestrationV2.ts:5015）。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadHistoryPage {
+    #[serde(default)]
+    pub snapshot_sequence: u64,
+    #[serde(default)]
+    pub items: Vec<ProjectedTurnItem>,
+    #[serde(default)]
+    pub next_cursor: Option<String>,
+    #[serde(default)]
+    pub has_more_history: bool,
+    #[serde(default)]
+    pub subagents: Vec<Value>,
+    #[serde(default)]
+    pub messages: Vec<Value>,
 }
 
 /// `OrchestrationV2ThreadProjection` 中时间线渲染所需部分。
@@ -289,6 +331,10 @@ pub struct ThreadProjection {
     pub thread: Value,
     #[serde(default)]
     pub visible_turn_items: Vec<ProjectedTurnItem>,
+    /// `compactTurnItems` 时前 N 个可见行对应的 `turnItems` 被省略，须按
+    /// `boundedSnapshotProjection` 从 `visibleTurnItems` 恢复（顺序与 identity 对齐）。
+    #[serde(default)]
+    pub turn_items: Vec<Value>,
 }
 
 /// `OrchestrationV2ProjectedTurnItem`（orchestrationV2.ts:2588）。
@@ -634,6 +680,19 @@ pub struct SubscribeThreadInput {
     /// 紧凑正文：已结束的 reasoning 只发送预览、checkpoint 省略文件，细节视图按需拉取。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accept_compact_item_bodies: Option<bool>,
+    /// 有界快照：server 仅发送时间线尾部窗口，客户端通过 history 分页按需向前加载。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accept_bounded_snapshot: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accept_deferred_work: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accept_deferred_turns: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accept_compact_turn_items: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accept_pruned_off_window_messages: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accept_history_gap: Option<bool>,
 }
 
 /// `dispatchCommand` 输入（orchestrationV2.ts）。

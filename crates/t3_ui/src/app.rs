@@ -110,6 +110,8 @@ pub struct AppState {
     pub(crate) thread_sync_synchronizing: bool,
     /// 当前线程最近一次同步错误（对齐上游 `ThreadSyncError`）。
     pub(crate) thread_sync_error: bool,
+    /// 有界快照之外更早历史的游标；`Some` 时在时间线顶部展示「加载更早消息」。
+    pub(crate) history_cursor: Option<String>,
     pub(crate) timeline: TimelineState,
     /// 时间线 minimap 当前高亮的轮次（稳定行 key；缺省为最后一轮）。
     pub(crate) timeline_minimap_active: Option<String>,
@@ -330,6 +332,7 @@ impl AppState {
         self.selected_thread = next.clone();
         self.thread_sync_synchronizing = next.is_some();
         self.thread_sync_error = false;
+        self.history_cursor = None;
         self.timeline.clear();
         self.timeline_follow = match next.as_deref() {
             Some(key) => self
@@ -539,6 +542,7 @@ fn state_from_prefs(
         selected_thread: None,
         thread_sync_synchronizing: false,
         thread_sync_error: false,
+        history_cursor: None,
         timeline: TimelineState::new(),
         timeline_minimap_active: None,
         minimap: MinimapState::default(),
@@ -1154,7 +1158,27 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
                         s.thread_sync_synchronizing = false;
                         s.thread_sync_error = false;
                     }
+                    if let t3_contracts::ThreadStreamItem::Snapshot {
+                        has_more_history,
+                        history_cursor,
+                        ..
+                    } = &item
+                    {
+                        s.history_cursor =
+                            has_more_history.then(|| history_cursor.clone()).flatten();
+                    }
                     s.timeline.apply_stream_item(&item);
+                }
+            }
+            ClientEvent::ThreadHistoryPage { thread_id, page } => {
+                if s.selected_thread.as_deref() == Some(thread_id.as_str()) {
+                    s.history_cursor = page
+                        .has_more_history
+                        .then(|| page.next_cursor.clone())
+                        .flatten();
+                    if s.timeline.prepend_history_page(&page) {
+                        changed = true;
+                    }
                 }
             }
             ClientEvent::CommandResult { tag, result, .. } => {

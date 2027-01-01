@@ -59,6 +59,11 @@ pub enum ClientEvent {
         thread_id: String,
         item: ThreadStreamItem,
     },
+    /// 有界快照的历史分页结果（对齐上游 `applyThreadHistoryPage`）。
+    ThreadHistoryPage {
+        thread_id: String,
+        page: t3_contracts::ThreadHistoryPage,
+    },
     /// 线程流项解码失败（对齐上游 `onDefect`：不能静默丢弃快照）。
     ThreadDecodeFailed {
         thread_id: String,
@@ -123,6 +128,12 @@ impl Cursor {
             accept_compact_ids: Some(true),
             accept_deduped_bodies: Some(true),
             accept_compact_item_bodies: Some(true),
+            accept_bounded_snapshot: Some(true),
+            accept_deferred_work: Some(true),
+            accept_deferred_turns: Some(true),
+            accept_compact_turn_items: Some(true),
+            accept_pruned_off_window_messages: Some(true),
+            accept_history_gap: Some(true),
         }
     }
 }
@@ -600,7 +611,7 @@ fn handle_chunk_values(state: &mut ChunkState<'_>, request_id: RequestId, values
                 let thread_id = thread_id.clone().unwrap_or_default();
                 let mut value = value;
                 crate::connection::id_table::expand_record_ids(&mut value);
-                crate::connection::deduped_bodies::restore_snapshot_bodies(&mut value);
+                crate::connection::bounded_snapshot::restore_bounded_snapshot(&mut value);
                 match serde_json::from_value::<ThreadStreamItem>(value.clone()) {
                     Ok(item) => {
                         state

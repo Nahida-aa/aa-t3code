@@ -1718,3 +1718,15 @@
       `AppState::timeline_follow` 由 `observe_timeline_scroll` 的
       `ScrollPos::source`（Direct/Momentum）驱动，`ScrollSpec.stick_bottom`
       仅在 Following 时开启，minimap 跳转释放跟随。
+
+- [x] 模型选择器剩余细节对齐与收藏持久化（2027-01-01）：
+      `UiPrefs.composer_model_favorites`（`(instanceId, model)` 列表）持久化收藏并
+      `validated()` 去重去空；`AppState.composer_model_hover_row` 驱动收藏星 hover 显隐
+      （Favorites 页恒亮，对齐 `ModelListRow.tsx:130-145`）。补齐左栏底部 `Add provider`
+      按钮（跳转 Settings → Providers 并关闭弹层）、收藏模型优先排序
+      （`sortProviderModelItems`）、不可用模型灰化与 `Unavailable` 标记、
+      搜索空态 `No results`、侧栏与模型列的 `popover::fit_scroll` 16pt 滚动渐隐。
+      新增 `composer_model_picker_add_provider` proof。
+      仍未对齐项（依赖 server traits/effort/runtimeMode 契约，属显式未接线）：
+      第三栏 `ComposerEffortColumn`、底部 `ComposerPickerFooter`、键盘上下导航、
+      多实例 initials badge / ACP registry 图标。

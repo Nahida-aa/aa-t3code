@@ -72,6 +72,9 @@ pub struct UiPrefs {
     /// Settings → Voice 的转写偏好（对齐 `SpeechTranscriptionOptions`）。
     #[serde(default)]
     pub voice: VoicePrefs,
+    /// Composer 模型选择器收藏的 `(instanceId, model)` 列表（客户端本地持久化）。
+    #[serde(default)]
+    pub composer_model_favorites: Vec<(String, String)>,
 }
 
 /// `DEFAULT_CLIENT_SETTINGS` 中随每次 `/api/voice/transcribe` 上传的识别选项。
@@ -229,6 +232,7 @@ impl Default for UiPrefs {
             thread_details: ThreadDetailsPrefs::default(),
             chat: ChatSettingsPrefs::default(),
             voice: VoicePrefs::default(),
+            composer_model_favorites: Vec::new(),
         }
     }
 }
@@ -312,6 +316,17 @@ impl UiPrefs {
             thread_details: self.thread_details.validated(),
             chat: self.chat.validated(),
             voice: self.voice.validated(),
+            composer_model_favorites: {
+                let mut seen = std::collections::BTreeSet::new();
+                self.composer_model_favorites
+                    .into_iter()
+                    .filter(|(instance, model)| {
+                        !instance.is_empty()
+                            && !model.is_empty()
+                            && seen.insert((instance.clone(), model.clone()))
+                    })
+                    .collect()
+            },
             ..self
         }
     }
@@ -407,5 +422,32 @@ mod tests {
         assert!(!loaded.validated().font_smoothing);
         let legacy: UiPrefs = serde_json::from_str(r#"{}"#).unwrap();
         assert!(legacy.validated().font_smoothing);
+    }
+
+    #[test]
+    fn composer_model_favorites_roundtrip_and_validated_dedup() {
+        let prefs = UiPrefs {
+            composer_model_favorites: vec![
+                ("codex".into(), "gpt-5.3-codex".into()),
+                ("codex".into(), "gpt-5.3-codex".into()),
+                ("".into(), "bad".into()),
+            ],
+            ..UiPrefs::default()
+        }
+        .validated();
+        assert_eq!(
+            prefs.composer_model_favorites,
+            vec![("codex".into(), "gpt-5.3-codex".into())]
+        );
+        let encoded = serde_json::to_string(&prefs).unwrap();
+        assert!(
+            encoded.contains("composer_model_favorites")
+                || encoded.contains("composerModelFavorites")
+        );
+        let decoded: UiPrefs = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(
+            decoded.composer_model_favorites,
+            prefs.composer_model_favorites
+        );
     }
 }

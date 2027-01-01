@@ -29,6 +29,7 @@ def main() -> int:
     composer_voice = "--composer-voice" in sys.argv[1:]
     composer_model_picker_select = "--composer-model-picker-select" in sys.argv[1:]
     composer_model_picker_filter = "--composer-model-picker-filter" in sys.argv[1:]
+    composer_model_picker_add_provider = "--composer-model-picker-add-provider" in sys.argv[1:]
     settings_voice = "--settings-voice" in sys.argv[1:]
     projects_menu = "--projects-menu" in sys.argv[1:]
     labs = "--labs" in sys.argv[1:]
@@ -717,6 +718,7 @@ def main() -> int:
         or maintenance_background_demo
         or settings_chat
         or settings_voice
+        or composer_model_picker_add_provider
         or settings_close
         or projects
         or projects_scope
@@ -1036,6 +1038,15 @@ def main() -> int:
             any(k.startswith("composer-model-picker-favorite-") for k in by_key),
             "模型行缺少上游收藏星按钮",
         )
+        check(
+            "composer-model-picker-add-provider" in by_key
+            and by_key["composer-model-picker-add-provider"]["rect"][1]
+            > by_key["composer-model-picker-rail-scroll"]["rect"][1],
+            "左栏底部应钉住上游 Add provider 按钮",
+        )
+    if composer_model_picker_add_provider:
+        check("settings-providers-page" in by_key or "providers-list" in by_key, "Add provider 应跳转到 Settings → Providers")
+        check("composer-model-picker-menu-content" not in by_key, "Add provider 后应关闭模型选择器弹层")
     if composer_model_picker_filter:
         option_labels = [
             e.get("label")

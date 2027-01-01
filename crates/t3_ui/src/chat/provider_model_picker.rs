@@ -243,14 +243,29 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
         );
     }
     rail = rail.child(
-        col()
+        popover::fit_scroll(rail_rows)
             .key("composer-model-picker-rail-scroll")
-            .w_full()
-            .min_h(0.0)
-            .scroll(rune::ScrollSpec {
-                stick_bottom: false,
-            })
-            .child(rail_rows),
+            .w(32.0)
+            .grow(1.0),
+    );
+    rail = rail.child(
+        row()
+            .key("composer-model-picker-add-provider")
+            .size(32.0, 32.0)
+            .shrink()
+            .center()
+            .radius(8.0)
+            .role("button")
+            .label("Add provider")
+            .selection_enabled(false)
+            .cursor(Cursor::Pointer)
+            .hover_fill(p.hover)
+            .child(icon(&icons::PLUS, 18.0).color(p.muted))
+            .on_press(|s: &mut AppState, _: &mut Tx| {
+                s.composer_model_picker_open = false;
+                s.settings_open = true;
+                s.settings_section = crate::settings::SettingsNavSection::Providers;
+            }),
     );
     // 右侧：搜索框 + 模型列表。
     let search = row()
@@ -280,8 +295,14 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
         .gap(2.0)
         .px(8.0)
         .pb(8.0);
+    // 上游 `sortProviderModelItems`：收藏模型排在前面，其余保持 provider 顺序。
+    let mut sorted = options;
+    sorted.sort_by_key(|option| {
+        !s.composer_model_favorites
+            .contains(&(option.instance_id.clone(), option.model.clone()))
+    });
     let mut visible = 0usize;
-    for option in &options {
+    for option in &sorted {
         if selected_instance != "favorites"
             && !selected_instance.is_empty()
             && option.instance_id != selected_instance
@@ -312,6 +333,7 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
             .providers
             .iter()
             .find(|provider| provider.instance_id == option.instance_id);
+        let unavailable = provider.is_some_and(|provider| !provider.enabled || !provider.installed);
         let provider_icon = provider.map(|provider| {
             composer_provider_icon(
                 &provider.driver,
@@ -335,8 +357,16 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
             .role("option")
             .label(option.label.clone())
             .selection_enabled(false)
-            .cursor(Cursor::Pointer)
-            .hover_fill(p.hover);
+            .cursor(if unavailable {
+                Cursor::NotAllowed
+            } else {
+                Cursor::Pointer
+            })
+            .hover_fill(p.hover)
+            .on_hover_change(move |s: &mut AppState, hovered: bool, tx: &mut Tx| {
+                s.composer_model_hover_row = if hovered { Some(idx) } else { None };
+                tx.request_poll();
+            });
         if let Some(provider_icon) = provider_icon {
             row_el = row_el.child(provider_icon);
         }
@@ -378,6 +408,7 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
                             if !s.composer_model_favorites.remove(&key) {
                                 s.composer_model_favorites.insert(key.clone());
                             }
+                            crate::app::persist_ui(s);
                         }
                     }),
             )
@@ -392,9 +423,13 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
                 .px(8.0)
                 .items_center()
                 .child(
-                    text("No models available")
-                        .font(TextStyle::new(13.0, 400.0))
-                        .color(p.muted),
+                    text(if query.is_empty() {
+                        "No models available"
+                    } else {
+                        "No results"
+                    })
+                    .font(TextStyle::new(13.0, 400.0))
+                    .color(p.muted),
                 ),
         );
     }
@@ -405,17 +440,7 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
         .min_h(0.0)
         .fill(p.card)
         .child(search)
-        .child(
-            col()
-                .key("composer-model-picker-menu-scroll")
-                .w_full()
-                .min_h(0.0)
-                .grow(1.0)
-                .scroll(rune::ScrollSpec {
-                    stick_bottom: false,
-                })
-                .child(list),
-        );
+        .child(popover::fit_scroll(list).key("composer-model-picker-menu-scroll"));
     let body = row()
         .key("composer-model-picker-menu-content")
         .w(360.0)

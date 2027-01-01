@@ -122,6 +122,7 @@ pub struct AppState {
     pub(crate) composer_model_picker_instance: Option<String>,
     pub(crate) composer_model_search: TextEdit,
     pub(crate) composer_model_favorites: std::collections::BTreeSet<(String, String)>,
+    pub(crate) composer_model_hover_row: Option<usize>,
     /// Composer 语音输入状态机（`ComposerSpeechButton` / `/api/voice/transcribe`）。
     pub(crate) voice: VoiceState,
     /// Settings → Voice 的转写偏好（随每次 `/api/voice/transcribe` 上传）。
@@ -475,12 +476,14 @@ fn state_from_prefs(
         timeline_minimap_active: None,
         minimap: MinimapState::default(),
         timeline_follow: t3_shared::timeline::TimelineFollow::Following,
+        remembered_timeline_positions: std::collections::HashMap::new(),
         composer: TextEdit::default(),
         composer_model_picker_open: false,
         composer_model_override: None,
         composer_model_picker_instance: None,
         composer_model_search: TextEdit::default(),
-        composer_model_favorites: std::collections::BTreeSet::new(),
+        composer_model_favorites: prefs.composer_model_favorites.iter().cloned().collect(),
+        composer_model_hover_row: None,
         voice: VoiceState::default(),
         voice_prefs: prefs.voice.clone(),
         sidebar_search: TextEdit::default(),

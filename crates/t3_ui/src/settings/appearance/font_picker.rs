@@ -61,9 +61,10 @@ impl FontDraft {
         self.pending_for.as_deref().unwrap_or("")
     }
 
-    /// 上游 `draftPending`：`aria-invalid` 与未提交草稿提示的条件。
+    /// 上游 `draftPending = draftSettled && draftTrimmed.length > 0 && draftTrimmed !== trimmed`：
+    /// 仅在 400ms 防抖提交被拒后标红，打字过程中不标红。
     pub(crate) fn is_pending(&self, saved: &str) -> bool {
-        !self.dirty && !self.text.trim().is_empty() && self.text.trim() != saved
+        self.dirty && !self.text.trim().is_empty() && self.text.trim() != saved
     }
 
     /// 输入改变：记录草稿与定时器锚点，返回是否应重新武装 400ms 防抖定时器。
@@ -199,21 +200,21 @@ pub(crate) fn resolve_default_family(
         .find(|name| catalog.is_available(name))
 }
 
-/// 上游 `FontFamilyPicker` 的选项清单：默认项 + 已安装字体族。
-/// `requireMonospace` 时非等宽字体仍然列出但置灰（上游是在选择时弹 toast 拒绝，
-/// 这里用 disabled 表达相同的不可选语义，同时保留可见性）。
+/// 上游 `FontFamilyPicker` 的选项清单：默认项 + 全部已安装字体族。
+/// 非等宽字体同样可选中（上游是在 `handlePick` 时弹 toast 拒绝并保留原值，
+/// 而不是置灰）；`require_monospace` 仅由调用方的 `on_choose` 校验。
 pub(crate) fn picker_options(
     catalog: &FontCatalog,
     default_family: &str,
     require_monospace: bool,
 ) -> Vec<(String, String, bool)> {
+    let _ = require_monospace;
     let mut out = Vec::new();
     if !default_family.is_empty() {
         out.push((String::new(), default_family.to_owned(), true));
     }
     for font in catalog.families() {
-        let disabled = require_monospace && !font.monospaced;
-        out.push((font.family.clone(), font.family.clone(), !disabled));
+        out.push((font.family.clone(), font.family.clone(), true));
     }
     out
 }
@@ -232,16 +233,6 @@ pub(crate) fn unique_option_ids(options: &[(String, String, bool)]) -> bool {
     ids.sort_unstable();
     ids.dedup();
     ids.len() == options.len()
-}
-
-/// 供测试使用的等宽过滤检查。
-#[cfg(test)]
-pub(crate) fn pickable_monospaced(options: &[(String, String, bool)]) -> Vec<&str> {
-    options
-        .iter()
-        .filter(|(_, _, ok)| *ok)
-        .map(|(id, _, _)| id.as_str())
-        .collect()
 }
 
 #[cfg(test)]
@@ -300,11 +291,11 @@ mod tests {
             text: "aa-font-enum-not-installed".into(),
             ..Default::default()
         };
-        // 输入未提交时（dirty=false）标记 pending / aria-invalid；
-        // 校验失败后 settled=true，草稿被拒绝但不标 pending。
-        assert!(draft.is_pending(""));
-        assert_eq!(draft.commit("", Some(&c), false), DraftCommit::None);
+        // 输入未提交时（dirty=false）不标 pending / aria-invalid；
+        // 校验失败后 settled=true，草稿被拒绝并标 pending。
         assert!(!draft.is_pending(""));
+        assert_eq!(draft.commit("", Some(&c), false), DraftCommit::None);
+        assert!(draft.is_pending(""));
         let proportional = c
             .families()
             .iter()
@@ -318,16 +309,14 @@ mod tests {
     }
 
     #[test]
-    fn picker_options_include_default_and_mark_non_mono_disabled() {
+    fn picker_options_list_default_and_all_installed_families() {
         let c = catalog();
         let options = picker_options(&c, "System Mono", true);
         assert!(unique_option_ids(&options));
         assert_eq!(options[0], (String::new(), "System Mono".into(), true));
-        assert!(
-            pickable_monospaced(&options)
-                .iter()
-                .all(|id| id.is_empty() || c.is_monospace(id))
-        );
+        assert_eq!(options.len(), 3);
+        assert!(options.iter().all(|(_, _, ok)| *ok));
+        assert!(!c.is_monospace("Liberation Sans"));
         assert!(is_in_catalog("", &c, "System Mono"));
         assert!(!is_in_catalog(
             "aa-font-enum-not-installed",

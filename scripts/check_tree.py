@@ -67,6 +67,8 @@ def main() -> int:
     appearance_light = "--appearance-light" in sys.argv[1:]
     appearance_thread_details = "--appearance-thread-details" in sys.argv[1:]
     appearance_font_picker = "--appearance-font-picker" in sys.argv[1:]
+    appearance_advanced_fold = "--appearance-advanced-fold" in sys.argv[1:]
+    appearance_font_reject_nonmono = "--appearance-font-reject-nonmono" in sys.argv[1:]
     general_display = "--general-display" in sys.argv[1:]
     general_select_open = "--general-select-open" in sys.argv[1:]
     timeline_demo = "--timeline-demo" in sys.argv[1:]
@@ -704,6 +706,8 @@ def main() -> int:
         or appearance_light
         or appearance_thread_details
         or appearance_font_picker
+        or appearance_advanced_fold
+        or appearance_font_reject_nonmono
         or general_display
         or general_select_open
         or timeline_demo
@@ -1764,6 +1768,8 @@ def main() -> int:
         or appearance_light
         or appearance_thread_details
         or appearance_font_picker
+        or appearance_advanced_fold
+        or appearance_font_reject_nonmono
     ):
         for key in [
             "appearance-colors-section",
@@ -1795,7 +1801,7 @@ def main() -> int:
             "Contrast",
             "Glass opacity",
             "Shared panel width",
-            "Word wrap",
+            "Wrap long lines in code blocks, diffs, and file previews by default.",
             "Advanced",
             "Interface font",
             "Everything outside code blocks and the terminal.",
@@ -1828,6 +1834,24 @@ def main() -> int:
         check(
             "typography-interface-font-family-picker-option-" in by_key,
             "字体枚举 Combobox 缺少默认项（System default）",
+        )
+    if appearance_advanced_fold:
+        check(
+            "typography-separate-fonts-switch" in by_key,
+            "展开 Advanced 后未显示 Separate fonts 开关",
+        )
+        check(
+            "typography-prompt-font" not in by_key,
+            "展开 Advanced 不应自动开启四行模式（Advanced 折叠与 Separate fonts 应解耦）",
+        )
+    if appearance_font_reject_nonmono:
+        check(
+            "typography-font-error" in by_key,
+            "选择非等宽字体后未显示拒绝提示",
+        )
+        check(
+            any("\"Adwaita Sans\" isn't monospace" in t for t in texts),
+            "拒绝提示缺少上游错误标题",
         )
     if appearance_light:
         check("Light" in texts and "Color scheme" in texts, "切换 Light 后未显示 Appearance 页签")
@@ -2266,6 +2290,8 @@ def main() -> int:
             (appearance_light, " + Light 外观"),
             (appearance_thread_details, " + Appearance Thread details 设置项"),
             (appearance_font_picker, " + Typography 已安装字体枚举弹层"),
+            (appearance_advanced_fold, " + Advanced 折叠与 Separate fonts 解耦"),
+            (appearance_font_reject_nonmono, " + 非等宽字体拒绝提示"),
             (timeline_demo, " + 时间线分类与 minimap"),
             (minimap_hover, " + minimap 悬停鱼眼"),
             (minimap_preview, " + minimap 悬停预览内容"),

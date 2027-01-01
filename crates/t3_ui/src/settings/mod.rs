@@ -138,7 +138,9 @@ impl SettingsNavSection {
     fn search_terms(self) -> &'static str {
         match self {
             Self::General => "general sidebar language width show columns layout",
-            Self::Appearance => "appearance theme dark accent color interface",
+            Self::Appearance => {
+                "appearance theme dark accent color interface typography font family size monospace prompt code terminal word wrap separate fonts smoothing grayscale panel width chat width contrast glass"
+            }
             Self::Chat => chat::SEARCH_TERMS,
             Self::Environments => {
                 "connections environments server url label environment id local environment local-environment restart agents remote"

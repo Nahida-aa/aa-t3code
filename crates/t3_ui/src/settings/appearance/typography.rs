@@ -9,7 +9,8 @@ use rune::{
 };
 
 use crate::app::{
-    AppState, discard_font_draft, flush_font_draft, persist_ui, set_interface_font_size,
+    AppState, discard_font_draft, flush_font_draft, font_family_saved, persist_ui,
+    set_interface_font_size,
 };
 use crate::settings::{SettingsSection, advanced_settings_row, settings_row_with_reset};
 use crate::theme::{self, Palette};
@@ -18,7 +19,7 @@ use rune_kit::{
     SelectState, Switch,
 };
 
-use super::font_picker::{is_in_catalog, is_valid_font, picker_options};
+use super::font_picker::{is_in_catalog, picker_options};
 
 /// 上游 `TypographySection` 的字体配置槽位：
 /// 简单模式只有 Interface / Monospace 两行；高级模式拆为四行。
@@ -230,9 +231,18 @@ fn size_select(s: &AppState, spec: &FontRowSpec, p: Palette, overlays: &mut Vec<
         .build(&theme::kit(&p), overlays)
 }
 
-/// 检查 Escape 丢弃草稿（上游 `onKeyDown` 拦截 Escape，不关闭设置页）。
+/// 上游 `onKeyDown` 的 Escape 拦截：仅在草稿与已保存值不同（或未 settle 且文本不同）时
+/// 丢弃草稿并阻止 Escape 冒泡关闭设置页。
 fn escape_guard(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx, slot: usize) -> bool {
-    if ev.key != Key::Escape || s.font_drafts[slot].pending_for.is_none() {
+    if ev.key != Key::Escape {
+        return false;
+    }
+    let saved = font_family_saved(s, slot);
+    let draft = &s.font_drafts[slot];
+    let trimmed = draft.text.trim();
+    let should_intercept =
+        (!trimmed.is_empty() && trimmed != saved) || (!draft.dirty && draft.text != saved);
+    if !should_intercept {
         return false;
     }
     discard_font_draft(s, slot);
@@ -241,22 +251,12 @@ fn escape_guard(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx, slot: usize) -> b
 
 /// 字体族自由文本输入（枚举不可用或当前为自定义值时的回退路径）。
 /// 对齐上游 `Input`：`maxLength=200`、`aria-invalid`、400ms 防抖、blur/Enter 提交、Escape 丢弃。
-fn family_text_input(s: &AppState, spec: &FontRowSpec, p: Palette) -> El {
+fn family_text_input(s: &AppState, spec: &FontRowSpec, p: Palette, default_label: &str) -> El {
     let slot = spec.slot;
     let saved = (spec.family)(s).to_owned();
-    let invalid = s.font_drafts[slot].is_pending(&saved)
-        || !is_valid_font(
-            &s.font_drafts[slot].text,
-            s.font_catalog.as_deref(),
-            spec.require_monospace,
-        );
+    let invalid = s.font_drafts[slot].is_pending(&saved);
     let edit_access = spec.family_edit_mut;
     let key = spec.key;
-    let placeholder = if spec.require_monospace {
-        "System monospace"
-    } else {
-        "System default"
-    };
     text_input((spec.family_edit)(s), (spec.style)())
         .key(format!("{key}-family-input"))
         .single_line()
@@ -267,10 +267,11 @@ fn family_text_input(s: &AppState, spec: &FontRowSpec, p: Palette) -> El {
         .border(1.0, if invalid { p.destructive } else { p.input })
         .color(p.fg)
         .max_len(200)
-        .placeholder(placeholder, p.icon_muted)
-        .label(spec.title)
+        .placeholder(default_label, p.icon_muted)
+        .label(format!("{} family", spec.title))
         .invalid(invalid)
         .on_edit(move |s: &mut AppState| {
+            s.typography_font_error = None;
             let edit = edit_access(s);
             let text = edit.text.clone();
             // `on_edit` 不提供 Tx；把截止时间存进草稿，`poll` 用 `wake_after_key` 武装定时器。
@@ -291,6 +292,20 @@ fn family_text_input(s: &AppState, spec: &FontRowSpec, p: Palette) -> El {
         })
         .on_key_preview(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
             escape_guard(s, ev, tx, slot)
+        })
+}
+
+/// 上游 `useFontDefaultFamilies` 的默认族标签：Prompt 行跟随当前 Interface 字体，
+/// 其余行取第一个已安装的上游默认字体名，找不到时回退 `System default` / `System monospace`。
+fn default_family_label<'a>(s: &'a AppState, spec: &FontRowSpec) -> &'a str {
+    if spec.slot == 1 && !s.font_family_sans.trim().is_empty() {
+        return s.font_family_sans.trim();
+    }
+    super::font_picker::resolve_default_family(s.font_catalog.as_deref(), spec.require_monospace)
+        .unwrap_or(if spec.require_monospace {
+            "System monospace"
+        } else {
+            "System default"
         })
 }
 
@@ -328,6 +343,8 @@ fn family_combobox(s: &AppState, spec: &FontRowSpec, p: Palette, overlays: &mut 
     };
     let apply = spec.apply_family;
     let slot = spec.slot;
+    let require_mono = spec.require_monospace;
+    let catalog_arc = s.font_catalog.clone();
     let base_style = (spec.style)();
     let k = theme::kit(&p);
     let combo = Combobox::new(
@@ -349,15 +366,35 @@ fn family_combobox(s: &AppState, spec: &FontRowSpec, p: Palette, overlays: &mut 
     .show_check(true)
     .render_option(move |option, _selected| {
         let family = Family::try_intern(&option.label).unwrap_or(Family::Sans);
-        text_el(option.label.clone())
-            .font(TextStyle {
-                family,
-                ..base_style
-            })
-            .color(p.fg)
-            .truncate()
+        let mut el = row().w_full().gap(8.0).items_center().child(
+            text_el(option.label.clone())
+                .font(TextStyle {
+                    family,
+                    ..base_style
+                })
+                .color(p.fg)
+                .truncate(),
+        );
+        // 上游 `FontFamilyPicker` 默认项右侧的 `default` 小字徽标。
+        if option.id.is_empty() {
+            el = el.child(
+                text_el("default".to_owned())
+                    .font(theme::ui_font(type_::LABEL, false))
+                    .color(p.icon_muted),
+            );
+        }
+        el
     })
     .on_choose(move |s: &mut AppState, id: &str, _tx: &mut Tx| {
+        // 上游 `FontFamilyPicker::handlePick`：非等宽字体弹 toast 拒绝并保留原值。
+        if require_mono
+            && !id.is_empty()
+            && !catalog_arc.as_deref().is_some_and(|c| c.is_monospace(id))
+        {
+            s.typography_font_error = Some(id.to_owned());
+            return;
+        }
+        s.typography_font_error = None;
         (apply)(s, id.to_owned());
         s.font_drafts[slot].adopt(id);
         persist_ui(s);
@@ -380,15 +417,7 @@ pub(crate) fn font_family_row(
         FontFamilySlot::Terminal => terminal_spec(),
     };
     let saved = (spec.family)(s).to_owned();
-    let default_label = super::font_picker::resolve_default_family(
-        s.font_catalog.as_deref(),
-        spec.require_monospace,
-    )
-    .unwrap_or(if spec.require_monospace {
-        "System monospace"
-    } else {
-        "System default"
-    });
+    let default_label = default_family_label(s, &spec);
     let use_combobox = s
         .font_catalog
         .as_deref()
@@ -396,7 +425,7 @@ pub(crate) fn font_family_row(
     let family_control = if use_combobox {
         family_combobox(s, &spec, p, overlays)
     } else {
-        family_text_input(s, &spec, p)
+        family_text_input(s, &spec, p, default_label)
     };
     let control = row()
         .gap(8.0)
@@ -440,18 +469,6 @@ fn preview_box(p: Palette, lines: Vec<El>) -> El {
         .children(lines)
 }
 
-fn interface_preview(s: &AppState, p: Palette) -> El {
-    preview_box(
-        p,
-        vec![preview_line(
-            "The quick brown fox jumps over the lazy dog. 0123456789",
-            s.interface_font_size as f32,
-            theme::ui_font(type_::BODY, false),
-            p.fg,
-        )],
-    )
-}
-
 /// 上游 `SettingsFontPreviews.tsx` `PROMPT_PREVIEW_TEXT`。
 const PROMPT_PREVIEW_TEXT: &str = "Use $frontend-design to fix the flaky test in [surface.test.ts](apps/web/src/terminal/ghostty/surface.test.ts) and align the header with [SettingsPanels.tsx](apps/web/src/components/settings/SettingsPanels.tsx) before shipping.";
 
@@ -461,21 +478,17 @@ const DIFF_PREVIEW_PATCH: &str = "diff --git a/src/formatUser.ts b/src/formatUse
 /// 上游 `SettingsFontPreviews.tsx` `TERMINAL_PREVIEW_TRANSCRIPT`（去除 ANSI 转义后的可见文本）。
 const TERMINAL_PREVIEW_TEXT: &str = "→ t3code git:(main) ✗ vpr dev\n\n  VITE v7.1.1  ready in 1.24s\n\n  →  Local:    http://127.0.0.1:5173/\n  →  Network:  http://192.168.1.24:5173/\n\n  ✓ 85 passed   △ 2 warnings   ✗ 0 failed\n\n  READY watching for changes, press q to quit\n\n→ t3code git:(main) ✗ ";
 
-fn prompt_preview(s: &AppState, p: Palette) -> El {
-    let advanced = s.typography_advanced_open || s.separate_fonts;
-    let size = if advanced {
-        s.font_size_prompt
-    } else {
-        s.interface_font_size
-    } as f32;
-    let style = if advanced {
-        theme::ui_font_slot(type_::BODY, theme::FontSlot::Prompt)
-    } else {
-        theme::ui_font(type_::BODY, false)
-    };
+fn prompt_preview(p: Palette) -> El {
+    // 简单模式下 `--font-size-prompt` = `var(--text-sm)` = 14px，
+    // composer 字体回退 `var(--font-sans)`。
     preview_box(
         p,
-        vec![preview_line(PROMPT_PREVIEW_TEXT, size, style, p.fg)],
+        vec![preview_line(
+            PROMPT_PREVIEW_TEXT,
+            14.0,
+            theme::ui_font(type_::BODY, false),
+            p.fg,
+        )],
     )
 }
 
@@ -501,17 +514,10 @@ fn code_preview(s: &AppState, p: Palette) -> El {
 }
 
 fn terminal_preview(s: &AppState, p: Palette) -> El {
-    let advanced = s.typography_advanced_open || s.separate_fonts;
-    let size = if advanced {
-        s.font_size_terminal
-    } else {
-        s.font_size_code
-    } as f32;
-    let style = if advanced {
-        theme::ui_font_slot(type_::BODY, theme::FontSlot::Terminal)
-    } else {
-        theme::ui_font(type_::BODY, true)
-    };
+    // 简单模式：`resolveTerminalFontPreference / SizePreference({ advanced: false })`
+    // 均取 code 的字体与字号。
+    let size = s.font_size_code as f32;
+    let style = theme::code_font_style(type_::BODY, s.font_size_code);
     preview_box(
         p,
         TERMINAL_PREVIEW_TEXT
@@ -562,29 +568,17 @@ pub(crate) fn reveal_advanced_for_search(s: &mut AppState) {
 pub(crate) fn section(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
     let k = theme::kit(&p);
     let mut rows = Vec::new();
-    if s.typography_advanced_open || s.separate_fonts {
-        // 上游 `FontSettingsGroup`：Interface / Prompt / Code / Terminal 四行。
-        rows.push(row_with_preview(
-            font_family_row(s, FontFamilySlot::Interface, p, overlays),
-            interface_preview(s, p),
-        ));
-        rows.push(row_with_preview(
-            font_family_row(s, FontFamilySlot::Prompt, p, overlays),
-            prompt_preview(s, p),
-        ));
-        rows.push(row_with_preview(
-            font_family_row(s, FontFamilySlot::Code, p, overlays),
-            code_preview(s, p),
-        ));
-        rows.push(row_with_preview(
-            font_family_row(s, FontFamilySlot::Terminal, p, overlays),
-            terminal_preview(s, p),
-        ));
+    if s.separate_fonts {
+        // 上游 `FontSettingsGroup`：四行，无预览。
+        rows.push(font_family_row(s, FontFamilySlot::Interface, p, overlays));
+        rows.push(font_family_row(s, FontFamilySlot::Prompt, p, overlays));
+        rows.push(font_family_row(s, FontFamilySlot::Code, p, overlays));
+        rows.push(font_family_row(s, FontFamilySlot::Terminal, p, overlays));
     } else {
-        // 上游 `SimpleFontRows`：Interface font + Monospace font 两行。
+        // 上游 `SimpleFontRows`：Interface + Monospace 两行，附三张独立预览卡片。
         rows.push(row_with_preview(
             font_family_row(s, FontFamilySlot::Interface, p, overlays),
-            prompt_preview(s, p),
+            prompt_preview(p),
         ));
         rows.push(row_with_preview(
             font_family_row(s, FontFamilySlot::Monospace, p, overlays),
@@ -597,7 +591,7 @@ pub(crate) fn section(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
     }
     rows.push(settings_row_with_reset(
         "typography-word-wrap",
-        "Word wrap",
+        "",
         "Wrap long lines in code blocks, diffs, and file previews by default.",
         Switch::new(s.word_wrap)
             .key("typography-word-wrap-switch")
@@ -620,30 +614,25 @@ pub(crate) fn section(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
     ));
     // 上游 `AdvancedSettings`：Separate fonts + FontSmoothing(macOS only)，默认折叠。
     let advanced_body = if s.typography_advanced_open {
-        let body = col().w_full().child(settings_row_with_reset(
+        let body = col().w_full().child(crate::settings::settings_row_with_title_actions(
             "typography-separate-fonts",
-            "Separate fonts",
+            "",
             "Set the prompt, code, and terminal fonts separately instead of one monospace font.",
-            Switch::new(s.typography_advanced_open)
-                .key("typography-separate-fonts-switch")
-                .label("Separate fonts")
-                .hide_label()
-                .control_size(ControlSize::Small)
-                .track_on_color(p.action)
-                .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
-                    s.separate_fonts = !s.separate_fonts;
-                    s.typography_advanced_open = s.separate_fonts;
-                    persist_ui(s);
-                })
-                .build(&k),
-            !s.separate_fonts,
-            "Reset separate fonts to default",
+            Vec::new(),
+            Some(
+                Switch::new(s.separate_fonts)
+                    .key("typography-separate-fonts-switch")
+                    .label("Separate fonts")
+                    .hide_label()
+                    .control_size(ControlSize::Small)
+                    .track_on_color(p.action)
+                    .on_toggle_tx(|s: &mut AppState, _: &mut Tx| {
+                        s.separate_fonts = !s.separate_fonts;
+                        persist_ui(s);
+                    })
+                    .build(&k),
+            ),
             p,
-            |s: &mut AppState, _: &mut Tx| {
-                s.separate_fonts = false;
-                s.typography_advanced_open = false;
-                persist_ui(s);
-            },
         ));
         #[cfg(target_os = "macos")]
         let body = body.child(settings_row_with_reset(
@@ -680,7 +669,6 @@ pub(crate) fn section(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
         p,
         |s: &mut AppState, _: &mut Tx| {
             s.typography_advanced_open = !s.typography_advanced_open;
-            s.separate_fonts = s.typography_advanced_open;
         },
         |s: &mut AppState, hovered: bool, tx: &mut Tx| {
             s.typography_advanced_hover = hovered;
@@ -688,6 +676,33 @@ pub(crate) fn section(s: &AppState, p: Palette, overlays: &mut Vec<El>) -> El {
         },
         advanced_body,
     ));
+    // 上游 `FontFamilyPicker::handlePick` 的非等宽错误 toast（行内 alert 呈现）。
+    if let Some(font) = &s.typography_font_error {
+        rows.push(
+            row()
+                .key("typography-font-error")
+                .w_full()
+                .px(16.0)
+                .py(8.0)
+                .gap(8.0)
+                .items_center()
+                .role("alert")
+                .child(
+                    text_el(format!("\"{font}\" isn't monospace"))
+                        .font(theme::ui_font(type_::BODY, false))
+                        .color(p.destructive),
+                )
+                .child(
+                    text_el(
+                        "Code and terminal need a fixed-width font, so the current font was kept."
+                            .to_owned(),
+                    )
+                    .font(theme::ui_font(type_::LABEL, false))
+                    .color(p.muted)
+                    .wrap(),
+                ),
+        );
+    }
     SettingsSection::new("appearance-typography-section", "Typography")
         .rows(rows)
         .build(&k)

@@ -154,6 +154,8 @@ pub struct AppState {
     pub(crate) font_catalog: Option<Arc<FontCatalog>>,
     /// 各字体槽位的 Combobox 态（枚举成功时展示 `FontFamilyPicker`）。
     pub(crate) font_picker_states: [rune_kit::ComboboxState; 5],
+    /// 选中非等宽字体时的错误提示（上游 `FontFamilyPicker` 的 stackedThreadToast）。
+    pub(crate) typography_font_error: Option<String>,
     pub(crate) word_wrap: bool,
     pub(crate) separate_fonts: bool,
     /// `fontSmoothing`：macOS 灰度字体平滑开关，默认 true（上游 `FontSmoothingRow`）。
@@ -507,6 +509,7 @@ fn state_from_prefs(
         font_drafts: std::array::from_fn(|_| FontDraft::default()),
         font_catalog: None,
         font_picker_states: std::array::from_fn(|_| rune_kit::ComboboxState::default()),
+        typography_font_error: None,
         word_wrap: prefs.word_wrap,
         separate_fonts: prefs.separate_fonts,
         font_smoothing: prefs.font_smoothing,

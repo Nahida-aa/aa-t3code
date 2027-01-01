@@ -129,6 +129,8 @@ proof_cases := " \
     appearance_light:appearance_light:--appearance-light \
     appearance_thread_details:appearance_thread_details:--appearance-thread-details \
     appearance_font_picker:appearance_font_picker:--appearance-font-picker \
+    appearance_advanced_fold:appearance_advanced_fold:--appearance-advanced-fold \
+    appearance_font_reject_nonmono:appearance_font_reject_nonmono:--appearance-font-reject-nonmono \
     general_display:general_display:--general-display \
     general_select:general_select:--general-select-open \
     settings_chat:settings_chat:--settings-chat \

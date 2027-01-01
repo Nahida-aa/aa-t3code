@@ -265,14 +265,19 @@ fn settings_row_inner(
     control: Option<El>,
     p: Palette,
 ) -> El {
-    let mut title_row = row().gap(6.0).items_center().child(
-        text(title.to_owned())
-            .font(theme::ui_font(type_::BODY, false))
-            .color(p.fg)
-            .wrap()
-            .selectable(true)
-            .selection_color(selection_color(p)),
-    );
+    // 上游 `SettingsRow` 的 `<h3 className="min-h-5">`：title 为空时仍占 20pt 行高，
+    // 用于 Word wrap / Separate fonts / Font smoothing 这类仅显示描述的设置行。
+    let mut title_row = row().gap(6.0).min_h(20.0).items_center();
+    if !title.is_empty() {
+        title_row = title_row.child(
+            text(title.to_owned())
+                .font(theme::ui_font(type_::BODY, false))
+                .color(p.fg)
+                .wrap()
+                .selectable(true)
+                .selection_color(selection_color(p)),
+        );
+    }
     for action in title_actions {
         title_row = title_row.child(action);
     }

@@ -13,7 +13,6 @@
 的边界但不绑定具体后端），承载终端网格/VT 状态、键盘编码、链接提取与渲染后端，
 使 `t3_ui`、`settings` 认证终端、欢迎页等入口共用唯一视口实现；
 `t3_ui/src/terminal/` 为 Rune 共享视口，`t3_ui/src/chat/terminal/` 为 chat 内编排与行组件。
-空壳 crate 暂不加入 `Cargo.toml` workspace members，等真实内容落地后再加入。
 
 **VT 后端已定**：采用 opencode 方案 —— 原生 `libghostty-vt` v1.4.0 静态 C 库 + 受控 FFI，
 Rune `canvas()` 逐 cell 渲染；与 t3code server 的 `terminalSequenceStateAfter`
@@ -56,10 +55,12 @@ Rune `canvas()` 逐 cell 渲染；与 t3code server 的 `terminalSequenceStateAf
 
 ### 3. 渲染后端（`crates/t3_terminal`，方案已定：opencode / `libghostty-vt`）
 
-- [ ] `build.rs`：SHA256 校验获取 `libghostty-vt` v1.4.0（`83fb95624b`）并构建/定位静态库，
-      支持 `GHOSTTY_VT_LIB` 离线覆盖与机器级缓存（照搬 opencode `crates/terminal/build.rs` 策略）。
-- [ ] `VtCore` 安全封装：RAII handle、`!Send`/`!Sync`、VT 字节喂入、resize reflow、
-      快照与 cell 数据；unsafe 仅留在 `ffi_fns` / `ghostty` 模块，`t3_terminal` 以外禁止 unsafe。
+- [x] `build.rs`：命中 `libghostty-vt` v1.4.0（`83fb95624b`）机器缓存或 `GHOSTTY_VT_LIB` 离线覆盖，
+      记录冷构建所需的官方 tarball URL/SHA256 与 Zig 0.17.0（完整冷构建链见
+      [opencode-terminal-reference.md](./opencode-terminal-reference.md) §4）。
+- [x] `VtCore` 安全封装：RAII handle、`!Send`/`!Sync`、`feed` / `resize` / `reset` / `title` / `pwd` /
+      `cursor`；unsafe 仅留在 `ffi_fns` / `ghostty` 模块，`t3_terminal` 以外禁止 unsafe，含单测。
+- [ ] cell/row 渲染快照提取、键盘/鼠标编码、选择与链接命中、查找高亮、主题色同步。
 - [ ] 每个终端独立实例并在关闭时释放（WASM 内存不可收缩）。
 
 ### 4. UI（`crates/t3_ui`）

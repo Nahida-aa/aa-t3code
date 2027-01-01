@@ -1,0 +1,10 @@
+[package]
+name = "t3_terminal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "libghostty-vt terminal core for aa-t3code"
+build = "build.rs"
+
+[dependencies]

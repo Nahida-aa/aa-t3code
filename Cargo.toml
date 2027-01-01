@@ -8,6 +8,7 @@
 #   crates/t3_contracts/serde 类型：ServerConfig / ShellStreamItem / ThreadStreamItem 等
 #   crates/t3_shared/   全客户端共享的非 GUI 核心（默认纯逻辑；`fs` feature 提供宿主文件持久化，仅桌面/CLI 等启用）
 #   crates/t3_ui/       Rune GUI 共享状态/视图/组件（app、sidebar、chat、settings、theme 等）
+#   crates/t3_terminal/   libghostty-vt 终端网格/VT 核心（FFI 隔离在此 crate 内）
 #   跨项目通用 Rune 原语（图标、窗口按钮）在 aa_ui_rune（path 依赖）
 [workspace]
 resolver = "3"
@@ -18,6 +19,7 @@ members = [
     "crates/t3_contracts",
     "crates/t3_shared",
     "crates/t3_client",
+    "crates/t3_terminal",
     "crates/t3_ui",
 ]
 
@@ -32,6 +34,7 @@ t3_contracts = { path = "crates/t3_contracts" }
 t3_shared = { path = "crates/t3_shared" }
 t3_protocol = { path = "crates/t3_protocol" }
 t3_client = { path = "crates/t3_client" }
+t3_terminal = { path = "crates/t3_terminal" }
 t3_ui = { path = "crates/t3_ui" }
 
 # 与本地 rune 克隆 HEAD 保持同一 rev（aa-audio-edit 仍为旧 rev，跟进时再对齐）。

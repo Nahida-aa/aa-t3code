@@ -1036,8 +1036,10 @@ mod tests {
                 "n",
                 7,
                 TurnItem::Notification {
-                    title: "T".into(),
-                    body: "B".into(),
+                    summary: "S".into(),
+                    detail: Some("B".into()),
+                    title: Some("T".into()),
+                    body: None,
                 },
             ),
             projected(

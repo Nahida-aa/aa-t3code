@@ -348,10 +348,16 @@ pub enum TurnItem {
     },
     #[serde(rename = "notification")]
     Notification {
+        /// 上游 `OrchestrationV2Notification.summary`（orchestrationV2.ts:1817）。
         #[serde(default)]
-        title: String,
+        summary: String,
         #[serde(default)]
-        body: String,
+        detail: Option<String>,
+        /// 旧版 `title`/`body` 字段（生产 server 会带 `title: null`）。
+        #[serde(default)]
+        title: Option<String>,
+        #[serde(default)]
+        body: Option<String>,
     },
     #[serde(rename = "system_notice")]
     SystemNotice {
@@ -393,15 +399,16 @@ impl TurnItem {
 
     pub fn body(&self) -> &str {
         match self {
-            Self::UserMessage { text }
+            Self::UserMessage { text, .. }
             | Self::AssistantMessage { text, .. }
             | Self::Reasoning { text, .. }
             | Self::ProposedPlan { markdown: text, .. } => text.as_str(),
             Self::FileChange { file_name, .. } => file_name.as_str(),
             Self::CommandExecution { input } => input.as_str(),
-            Self::Notification { body, .. } | Self::SystemNotice { message: body, .. } => {
-                body.as_str()
+            Self::Notification { detail, body, .. } => {
+                detail.as_deref().or(body.as_deref()).unwrap_or("")
             }
+            Self::SystemNotice { message: body, .. } => body.as_str(),
             Self::Error {
                 title,
                 message,
@@ -486,11 +493,27 @@ impl TurnItem {
                     format!("```sh\n{input}\n```")
                 }
             }
-            Self::Notification { title, body } => {
-                if title.trim().is_empty() {
-                    body.clone()
-                } else {
-                    format!("**{title}**\n\n{body}")
+            Self::Notification {
+                summary,
+                detail,
+                title,
+                body,
+            } => {
+                let heading = title
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .or_else(|| (!summary.trim().is_empty()).then_some(summary.as_str()));
+                let text = detail
+                    .as_deref()
+                    .or(body.as_deref())
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or("");
+                match heading {
+                    Some(heading) if !text.is_empty() => {
+                        format!("**{heading}**\n\n{text}")
+                    }
+                    Some(heading) => format!("**{heading}**"),
+                    None => text.to_owned(),
                 }
             }
             Self::SystemNotice { message, .. } => message.clone(),
@@ -681,6 +704,40 @@ mod tests {
     }
 
     #[test]
+    fn notification_turn_item_with_null_title_decodes() {
+        let item: ThreadStreamItem = serde_json::from_value(serde_json::json!({
+            "kind": "snapshot",
+            "snapshotSequence": 123,
+            "projection": {
+                "visibleTurnItems": [{
+                    "position": 1,
+                    "visibility": "visible",
+                    "sourceItemId": "n1",
+                    "item": {
+                        "type": "notification",
+                        "title": null,
+                        "summary": "Command finished",
+                        "detail": "cargo check",
+                        "outcome": "completed",
+                        "source": {"kind": "background_command"}
+                    }
+                }]
+            }
+        }))
+        .unwrap();
+        let ThreadStreamItem::Snapshot { projection, .. } = item else {
+            panic!("expected snapshot");
+        };
+        assert_eq!(projection.visible_turn_items.len(), 1);
+        assert_eq!(projection.visible_turn_items[0].item.body(), "cargo check");
+        assert!(
+            projection.visible_turn_items[0]
+                .item
+                .markdown()
+                .contains("Command finished")
+        );
+    }
+
     fn turn_item_markdown_renders_diff_and_rich_cards() {
         let diff: TurnItem = serde_json::from_value(serde_json::json!({
             "type": "file_change",

@@ -1447,8 +1447,10 @@ fn scene_timeline_demo(s: &mut AppState) {
         push(
             "demo-notice",
             TurnItem::Notification {
-                title: "Notice".into(),
-                body: "时间线示例通知".into(),
+                summary: "Notice".into(),
+                detail: Some("时间线示例通知".into()),
+                title: Some("Notice".into()),
+                body: None,
             },
         );
         push(

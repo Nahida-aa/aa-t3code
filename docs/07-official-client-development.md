@@ -1794,3 +1794,21 @@
       均按精确 `(instanceId, model)` 解析（对齐上游
       `ModelPickerContent.handleModelClick` → `onInstanceModelChange(instanceId, model)`）。
       新增 `composer_model_picker_opencode` proof 与 `resolve_override_label` 单测。
+
+- [x] MessagesTimeline 用户消息附件 chip 与 steer 标签（2027-01-01）：
+      `TurnItem::UserMessage` 补 `attachments: Vec<ChatAttachment>` 与
+      `input_intent`，新增 `ChatAttachment`（image / file / other）与
+      `TurnItem::user_message` 构造器；`t3_shared::timeline` 新增
+      `format_attachment_size`、`lone_image_frame_size`、
+      `attachment_chip_label`、`is_steer_intent`、`continues_steer` 与单测。
+      `chat/timeline.rs` 渲染 Steer 标签及图片/文件/未知附件 chip。
+      新增 `--scene timeline-attachments` + `--timeline-attachments` proof。
+
+- [x] 生产线程会话加载慢/停在空草稿修复（2027-01-01）：
+      点击 3773 上含 1049 条 `visibleTurnItems` 的大线程时，`subscribeThread` 的
+      5 MB 快照里有 2 条 `notification` 带 `"title": null`；我方
+      `TurnItem::Notification { title: String, body: String }` 解码失败，整份快照
+      被当成 `ThreadStreamItem::Other` 丢弃，导致时间线长时间为空（直到后续增量
+      或重试才出现）。按上游 `orchestrationV2.ts:1813` 改为 `summary` + 可选
+      `detail` / `title` / `body`，`body()` 与 `markdown()` 同步兼容旧字段，
+      新增 `title: null` 回归单测。3773 实测点击该线程 3s 即渲染完整会话。

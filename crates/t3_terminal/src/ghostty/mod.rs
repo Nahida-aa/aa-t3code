@@ -6,9 +6,18 @@ use std::ffi::c_void;
 use std::ptr::NonNull;
 
 use crate::ffi::{
-    GHOSTTY_OUT_OF_SPACE, GHOSTTY_SUCCESS, GhosttyAllocator, GhosttyBuffer, GhosttyCell,
-    GhosttyColorRgb, GhosttyRenderStateColors, GhosttyRenderStateCursor, GhosttyResult, GhosttyRow,
-    GhosttyString, GhosttyStyle, GhosttyTerminal,
+    GHOSTTY_KEY_ACTION_PRESS, GHOSTTY_KEY_ACTION_RELEASE, GHOSTTY_KEY_ACTION_REPEAT,
+    GHOSTTY_KEY_ENCODER_OPT_MACOS_OPTION_AS_ALT, GHOSTTY_MODS_ALT, GHOSTTY_MODS_CTRL,
+    GHOSTTY_MODS_SHIFT, GHOSTTY_MODS_SUPER, GHOSTTY_MOUSE_ACTION_MOTION,
+    GHOSTTY_MOUSE_ACTION_PRESS, GHOSTTY_MOUSE_ACTION_RELEASE, GHOSTTY_MOUSE_BUTTON_FIVE,
+    GHOSTTY_MOUSE_BUTTON_FOUR, GHOSTTY_MOUSE_BUTTON_LEFT, GHOSTTY_MOUSE_BUTTON_MIDDLE,
+    GHOSTTY_MOUSE_BUTTON_RIGHT, GHOSTTY_MOUSE_BUTTON_SEVEN, GHOSTTY_MOUSE_BUTTON_SIX,
+    GHOSTTY_MOUSE_ENCODER_OPT_ANY_BUTTON_PRESSED, GHOSTTY_MOUSE_ENCODER_OPT_SIZE,
+    GHOSTTY_MOUSE_ENCODER_OPT_TRACK_LAST_CELL, GHOSTTY_OPTION_AS_ALT_TRUE, GHOSTTY_OUT_OF_SPACE,
+    GHOSTTY_SUCCESS, GhosttyAllocator, GhosttyBuffer, GhosttyCell, GhosttyColorRgb, GhosttyKey,
+    GhosttyMods, GhosttyMouseEncoderSize, GhosttyMousePosition, GhosttyRenderStateColors,
+    GhosttyRenderStateCursor, GhosttyResult, GhosttyRow, GhosttyString, GhosttyStyle,
+    GhosttyTerminal,
 };
 use crate::ffi_fns;
 
@@ -377,4 +386,253 @@ pub(crate) fn read_style(scratch: &RenderScratch) -> GhosttyStyle {
         &mut style,
     );
     style
+}
+
+/// Reusable key + mouse encoders owned by one `VtCore`; field order is child-before-parent.
+pub(crate) struct InputEncoders {
+    key_event: OwnedRaw,
+    key_encoder: OwnedRaw,
+    mouse_event: OwnedRaw,
+    mouse_encoder: OwnedRaw,
+    mouse_cfg: Option<(GhosttyMods, u16, u16, u32, u32)>,
+}
+
+const VALID_MODS: GhosttyMods =
+    GHOSTTY_MODS_SHIFT | GHOSTTY_MODS_CTRL | GHOSTTY_MODS_ALT | GHOSTTY_MODS_SUPER;
+const MAX_MOUSE_PX: f32 = 2_147_483_520.0;
+const MOUSE_MODES: [i32; 8] = [9, 1000, 1002, 1003, 1005, 1006, 1015, 1016];
+
+fn sanitize_px(v: f32) -> f32 {
+    if v.is_finite() {
+        v.clamp(0.0, MAX_MOUSE_PX)
+    } else {
+        0.0
+    }
+}
+
+impl InputEncoders {
+    pub(crate) fn new() -> Result<Self, String> {
+        let key_encoder = OwnedRaw::alloc(
+            ffi_fns::ghostty_key_encoder_new,
+            ffi_fns::ghostty_key_encoder_free,
+            "key_encoder_new",
+        )?;
+        let key_event = OwnedRaw::alloc(
+            ffi_fns::ghostty_key_event_new,
+            ffi_fns::ghostty_key_event_free,
+            "key_event_new",
+        )?;
+        let mouse_encoder = OwnedRaw::alloc(
+            ffi_fns::ghostty_mouse_encoder_new,
+            ffi_fns::ghostty_mouse_encoder_free,
+            "mouse_encoder_new",
+        )?;
+        let mouse_event = OwnedRaw::alloc(
+            ffi_fns::ghostty_mouse_event_new,
+            ffi_fns::ghostty_mouse_event_free,
+            "mouse_event_new",
+        )?;
+        let track_last_cell: u8 = 1;
+        // SAFETY: `mouse_encoder` is live and `track_last_cell` is a C99 _Bool byte.
+        unsafe {
+            ffi_fns::ghostty_mouse_encoder_setopt(
+                mouse_encoder.as_ptr(),
+                GHOSTTY_MOUSE_ENCODER_OPT_TRACK_LAST_CELL,
+                (&track_last_cell as *const u8).cast(),
+            );
+        }
+        Ok(Self {
+            key_event,
+            key_encoder,
+            mouse_event,
+            mouse_encoder,
+            mouse_cfg: None,
+        })
+    }
+
+    pub(crate) fn encode_key(
+        &mut self,
+        term: &OwnedTerminal,
+        action: crate::KeyAction,
+        key: GhosttyKey,
+        mods: GhosttyMods,
+        utf8: &str,
+        unshifted: Option<char>,
+    ) -> Vec<u8> {
+        let action = match action {
+            crate::KeyAction::Release => GHOSTTY_KEY_ACTION_RELEASE,
+            crate::KeyAction::Press => GHOSTTY_KEY_ACTION_PRESS,
+            crate::KeyAction::Repeat => GHOSTTY_KEY_ACTION_REPEAT,
+        };
+        let mods = mods & VALID_MODS;
+        let bytes = utf8.as_bytes();
+        let unshifted_codepoint = unshifted.map_or(0, u32::from);
+        let mut buf = [0u8; 128];
+        let mut written = 0usize;
+        let enc = self.key_encoder.as_ptr();
+        let ev = self.key_event.as_ptr();
+        // SAFETY: enc/ev/term are live handles; `&mut self` serializes access; `bytes` outlives
+        // the encode call and we clear the borrowed pointer afterwards so the reusable event
+        // never retains a dangling pointer.
+        let rc = unsafe {
+            ffi_fns::ghostty_key_encoder_setopt_from_terminal(enc, term.as_ptr());
+            let opt_alt = GHOSTTY_OPTION_AS_ALT_TRUE;
+            ffi_fns::ghostty_key_encoder_setopt(
+                enc,
+                GHOSTTY_KEY_ENCODER_OPT_MACOS_OPTION_AS_ALT,
+                (&opt_alt as *const i32).cast(),
+            );
+            ffi_fns::ghostty_key_event_set_action(ev, action);
+            ffi_fns::ghostty_key_event_set_key(ev, key);
+            ffi_fns::ghostty_key_event_set_mods(ev, mods);
+            ffi_fns::ghostty_key_event_set_consumed_mods(ev, 0);
+            ffi_fns::ghostty_key_event_set_composing(ev, false);
+            if bytes.is_empty() {
+                ffi_fns::ghostty_key_event_set_utf8(ev, std::ptr::null(), 0);
+            } else {
+                ffi_fns::ghostty_key_event_set_utf8(
+                    ev,
+                    bytes.as_ptr().cast::<std::ffi::c_char>(),
+                    bytes.len(),
+                );
+            }
+            ffi_fns::ghostty_key_event_set_unshifted_codepoint(ev, unshifted_codepoint);
+            let rc = ffi_fns::ghostty_key_encoder_encode(
+                enc,
+                ev,
+                buf.as_mut_ptr().cast::<std::ffi::c_char>(),
+                buf.len(),
+                &mut written,
+            );
+            ffi_fns::ghostty_key_event_set_utf8(ev, std::ptr::null(), 0);
+            rc
+        };
+        if rc == GHOSTTY_SUCCESS && written > 0 && written <= buf.len() {
+            buf[..written].to_vec()
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub(crate) fn encode_mouse(
+        &mut self,
+        term: &OwnedTerminal,
+        params: crate::MouseParams,
+    ) -> Vec<u8> {
+        let cell_w = params.cell_width.max(1);
+        let cell_h = params.cell_height.max(1);
+        let mode_mask = mouse_mode_mask(term);
+        let cfg = (mode_mask, params.columns, params.rows, cell_w, cell_h);
+        let cfg_changed = self.mouse_cfg != Some(cfg);
+        let action = match params.action {
+            crate::MouseAction::Press => GHOSTTY_MOUSE_ACTION_PRESS,
+            crate::MouseAction::Release => GHOSTTY_MOUSE_ACTION_RELEASE,
+            crate::MouseAction::Move => GHOSTTY_MOUSE_ACTION_MOTION,
+        };
+        let button = params.button.map(|b| match b {
+            crate::MouseButton::Left => GHOSTTY_MOUSE_BUTTON_LEFT,
+            crate::MouseButton::Right => GHOSTTY_MOUSE_BUTTON_RIGHT,
+            crate::MouseButton::Middle => GHOSTTY_MOUSE_BUTTON_MIDDLE,
+            crate::MouseButton::WheelUp => GHOSTTY_MOUSE_BUTTON_FOUR,
+            crate::MouseButton::WheelDown => GHOSTTY_MOUSE_BUTTON_FIVE,
+            crate::MouseButton::WheelLeft => GHOSTTY_MOUSE_BUTTON_SIX,
+            crate::MouseButton::WheelRight => GHOSTTY_MOUSE_BUTTON_SEVEN,
+        });
+        let any_pressed: u8 = u8::from(
+            matches!(
+                params.action,
+                crate::MouseAction::Press | crate::MouseAction::Move
+            ) && matches!(
+                params.button,
+                Some(
+                    crate::MouseButton::Left
+                        | crate::MouseButton::Right
+                        | crate::MouseButton::Middle
+                )
+            ),
+        );
+        let mods = params.mods & VALID_MODS;
+        let position = GhosttyMousePosition {
+            x: sanitize_px(params.x_px),
+            y: sanitize_px(params.y_px),
+        };
+        let mut buf = [0u8; 64];
+        let mut written = 0usize;
+        let enc = self.mouse_encoder.as_ptr();
+        let ev = self.mouse_event.as_ptr();
+        // SAFETY: enc/ev/term are live handles; `&mut self` serializes access; all scalars come
+        // from closed Rust types; `size` has `size` initialized and non-zero cell dimensions.
+        let rc = unsafe {
+            if cfg_changed {
+                let size = GhosttyMouseEncoderSize {
+                    size: std::mem::size_of::<GhosttyMouseEncoderSize>(),
+                    screen_width: u32::from(params.columns).saturating_mul(cell_w),
+                    screen_height: u32::from(params.rows).saturating_mul(cell_h),
+                    cell_width: cell_w,
+                    cell_height: cell_h,
+                    padding_top: 0,
+                    padding_bottom: 0,
+                    padding_right: 0,
+                    padding_left: 0,
+                };
+                ffi_fns::ghostty_mouse_encoder_setopt_from_terminal(enc, term.as_ptr());
+                ffi_fns::ghostty_mouse_encoder_setopt(
+                    enc,
+                    GHOSTTY_MOUSE_ENCODER_OPT_SIZE,
+                    (&size as *const GhosttyMouseEncoderSize).cast(),
+                );
+                self.mouse_cfg = Some(cfg);
+            }
+            ffi_fns::ghostty_mouse_encoder_setopt(
+                enc,
+                GHOSTTY_MOUSE_ENCODER_OPT_ANY_BUTTON_PRESSED,
+                (&any_pressed as *const u8).cast(),
+            );
+            ffi_fns::ghostty_mouse_event_set_action(ev, action);
+            match button {
+                Some(b) => ffi_fns::ghostty_mouse_event_set_button(ev, b),
+                None => ffi_fns::ghostty_mouse_event_clear_button(ev),
+            }
+            ffi_fns::ghostty_mouse_event_set_mods(ev, mods);
+            ffi_fns::ghostty_mouse_event_set_position(ev, position);
+            let rc = ffi_fns::ghostty_mouse_encoder_encode(
+                enc,
+                ev,
+                buf.as_mut_ptr().cast::<std::ffi::c_char>(),
+                buf.len(),
+                &mut written,
+            );
+            if matches!(
+                params.action,
+                crate::MouseAction::Press | crate::MouseAction::Release
+            ) {
+                ffi_fns::ghostty_mouse_encoder_reset(enc);
+            }
+            rc
+        };
+        if rc == GHOSTTY_SUCCESS && written > 0 && written <= buf.len() {
+            buf[..written].to_vec()
+        } else {
+            Vec::new()
+        }
+    }
+}
+
+fn mouse_mode_mask(term: &OwnedTerminal) -> GhosttyMods {
+    let mut mask: GhosttyMods = 0;
+    for (i, mode) in MOUSE_MODES.iter().enumerate() {
+        let value: u16 = 0;
+        let query = crate::ffi::ghostty_mode_new(*mode as u16, false);
+        if term
+            .get(
+                crate::ffi::GHOSTTY_TERMINAL_DATA_MODE,
+                (&mut (query, value) as *mut (u16, u16)).cast(),
+            )
+            .is_ok()
+            && value != 0
+        {
+            mask |= 1 << i;
+        }
+    }
+    mask
 }

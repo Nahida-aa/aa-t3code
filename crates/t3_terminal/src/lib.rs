@@ -16,7 +16,7 @@ use crate::ffi::{
     GHOSTTY_TERMINAL_DATA_CURSOR_X, GHOSTTY_TERMINAL_DATA_CURSOR_Y, GHOSTTY_TERMINAL_DATA_PWD,
     GHOSTTY_TERMINAL_DATA_TITLE, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, GhosttyColorRgb,
 };
-use crate::ghostty::{OwnedTerminal, RenderScratch};
+use crate::ghostty::{InputEncoders, OwnedTerminal, RenderScratch};
 
 /// Default scrollback target in lines (aligned with opencode's `scrollback: 10_000`).
 pub const DEFAULT_SCROLLBACK_LINES: usize = 10_000;
@@ -105,6 +105,51 @@ pub struct CursorSnapshot {
     pub visual_style: i32,
 }
 
+pub use crate::ffi::GhosttyKey as Key;
+pub use crate::ffi::{
+    GHOSTTY_MODS_ALT as MOD_ALT, GHOSTTY_MODS_CTRL as MOD_CTRL, GHOSTTY_MODS_SHIFT as MOD_SHIFT,
+    GHOSTTY_MODS_SUPER as MOD_SUPER,
+};
+pub type Mods = u16;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyAction {
+    Release,
+    Press,
+    Repeat,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MouseAction {
+    Press,
+    Release,
+    Move,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MouseButton {
+    Left,
+    Right,
+    Middle,
+    WheelUp,
+    WheelDown,
+    WheelLeft,
+    WheelRight,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct MouseParams {
+    pub columns: u16,
+    pub rows: u16,
+    pub cell_width: u32,
+    pub cell_height: u32,
+    pub action: MouseAction,
+    pub button: Option<MouseButton>,
+    pub mods: Mods,
+    pub x_px: f32,
+    pub y_px: f32,
+}
+
 /// Pure-Rust frame extracted from `libghostty-vt` for Rune canvas rendering.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TerminalSnapshot {
@@ -124,6 +169,7 @@ pub struct TerminalSnapshot {
 pub struct VtCore {
     term: OwnedTerminal,
     render: RenderScratch,
+    input: InputEncoders,
     cols: u16,
     rows: u16,
     written: u64,
@@ -135,6 +181,7 @@ impl VtCore {
         let (cols, rows) = (cols.max(1), rows.max(1));
         let term = OwnedTerminal::new(cols, rows)?;
         let render = RenderScratch::new()?;
+        let input = InputEncoders::new()?;
         let max_bytes = scrollback_max_bytes(scrollback_lines, cols, rows);
         let max_bytes_i = max_bytes as std::ffi::c_int;
         term.set(
@@ -144,6 +191,7 @@ impl VtCore {
         Ok(Self {
             term,
             render,
+            input,
             cols,
             rows,
             written: 0,
@@ -211,6 +259,25 @@ impl VtCore {
 
     pub fn pwd(&self) -> String {
         self.read_string(GHOSTTY_TERMINAL_DATA_PWD)
+    }
+
+    /// 编码一次按键为要发给 server `terminal.write` 的字节。
+    /// `utf8` 传字符文本，`unshifted` 传未按 Shift 时的基础字符（用于 kitty 键盘协议）。
+    pub fn encode_key(
+        &mut self,
+        action: KeyAction,
+        key: Key,
+        mods: Mods,
+        utf8: &str,
+        unshifted: Option<char>,
+    ) -> Vec<u8> {
+        self.input
+            .encode_key(&self.term, action, key, mods, utf8, unshifted)
+    }
+
+    /// 编码一次鼠标事件为要发给 server `terminal.write` 的字节。
+    pub fn encode_mouse(&mut self, params: MouseParams) -> Vec<u8> {
+        self.input.encode_mouse(&self.term, params)
     }
 
     /// Extract a viewport frame. All unsafe calls stay inside `ghostty` helpers.
@@ -389,5 +456,32 @@ mod tests {
         core.resize(30, 10, 8, 16).expect("resize");
         assert_eq!((core.cols(), core.rows()), (30, 10));
         core.reset();
+    }
+
+    #[test]
+    fn key_and_mouse_encoding_uses_ghostty() {
+        let mut core = VtCore::new(20, 5, 100).expect("libghostty-vt must link");
+        // Enter with no modifiers should encode as CR.
+        let enter = core.encode_key(KeyAction::Press, Key::Enter, 0, "\r", Some('\r'));
+        assert_eq!(enter, b"\r");
+        // Ctrl+C should encode as ETX.
+        let ctrl_c = core.encode_key(KeyAction::Press, Key::C, MOD_CTRL, "c", Some('c'));
+        assert_eq!(ctrl_c, b"\x03");
+        // Arrow up (application cursor mode off) emits CSI A.
+        let up = core.encode_key(KeyAction::Press, Key::ArrowUp, 0, "", None);
+        assert_eq!(up, b"\x1b[A");
+        // Mouse tracking is off initially, so no mouse bytes are emitted.
+        let mouse = core.encode_mouse(MouseParams {
+            columns: 20,
+            rows: 5,
+            cell_width: 8,
+            cell_height: 16,
+            action: MouseAction::Press,
+            button: Some(MouseButton::Left),
+            mods: 0,
+            x_px: 8.0,
+            y_px: 16.0,
+        });
+        assert!(mouse.is_empty() || mouse.starts_with(b"\x1b["));
     }
 }

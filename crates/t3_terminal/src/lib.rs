@@ -45,6 +45,12 @@ pub struct Rgb {
     pub b: u8,
 }
 
+impl Rgb {
+    pub const fn new(r: u8, g: u8, b: u8) -> Self {
+        Self { r, g, b }
+    }
+}
+
 impl From<GhosttyColorRgb> for Rgb {
     fn from(value: GhosttyColorRgb) -> Self {
         Self {
@@ -53,6 +59,25 @@ impl From<GhosttyColorRgb> for Rgb {
             b: value.b,
         }
     }
+}
+
+impl From<Rgb> for GhosttyColorRgb {
+    fn from(value: Rgb) -> Self {
+        Self {
+            r: value.r,
+            g: value.g,
+            b: value.b,
+        }
+    }
+}
+
+/// 终端主题色；前 16 项 ANSI 覆盖 xterm 默认表，其余 240 项保持 Ghostty 默认。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TerminalTheme {
+    pub fg: Rgb,
+    pub bg: Rgb,
+    pub cursor: Rgb,
+    pub ansi_base: [Rgb; 16],
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -222,6 +247,20 @@ impl VtCore {
 
     pub fn reset(&mut self) {
         self.term.reset();
+    }
+
+    /// 同步宿主主题色：默认前景/背景/光标与 16 色 ANSI 基底，其余 240 色沿用 Ghostty 默认表。
+    pub fn set_theme(&mut self, theme: &TerminalTheme) {
+        let mut palette = ghostty::default_palette();
+        for (slot, rgb) in theme.ansi_base.iter().enumerate() {
+            palette[slot] = (*rgb).into();
+        }
+        self.term.apply_theme_colors(
+            theme.fg.into(),
+            theme.bg.into(),
+            theme.cursor.into(),
+            &palette,
+        );
     }
 
     pub fn cols(&self) -> u16 {
@@ -483,5 +522,26 @@ mod tests {
             y_px: 16.0,
         });
         assert!(mouse.is_empty() || mouse.starts_with(b"\x1b["));
+    }
+
+    #[test]
+    fn set_theme_syncs_default_colors_and_ansi_palette() {
+        let mut core = VtCore::new(20, 5, 100).expect("libghostty-vt must link");
+        let mut ansi_base = [Rgb::new(0, 0, 0); 16];
+        ansi_base[1] = Rgb::new(0xaa, 0x11, 0x22);
+        core.set_theme(&TerminalTheme {
+            fg: Rgb::new(0x11, 0x22, 0x33),
+            bg: Rgb::new(0x44, 0x55, 0x66),
+            cursor: Rgb::new(0x77, 0x88, 0x99),
+            ansi_base,
+        });
+        core.feed(b"\x1b[31mred");
+        let snap = core.snapshot();
+        assert_eq!(snap.fg, Rgb::new(0x11, 0x22, 0x33));
+        assert_eq!(snap.bg, Rgb::new(0x44, 0x55, 0x66));
+        assert_eq!(snap.cursor_color, Rgb::new(0x77, 0x88, 0x99));
+        assert_eq!(snap.palette[1], Rgb::new(0xaa, 0x11, 0x22));
+        assert_eq!(snap.palette.len(), 256);
+        assert_eq!(snap.cells[0].cells[0].fg, Some(Rgb::new(0xaa, 0x11, 0x22)));
     }
 }

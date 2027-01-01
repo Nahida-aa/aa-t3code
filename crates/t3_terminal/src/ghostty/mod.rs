@@ -5,6 +5,7 @@
 use std::ffi::c_void;
 use std::ptr::NonNull;
 
+use crate::ffi;
 use crate::ffi::{
     GHOSTTY_KEY_ACTION_PRESS, GHOSTTY_KEY_ACTION_RELEASE, GHOSTTY_KEY_ACTION_REPEAT,
     GHOSTTY_KEY_ENCODER_OPT_MACOS_OPTION_AS_ALT, GHOSTTY_MODS_ALT, GHOSTTY_MODS_CTRL,
@@ -102,6 +103,32 @@ impl OwnedTerminal {
             return Err(format!("ghostty_terminal_get({data}) failed: {rc}"));
         }
         Ok(())
+    }
+
+    pub(crate) fn apply_theme_colors(
+        &self,
+        fg: GhosttyColorRgb,
+        bg: GhosttyColorRgb,
+        cursor: GhosttyColorRgb,
+        palette: &[GhosttyColorRgb; 256],
+    ) {
+        // `self.set` validates the live handle; each pointer matches its option's C type.
+        let _ = self.set(
+            ffi::GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND,
+            (&raw const fg).cast(),
+        );
+        let _ = self.set(
+            ffi::GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND,
+            (&raw const bg).cast(),
+        );
+        let _ = self.set(
+            ffi::GHOSTTY_TERMINAL_OPT_COLOR_CURSOR,
+            (&raw const cursor).cast(),
+        );
+        let _ = self.set(
+            ffi::GHOSTTY_TERMINAL_OPT_COLOR_PALETTE,
+            palette.as_ptr().cast(),
+        );
     }
 
     /// Borrowed string valid until the next mutating call on the terminal.
@@ -635,4 +662,12 @@ fn mouse_mode_mask(term: &OwnedTerminal) -> GhosttyMods {
         }
     }
     mask
+}
+
+/// xterm 默认 256 色调色板，由 `libghostty-vt` 填充；前 16 项可被主题覆盖。
+pub(crate) fn default_palette() -> [GhosttyColorRgb; 256] {
+    let mut palette = [GhosttyColorRgb::default(); 256];
+    // SAFETY: `palette` has 256 elements as required by `ghostty_color_palette_default`.
+    unsafe { ffi_fns::ghostty_color_palette_default(palette.as_mut_ptr()) };
+    palette
 }

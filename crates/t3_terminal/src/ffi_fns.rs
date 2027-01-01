@@ -35,6 +35,7 @@ unsafe extern "C" {
         out: *mut c_void,
     ) -> GhosttyResult;
     pub fn ghostty_terminal_vt_write(terminal: GhosttyTerminal, data: *const u8, len: usize);
+    pub fn ghostty_color_palette_default(out: *mut GhosttyColorRgb);
 
     pub fn ghostty_render_state_new(
         allocator: *const GhosttyAllocator,

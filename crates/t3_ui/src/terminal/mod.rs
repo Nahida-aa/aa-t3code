@@ -6,12 +6,53 @@
 //! 欢迎页与设置预览复用，保证唯一构造器。
 
 use rune::{Color, El, LineCap, Shape, Span, TextStyle, canvas, col, el, rich};
-use t3_terminal::{CellFlags, Rgb, TerminalSnapshot};
+use t3_shared::theme::Appearance;
+use t3_terminal::{CellFlags, Rgb, TerminalSnapshot, TerminalTheme};
+
+use crate::theme::Palette;
 
 const DEFAULT_FONT_SIZE: f32 = 12.0;
 const LINE_HEIGHT: f32 = 18.0;
 const CHAR_WIDTH: f32 = 7.2;
 const PADDING: f32 = 4.0;
+
+/// 上游 `ThreadTerminalDrawer.tsx` 的 `TERMINAL_PALETTES`；其余 240 色由 Ghostty 默认表提供。
+const ANSI_LIGHT: [u32; 16] = [
+    0x000000, 0xcd3131, 0x107c10, 0x949800, 0x0451a5, 0xbc05bc, 0x0598bc, 0x555555, 0x666666,
+    0xcd3131, 0x14ce14, 0xb5ba00, 0x0451a5, 0xbc05bc, 0x0598bc, 0xa5a5a5,
+];
+const ANSI_DARK: [u32; 16] = [
+    0x000000, 0xcd3131, 0x0dbc79, 0xe5e510, 0x2472c8, 0xbc3fbc, 0x11a8cd, 0xe5e5e5, 0x666666,
+    0xf14c4c, 0x23d18b, 0xf5f543, 0x3b8eea, 0xd670d6, 0x29b8db, 0xe5e5e5,
+];
+
+fn hex_rgb(hex: u32) -> Rgb {
+    Rgb::new(
+        ((hex >> 16) & 0xff) as u8,
+        ((hex >> 8) & 0xff) as u8,
+        (hex & 0xff) as u8,
+    )
+}
+
+fn color_rgb(c: Color) -> Rgb {
+    let enc = |v: f32| (rune::color::srgb_encode(v.clamp(0.0, 1.0)) * 255.0).round() as u8;
+    Rgb::new(enc(c.r), enc(c.g), enc(c.b))
+}
+
+/// 由宿主 UI 色板派生 `VtCore` 主题色（对齐上游 `terminalThemeFromInputs`：
+/// 终端背景/前景跟随抽屉背景/前景，光标取强调色，ANSI 16 色按深浅主题切换）。
+pub fn terminal_theme_for(palette: &Palette, appearance: Appearance) -> TerminalTheme {
+    let ansi = match appearance {
+        Appearance::Light => ANSI_LIGHT,
+        Appearance::Dark => ANSI_DARK,
+    };
+    TerminalTheme {
+        fg: color_rgb(palette.fg),
+        bg: color_rgb(palette.bg),
+        cursor: color_rgb(palette.accent),
+        ansi_base: ansi.map(hex_rgb),
+    }
+}
 
 fn to_color(rgb: Rgb) -> Color {
     Color::srgb_u8(rgb.r, rgb.g, rgb.b)

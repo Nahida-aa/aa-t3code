@@ -268,6 +268,19 @@ impl ThreadStreamItem {
     }
 }
 
+/// `GET /api/orchestration/threads/:threadId` 的响应（environmentHttp.ts:762，
+/// `OrchestrationV2ThreadDetailSnapshot`）。冷打开先 HTTP 取快照，再 WS 增量恢复。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HttpThreadSnapshot {
+    #[serde(default)]
+    pub snapshot_sequence: u64,
+    #[serde(default)]
+    pub event_log_id: Option<String>,
+    #[serde(default)]
+    pub projection: ThreadProjection,
+}
+
 /// `OrchestrationV2ThreadProjection` 中时间线渲染所需部分。
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]

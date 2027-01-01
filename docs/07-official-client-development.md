@@ -1820,3 +1820,15 @@
       流式时显示 `Streaming…`，终端非空回复追加 `assistant-meta` 复制按钮
       （`Copy` → `Copied` 1.5s，写入系统剪贴板）。新增
       `--timeline-assistant-meta` proof。
+
+- [x] 线程订阅对齐上游同步语义（2027-01-01）：
+      补齐 `t3_client` 与官方 `environmentThreads.ts` 的对外行为等价性：
+      - `handle_chunk_values` 对 `subscribeThread` 解码失败不再静默落到 `Raw`，
+        改为 `ClientEvent::ThreadDecodeFailed`，状态机按 `forceSnapshot` 清线程游标、
+        中断旧订阅并重订完整快照，连续失败上限 3 次并通过 `ThreadSyncError` 展示状态；
+      - 冷打开先 `GET /api/orchestration/threads/:threadId` 取 `HttpThreadSnapshot`
+        并立即渲染 projection，再以快照 `(sequence, eventLogId)` 订阅 WS 增量
+        （对齐 `ThreadSnapshotLoader`）；
+      - `ClientEvent::Thread` 只接受当前 `thread_cursor_thread` 的事件，避免旧订阅迟到数据串台。
+      新增冷打开与解码失败重订单测；`just e2e` 6 项通过，3773 实测点击大线程 3s 内
+      渲染完整会话，快速切换线程无串台。

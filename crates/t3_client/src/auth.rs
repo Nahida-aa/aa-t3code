@@ -151,6 +151,34 @@ pub fn fetch_http_shell_snapshot(
     serde_json::from_str(&raw).map_err(|e| AuthError::Json(e.to_string()))
 }
 
+/// `GET /api/orchestration/threads/:threadId` 的线程详情快照（冷打开首屏）。
+pub fn fetch_http_thread_snapshot(
+    origin: &str,
+    cookie: &str,
+    thread_id: &str,
+) -> Result<t3_contracts::HttpThreadSnapshot, AuthError> {
+    let agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(30)))
+        .build()
+        .new_agent();
+    let url = format!(
+        "{}/api/orchestration/threads/{}",
+        origin.trim_end_matches('/'),
+        thread_id
+    );
+    let mut req = agent.get(&url).header("x-t3-orchestration-protocol", "2");
+    if !cookie.is_empty() {
+        req = req.header("cookie", cookie);
+    }
+    let raw = req
+        .call()
+        .map_err(|e| AuthError::Http(e.to_string()))?
+        .into_body()
+        .read_to_string()
+        .map_err(|e| AuthError::Http(e.to_string()))?;
+    serde_json::from_str(&raw).map_err(|e| AuthError::Json(e.to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

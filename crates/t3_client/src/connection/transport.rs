@@ -59,6 +59,13 @@ pub enum ClientEvent {
         thread_id: String,
         item: ThreadStreamItem,
     },
+    /// 线程流项解码失败（对齐上游 `onDefect`：不能静默丢弃快照）。
+    ThreadDecodeFailed {
+        thread_id: String,
+        error: String,
+    },
+    /// 线程同步可恢复错误（对齐上游 `ThreadSyncError`），仅更新 UI 状态，不终止监管者。
+    ThreadSyncError(String),
     /// `subscribeShell` 回复 `snapshot-required`：需 HTTP 快照回退后重新订阅。
     SnapshotRequired,
     /// 客户端主动 `Interrupt` 某个订阅后的正常终结确认。
@@ -468,12 +475,23 @@ fn handle_chunk_values(state: &mut ChunkState<'_>, request_id: RequestId, values
                 }
             }
             "orchestration.subscribeThread" => {
-                if let Ok(item) = serde_json::from_value::<ThreadStreamItem>(value.clone()) {
-                    state.event_queue.push_back(ClientEvent::Thread {
-                        thread_id: thread_id.clone().unwrap_or_default(),
-                        item,
-                    });
-                    continue;
+                let thread_id = thread_id.clone().unwrap_or_default();
+                match serde_json::from_value::<ThreadStreamItem>(value.clone()) {
+                    Ok(item) => {
+                        state
+                            .event_queue
+                            .push_back(ClientEvent::Thread { thread_id, item });
+                        continue;
+                    }
+                    Err(error) => {
+                        state
+                            .event_queue
+                            .push_back(ClientEvent::ThreadDecodeFailed {
+                                thread_id,
+                                error: error.to_string(),
+                            });
+                        continue;
+                    }
                 }
             }
             _ => {}

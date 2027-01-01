@@ -21,6 +21,8 @@ pub enum Action {
         event_log_id: Option<String>,
         resume_from: Option<u64>,
     },
+    /// 强制放弃线程游标并重订完整快照（对齐上游 `forceSnapshot`）。
+    ResubscribeThread { thread_id: String },
     /// 终止监管者。
     Stop,
 }
@@ -47,9 +49,14 @@ pub struct SupervisorState {
     pub subscribed_thread: Option<String>,
     pub first_thread: Option<String>,
     pub interrupted: bool,
+    /// 当前线程连续解码/恢复失败次数；达到上限后停止重试并暴露错误。
+    thread_resyncs: u32,
 }
 
 impl SupervisorState {
+    /// 上游 `MAX_TEXT_DELTA_RESYNCS` 同量级的保护上限，防止坏快照无限重订。
+    const MAX_THREAD_RESYNCS: u32 = 3;
+
     pub fn new(cursor: Cursor) -> Self {
         Self {
             cursor,
@@ -59,6 +66,7 @@ impl SupervisorState {
             subscribed_thread: None,
             first_thread: None,
             interrupted: false,
+            thread_resyncs: 0,
         }
     }
 
@@ -101,6 +109,7 @@ impl SupervisorState {
         if wanted != self.thread_cursor_thread {
             self.thread_cursor = Cursor::default();
             self.thread_cursor_thread = wanted.clone();
+            self.thread_resyncs = 0;
         }
         let mut actions = Vec::new();
         if self.subscribed_thread.take().is_some() {
@@ -201,6 +210,32 @@ impl SupervisorState {
                     events: vec![ClientEvent::Thread { thread_id, item }],
                 }
             }
+            ClientEvent::ThreadDecodeFailed { thread_id, error } => {
+                if self.thread_cursor_thread.as_deref() != Some(thread_id.as_str()) {
+                    return Step {
+                        actions: Vec::new(),
+                        events: Vec::new(),
+                    };
+                }
+                self.thread_resyncs += 1;
+                if self.thread_resyncs > Self::MAX_THREAD_RESYNCS {
+                    return Step {
+                        actions: Vec::new(),
+                        events: vec![ClientEvent::ThreadSyncError(format!(
+                            "线程流解码失败（已重试 {} 次）: {error}",
+                            Self::MAX_THREAD_RESYNCS
+                        ))],
+                    };
+                }
+                // 对齐上游 `onDefect`：forceSnapshot=true，放弃线程游标并重订完整快照。
+                self.thread_cursor = Cursor::default();
+                Step {
+                    actions: vec![Action::ResubscribeThread { thread_id }],
+                    events: vec![ClientEvent::ThreadSyncError(format!(
+                        "线程流解码失败，正在重订完整快照: {error}"
+                    ))],
+                }
+            }
             ClientEvent::State(RpcState::Failed(_)) => Step {
                 actions: vec![Action::Stop],
                 events: vec![event],
@@ -254,6 +289,46 @@ impl SupervisorState {
                 actions: vec![Action::Reconnect],
                 events: Vec::new(),
             },
+        }
+    }
+
+    /// 冷打开 HTTP 线程快照结果：立即渲染 projection，并以快照游标订阅 WS 增量。
+    pub fn on_http_thread_snapshot(
+        &mut self,
+        thread_id: String,
+        response: Result<t3_contracts::HttpThreadSnapshot, String>,
+    ) -> Step {
+        if self.active_thread.as_deref() != Some(thread_id.as_str())
+            && self.thread_cursor_thread.as_deref() != Some(thread_id.as_str())
+        {
+            return Step {
+                actions: Vec::new(),
+                events: Vec::new(),
+            };
+        }
+        let Ok(snapshot) = response else {
+            let err = response.unwrap_err();
+            return Step {
+                actions: Vec::new(),
+                events: vec![ClientEvent::ThreadSyncError(format!(
+                    "线程快照加载失败: {err}"
+                ))],
+            };
+        };
+        self.thread_cursor = Cursor {
+            sequence: (snapshot.snapshot_sequence > 0).then_some(snapshot.snapshot_sequence),
+            event_log_id: snapshot.event_log_id.clone(),
+        };
+        self.thread_cursor_thread = Some(thread_id.clone());
+        Step {
+            actions: vec![Action::SubscribeThread(thread_id.clone())],
+            events: vec![ClientEvent::Thread {
+                thread_id,
+                item: ThreadStreamItem::Snapshot {
+                    snapshot_sequence: snapshot.snapshot_sequence,
+                    projection: snapshot.projection,
+                },
+            }],
         }
     }
 
@@ -555,5 +630,69 @@ mod tests {
                 event_log_id: Some("log-thread".into()),
             }
         );
+    }
+
+    #[test]
+    fn cold_open_http_thread_snapshot_advances_cursor_and_subscribes() {
+        let mut state = SupervisorState::new(Cursor::default());
+        state.active_thread = Some("t1".into());
+        let step = state.reconcile();
+        assert_eq!(step.actions, vec![Action::SubscribeThread("t1".into())]);
+        assert_eq!(state.subscribed_thread.as_deref(), Some("t1"));
+
+        let step = state.on_http_thread_snapshot(
+            "t1".into(),
+            Ok(t3_contracts::HttpThreadSnapshot {
+                snapshot_sequence: 42,
+                event_log_id: Some("log-t1".into()),
+                projection: t3_contracts::ThreadProjection::default(),
+            }),
+        );
+        assert_eq!(step.actions, vec![Action::SubscribeThread("t1".into())]);
+        assert_eq!(step.events.len(), 1);
+        assert_eq!(
+            state.thread_subscribe_cursor(),
+            Cursor {
+                sequence: Some(42),
+                event_log_id: Some("log-t1".into()),
+            }
+        );
+    }
+
+    #[test]
+    fn decode_failure_forces_full_resubscribe_and_caps_retries() {
+        let mut state = SupervisorState::new(Cursor::default());
+        state.active_thread = Some("t1".into());
+        state.reconcile();
+        state.on_event(ClientEvent::Thread {
+            thread_id: "t1".into(),
+            item: ThreadStreamItem::Snapshot {
+                snapshot_sequence: 42,
+                projection: t3_contracts::ThreadProjection::default(),
+            },
+        });
+
+        for _ in 0..SupervisorState::MAX_THREAD_RESYNCS {
+            let step = state.on_event(ClientEvent::ThreadDecodeFailed {
+                thread_id: "t1".into(),
+                error: "invalid type: null".into(),
+            });
+            assert_eq!(
+                step.actions,
+                vec![Action::ResubscribeThread {
+                    thread_id: "t1".into()
+                }]
+            );
+            assert_eq!(state.thread_cursor, Cursor::default());
+        }
+        let step = state.on_event(ClientEvent::ThreadDecodeFailed {
+            thread_id: "t1".into(),
+            error: "invalid type: null".into(),
+        });
+        assert!(step.actions.is_empty());
+        assert!(matches!(
+            step.events.as_slice(),
+            [ClientEvent::ThreadSyncError(msg)] if msg.contains("已重试")
+        ));
     }
 }

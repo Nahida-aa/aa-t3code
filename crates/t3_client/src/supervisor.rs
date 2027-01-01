@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::auth::fetch_http_shell_snapshot;
+use crate::auth::{fetch_http_shell_snapshot, fetch_http_thread_snapshot};
 use crate::connection::{ClientEvent, Connection, ConnectionError, Cursor, RpcState};
 use crate::state::{Action, Step, SupervisorState};
 
@@ -289,9 +289,28 @@ fn apply_actions(
             return Some(Action::Stop);
         }
     }
-    for action in step.actions {
+    let mut actions = step.actions;
+    let mut index = 0;
+    while index < actions.len() {
+        let action = actions[index].clone();
+        index += 1;
         match action {
             Action::SubscribeThread(id) => {
+                // 冷打开先 HTTP 取线程快照并立即渲染（对齐上游 ThreadSnapshotLoader），
+                // 拿到 (sequence, eventLogId) 后再以该游标订阅 WS 增量。
+                if state.thread_cursor.sequence.is_none() {
+                    let response =
+                        fetch_http_thread_snapshot(&config.http_origin, &config.cookie, &id)
+                            .map_err(|e| e.to_string());
+                    let step = state.on_http_thread_snapshot(id.clone(), response);
+                    for event in step.events {
+                        if tx.send(event).is_err() {
+                            return Some(Action::Stop);
+                        }
+                    }
+                    actions.extend(step.actions);
+                    continue;
+                }
                 let thread_cursor = state.thread_subscribe_cursor();
                 match conn.subscribe_thread(&id, &thread_cursor) {
                     Ok(req_id) => *thread_sub_id = Some(req_id),
@@ -332,6 +351,12 @@ fn apply_actions(
                         return Some(Action::Stop);
                     }
                 }
+            }
+            Action::ResubscribeThread { thread_id } => {
+                if let Some(old) = thread_sub_id.take() {
+                    let _ = conn.interrupt(&old);
+                }
+                actions.push(Action::SubscribeThread(thread_id));
             }
             Action::Reconnect => terminal = Some(Action::Reconnect),
             Action::Stop => terminal = Some(Action::Stop),

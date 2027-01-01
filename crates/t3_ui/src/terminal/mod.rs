@@ -14,7 +14,7 @@ const CHAR_WIDTH: f32 = 7.2;
 const PADDING: f32 = 4.0;
 
 fn to_color(rgb: Rgb) -> Color {
-    Color::from_rgb8(rgb.r, rgb.g, rgb.b)
+    Color::srgb_u8(rgb.r, rgb.g, rgb.b)
 }
 
 /// 把一行 cell 折叠成连续的 `Span`，相邻同色/同字重的 cell 合并以减少 Rune 节点数。
@@ -22,23 +22,25 @@ fn row_spans(cells: &[t3_terminal::RenderedCell]) -> (String, Vec<Span>) {
     let mut text = String::new();
     let mut spans: Vec<Span> = Vec::new();
     for cell in cells {
-        if cell.flags.contains(CellFlags::INVISIBLE) || cell.flags.contains(CellFlags::WIDE_SPACER_TAIL) {
+        if cell.flags.contains(CellFlags::INVISIBLE)
+            || cell.flags.contains(CellFlags::WIDE_SPACER_TAIL)
+        {
             continue;
         }
         let ch = cell.grapheme.chars().next().unwrap_or(' ');
-        let start = text.len() as u32;
+        let start = text.len();
         text.push(ch);
-        let end = text.len() as u32;
+        let end = text.len();
         let color = cell.fg.map(to_color);
         let weight = cell.flags.contains(CellFlags::BOLD).then_some(700.0);
         let italic = cell.flags.contains(CellFlags::ITALIC);
         if let Some(last) = spans.last_mut()
-            && last.end == start
+            && last.end as usize == start
             && last.color == color
             && last.weight == weight
             && last.italic == italic
         {
-            last.end = end;
+            last.end = end as u32;
         } else {
             let mut sp = Span::new(start, end);
             sp.color = color;
@@ -53,7 +55,11 @@ fn row_spans(cells: &[t3_terminal::RenderedCell]) -> (String, Vec<Span>) {
 /// 终端视口唯一构造器；`frame` 为 `None` 时显示空画布占位。
 pub fn terminal_viewport(frame: Option<&TerminalSnapshot>, key: &str) -> El {
     let Some(frame) = frame else {
-        return el().key(key).w_full().h_full().fill(Color::from_rgb8(24, 24, 28));
+        return el()
+            .key(key)
+            .w_full()
+            .h_full()
+            .fill(Color::srgb_u8(24, 24, 28));
     };
     let style = TextStyle::new(DEFAULT_FONT_SIZE, 400.0);
     let mut shape = Shape::new();
@@ -72,7 +78,7 @@ pub fn terminal_viewport(frame: Option<&TerminalSnapshot>, key: &str) -> El {
                 (Some((start, color)), _) => {
                     let x = PADDING + f32::from(start) * CHAR_WIDTH;
                     let w = f32::from(col_idx as u16 - start) * CHAR_WIDTH;
-                    shape = shape.rect(x, y, w, LINE_HEIGHT, to_color(color));
+                    shape = shape.rect([x, y, w, LINE_HEIGHT], to_color(color));
                     run_start = bg.map(|b| (col_idx as u16, b));
                 }
                 (None, Some(b)) => run_start = Some((col_idx as u16, b)),
@@ -82,16 +88,15 @@ pub fn terminal_viewport(frame: Option<&TerminalSnapshot>, key: &str) -> El {
         if let Some((start, color)) = run_start {
             let x = PADDING + f32::from(start) * CHAR_WIDTH;
             let w = f32::from(row.cells.len() as u16 - start) * CHAR_WIDTH;
-            shape = shape.rect(x, y, w, LINE_HEIGHT, to_color(color));
+            shape = shape.rect([x, y, w, LINE_HEIGHT], to_color(color));
         }
 
         let (text, spans) = row_spans(&row.cells);
         rows.push(
-            el()
-                .key(format!("{key}-row-{row_idx}"))
+            el().key(format!("{key}-row-{row_idx}"))
                 .absolute(PADDING, y)
                 .h(LINE_HEIGHT)
-                .child(rich(text, spans).font(style.clone())),
+                .child(rich(text, spans).font(style)),
         );
     }
 
@@ -102,22 +107,15 @@ pub fn terminal_viewport(frame: Option<&TerminalSnapshot>, key: &str) -> El {
     if cur.visible {
         let color = to_color(frame.cursor_color);
         shape = match cur.visual_style {
-            1 => shape.rect(cx, cy, CHAR_WIDTH, LINE_HEIGHT, color),
-            2 => shape.rect(cx, cy + LINE_HEIGHT - 2.0, CHAR_WIDTH, 2.0, color),
-            _ => shape.segment(
-                [cx, cy],
-                [cx, cy + LINE_HEIGHT],
-                2.0,
-                LineCap::Butt,
-                color,
-            ),
+            1 => shape.rect([cx, cy, CHAR_WIDTH, LINE_HEIGHT], color),
+            2 => shape.rect([cx, cy + LINE_HEIGHT - 2.0, CHAR_WIDTH, 2.0], color),
+            _ => shape.segment([cx, cy], [cx, cy + LINE_HEIGHT], 2.0, LineCap::Butt, color),
         };
     }
 
     let width = PADDING * 2.0 + f32::from(frame.cols) * CHAR_WIDTH;
     let height = PADDING * 2.0 + f32::from(frame.rows) * LINE_HEIGHT;
-    el()
-        .key(key)
+    el().key(key)
         .w_full()
         .h_full()
         .fill(to_color(frame.bg))

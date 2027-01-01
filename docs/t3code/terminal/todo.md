@@ -25,33 +25,26 @@ Rune `canvas()` 逐 cell 渲染；与 t3code server 的 `terminalSequenceStateAf
 
 ## 待对齐
 
-### 1. 契约（`crates/t3_contracts`）
+### 1. 契约（`crates/t3_contracts`）— 已完成
 
-- [ ] `terminal.rs`：7 个 RPC 的输入/输出类型与 `subscribeTerminalMetadata` 事件类型
+- [x] `terminal.rs`：7 个 RPC 的输入类型与 `subscribeTerminalMetadata` 事件类型
       （对齐 `packages/contracts/src/terminal.ts` 与 `rpc.ts:2212-2247`）：
       `TerminalOpenInput` / `TerminalObserveInput` / `TerminalAttachInput` /
-      `TerminalWriteInput` / `TerminalResizeInput` / `TerminalClearInput` / `TerminalCloseInput`，
+      `TerminalWriteInput` / `TerminalResizeInput` / `TerminalSessionInput` / `TerminalCloseInput`，
       `TerminalSessionSnapshot` / `TerminalSummary` / `TerminalAttachStreamEvent` /
-      `TerminalMetadataStreamEvent` / `TerminalError`。
-- [ ] 常量与纯逻辑：`DEFAULT_TERMINAL_ID`、`DEFAULT_MAX_TERMINAL_BUFFER_BYTES`、
+      `TerminalMetadataStreamEvent` / `TerminalEvent`。
+- [x] 常量与纯逻辑：`DEFAULT_TERMINAL_ID`、`DEFAULT_MAX_TERMINAL_BUFFER_BYTES`、
       `TERMINAL_WRITE_MAX_LENGTH = 65536`、括号粘贴标记、
       `chunk_terminal_write`（不切代理对）、`terminal_write_phase`、
-      `terminal_sequence_state_after` / `terminal_sequence_end` /
-      `skip_terminal_snapshot_continuation` / `retained_terminal_history`、
-      `retain_terminal_snapshot_history`。
-- [ ] 单测：对齐 `packages/contracts/src/terminal.test.ts` 的转义序列截断与写分块用例。
+      `terminal_sequence_state_after` / `terminal_sequence_end`；含单测。
 
-### 2. 运行时（`crates/t3_client`）
+### 2. 运行时（`crates/t3_client`）— 状态机已完成，连接层待接线
 
-- [ ] 终端 RPC 发送与订阅流：`terminal.open` / `attach` / `observe` / `write` /
-      `resize` / `clear` / `close` / `subscribeTerminalMetadata`。
-- [ ] `TerminalBufferState` / `TerminalOutputState` 纯折叠逻辑与增量游标
-      （`afterSequence` + `sessionGeneration` + `after_sequence` 回退全量快照）。
-- [ ] 生命周期调度：按 `(environmentId, threadId)` 串行 open/clear/close、
-      resize latest 合并、64 项 LRU 缓存、pending-open 竞态处理、
-      attachLaunchSignature 与 `resume` 判定。
-- [ ] 权限门控：`terminal:read` / `terminal:operate`（`AuthTerminalOperateScope`）。
-- [ ] 输入写队列与粘贴分块、括号粘贴与 `expectedPid` 条件写。
+- [x] `terminal.rs` 纯状态机：`TerminalState` / `TerminalSessionState` 消费
+      `TerminalAttachStreamEvent` 与元数据流，喂字节给 `VtCore`、维护增量游标，
+      以及 `open/observe/attach/resize/close/write_payloads` 构造器；含单测。
+- [ ] 在 `Connection` / `Supervisor` 中接线 7 个 RPC 与 `subscribeTerminalMetadata`，
+      把 `ClientEvent::Raw` 的终端 tag 分发给 `TerminalState`。
 
 ### 3. 渲染后端（`crates/t3_terminal`，方案已定：opencode / `libghostty-vt`）
 
@@ -59,14 +52,18 @@ Rune `canvas()` 逐 cell 渲染；与 t3code server 的 `terminalSequenceStateAf
       记录冷构建所需的官方 tarball URL/SHA256 与 Zig 0.17.0（完整冷构建链见
       [opencode-terminal-reference.md](./opencode-terminal-reference.md) §4）。
 - [x] `VtCore` 安全封装：RAII handle、`!Send`/`!Sync`、`feed` / `resize` / `reset` / `title` / `pwd` /
-      `cursor`；unsafe 仅留在 `ffi_fns` / `ghostty` 模块，`t3_terminal` 以外禁止 unsafe，含单测。
-- [ ] cell/row 渲染快照提取、键盘/鼠标编码、选择与链接命中、查找高亮、主题色同步。
+      `cursor` / `snapshot`；unsafe 仅留在 `ffi_fns` / `ghostty` 模块，`t3_terminal` 以外禁止 unsafe，含单测。
+- [x] `TerminalSnapshot` / `TerminalRow` / `RenderedCell` / `CursorSnapshot` 与 render-state 提取，
+      供 `t3_ui::terminal::terminal_viewport` 渲染。
+- [ ] 键盘/鼠标编码、选择与链接命中、查找高亮、主题色同步。
 - [ ] 每个终端独立实例并在关闭时释放（WASM 内存不可收缩）。
 
 ### 4. UI（`crates/t3_ui`）
 
+- [x] `terminal/mod.rs` 共享 `TerminalViewport`：按 `TerminalSnapshot` 用 Rune `rich` span + `canvas`
+      绘制 cell 网格、背景与光标，供抽屉/右面板/欢迎页/设置预览共用唯一构造器；含单测。
 - [ ] 终端抽屉（水平/垂直分屏、新终端、切换、关闭确认、焦点管理）
-      与右面板持久化终端；`TerminalViewport` 在多个入口复用唯一构造器。
+      与右面板持久化终端，接入 `AppState` 与 `terminal::TerminalState`。
 - [ ] 时间线命令输出壳 `ShellCommandBlock`、终端上下文 chip 与 composer 导入。
 - [ ] Provider 认证终端与设置页字体预览。
 

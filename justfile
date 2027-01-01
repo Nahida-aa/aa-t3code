@@ -96,6 +96,7 @@ proof_cases := " \
     composer_model_picker_filter:composer_model_picker_filter:--composer-model-picker-filter \
     composer_model_picker_add_provider:composer_model_picker_add_provider:--composer-model-picker-add-provider \
     composer_model_picker_select:composer_model_picker_select:--composer-model-picker-select \
+    composer_model_picker_effort:composer_model_picker_effort:--composer-model-picker-effort \
     composer_voice:composer_voice:--composer-voice \
     settings_voice:settings_voice:--settings-voice \
     projects_menu:projects_menu:--projects-menu \

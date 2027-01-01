@@ -1756,3 +1756,17 @@
       `movedThreadCopyKeys` / `filterVisibleThreadListThreads`，过滤 subagent、
       sideChat、workflowStep、归档与已迁走副本，并接入 `refresh_shell_rows`。
       3773 实测 8s/12s/25s 稳定显示 17 条线程 + Working/Settled 货架。
+
+- [x] 模型选择器第三栏 Effort 与选模型后保持展开（2027-01-01）：
+      对齐 `ProviderModelPicker.tsx:329-338` `handleInstanceModelChange`：docked
+      弹层点击模型后不关闭，继续留在弹层中选择第三栏 Effort/Options。
+      `composer-model-picker-menu-content` 扩为 552×346pt（44pt provider 竖栏 +
+      316pt 模型列 + 192pt `ComposerEffortColumn`），第三栏从当前选中模型的
+      `capabilities.option_descriptors` 渲染 select/boolean 选项行并写回
+      `server.updateSettings` 的 `textGenerationModelSelection.options`
+      （`AppState.composer_model_options`）；无 descriptors 显示 `No effort levels`。
+      触发器图标单独标记 `composer-trigger-provider-icon`，避免与弹层内
+      `composer-provider-icon` 混淆。新增 `composer_model_picker_effort` proof
+      与弹层保持展开、第三栏顺序的断言。
+      仍未对齐项：底部 `ComposerPickerFooter`（Speed/Ultracode/Permissions）、
+      键盘上下导航、多实例 initials badge / ACP registry 图标。

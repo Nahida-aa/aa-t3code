@@ -126,6 +126,8 @@ pub struct AppState {
     pub(crate) composer_model_search: TextEdit,
     pub(crate) composer_model_favorites: std::collections::BTreeSet<(String, String)>,
     pub(crate) composer_model_hover_row: Option<usize>,
+    /// 当前模型在第三栏选择的 option descriptors 值（随 `textGenerationModelSelection.options` 上传）。
+    pub(crate) composer_model_options: Vec<t3_contracts::model::ProviderOptionSelection>,
     /// Composer 语音输入状态机（`ComposerSpeechButton` / `/api/voice/transcribe`）。
     pub(crate) voice: VoiceState,
     /// Settings → Voice 的转写偏好（随每次 `/api/voice/transcribe` 上传）。
@@ -534,6 +536,7 @@ fn state_from_prefs(
         composer_model_search: TextEdit::default(),
         composer_model_favorites: prefs.composer_model_favorites.iter().cloned().collect(),
         composer_model_hover_row: None,
+        composer_model_options: Vec::new(),
         voice: VoiceState::default(),
         voice_prefs: prefs.voice.clone(),
         sidebar_search: TextEdit::default(),

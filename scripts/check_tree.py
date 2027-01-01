@@ -30,6 +30,7 @@ def main() -> int:
     composer_model_picker_select = "--composer-model-picker-select" in sys.argv[1:]
     composer_model_picker_filter = "--composer-model-picker-filter" in sys.argv[1:]
     composer_model_picker_add_provider = "--composer-model-picker-add-provider" in sys.argv[1:]
+    composer_model_picker_effort = "--composer-model-picker-effort" in sys.argv[1:]
     settings_voice = "--settings-voice" in sys.argv[1:]
     projects_menu = "--projects-menu" in sys.argv[1:]
     labs = "--labs" in sys.argv[1:]
@@ -1016,13 +1017,26 @@ def main() -> int:
         check(
             "composer-model-picker-menu-rail" in by_key
             and "composer-model-picker-menu-right" in by_key
+            and "composer-model-picker-effort" in by_key
             and by_key["composer-model-picker-menu-rail"]["rect"][0]
-            < by_key["composer-model-picker-menu-right"]["rect"][0],
-            "上游模型选择器弹层应为左侧 provider 栏 + 右侧模型列双栏结构",
+            < by_key["composer-model-picker-menu-right"]["rect"][0]
+            < by_key["composer-model-picker-effort"]["rect"][0],
+            "上游模型选择器弹层应为左侧 provider 栏 + 右侧模型列 + 第三栏 Effort 结构",
         )
         check(
-            by_key.get("composer-model-picker-menu-content", {}).get("rect", [])[2:] == [360.0, 346.0],
-            "模型选择器弹层尺寸应对齐上游 max-w-90 / h-86.5",
+            by_key.get("composer-model-picker-menu-content", {}).get("rect", [])[2:] == [552.0, 346.0],
+            "模型选择器弹层尺寸应对齐上游 w-11 + max-w-90 + w-48 / h-86.5",
+        )
+        check(
+            "composer-model-picker-effort-header" in by_key
+            and any(
+                k.startswith("composer-model-picker-effort-")
+                for k in by_key
+                if k != "composer-model-picker-effort-header"
+                and k != "composer-model-picker-effort-rows"
+                and k != "composer-model-picker-effort-scroll"
+            ),
+            "第三栏应展示 Effort 标题与选项行",
         )
         check(
             "composer-model-picker-search" in by_key
@@ -1065,16 +1079,31 @@ def main() -> int:
         )
     if composer_model_picker_select:
         check(
-            "composer-provider-icon" in by_key
-            and by_key["composer-provider-icon"].get("rect", [0, 0, 0, 0])[2:] == [16.0, 16.0],
+            "composer-trigger-provider-icon" in by_key
+            and by_key["composer-trigger-provider-icon"].get("rect", [0, 0, 0, 0])[2:] == [16.0, 16.0],
             "选中模型后触发器应显示 16pt 圆形 agent 提供商图标（ProviderInstanceIcon）",
         )
         check(
             "composer-model-picker" in by_key
-            and "composer-provider-icon" in by_key
-            and by_key["composer-provider-icon"]["rect"][0]
+            and "composer-trigger-provider-icon" in by_key
+            and by_key["composer-trigger-provider-icon"]["rect"][0]
             >= by_key["composer-model-picker"]["rect"][0],
             "提供商图标应在模型选择器内部",
+        )
+        check(
+            "composer-model-picker-menu-content" in by_key
+            and "composer-model-picker-effort" in by_key,
+            "上游 handleInstanceModelChange 在 docked 弹层选模型后不关闭，以便继续在第三栏选择 Effort",
+        )
+    if composer_model_picker_effort:
+        check(
+            "composer-model-picker-menu-content" in by_key
+            and "composer-model-picker-effort-check-1" in by_key,
+            "选择 Effort 后弹层保持展开且第三栏选中勾更新",
+        )
+        check(
+            by_key.get("composer-model-picker", {}).get("label") == "gpt-5.4",
+            "选模型与 Effort 后触发器应显示所选模型",
         )
     if composer_voice:
         check(

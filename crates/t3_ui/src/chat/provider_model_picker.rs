@@ -6,7 +6,7 @@
 use aa_ui_rune::icons;
 use rune::{Cursor, El, TextStyle, Tx, col, el, icon, row, text, text_input};
 use rune_kit::popover;
-use t3_contracts::model::ModelSelection;
+use t3_contracts::model::{ModelSelection, ProviderOptionSelection, ProviderOptionSelectionValue};
 use t3_contracts::server_settings::ServerSettingsPatch;
 use t3_shared::chat_settings::{
     ComposerModelOption, composer_default_model_selection, composer_model_label,
@@ -119,7 +119,7 @@ pub(super) fn model_button(s: &AppState, p: Palette) -> El {
         .cursor(Cursor::Pointer)
         .hover_fill(p.hover);
     if let Some(provider_icon) = provider_icon {
-        button = button.child(provider_icon);
+        button = button.child(provider_icon.key("composer-trigger-provider-icon"));
     }
     button
         .child(
@@ -441,15 +441,17 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
         .fill(p.card)
         .child(search)
         .child(popover::fit_scroll(list).key("composer-model-picker-menu-scroll"));
+    let effort = effort_column(s, p);
     let body = row()
         .key("composer-model-picker-menu-content")
-        .w(360.0)
+        .w(552.0)
         .h(346.0)
         .radius(12.0)
         .border(1.0, p.border)
         .fill(p.card)
         .child(rail)
-        .child(right);
+        .child(right)
+        .child(effort);
     let surface = popover::raised(&kit, body, 12.0);
     let anchored = popover::anchored(
         &kit,
@@ -466,23 +468,231 @@ pub(super) fn model_picker_popup(s: &AppState, theme: &theme::Theme, layer: &mut
     layer.push(surface);
 }
 
+/// 上游 `ComposerEffortColumn`：弹层第三栏（w-48，border-l，bg-muted/40），
+/// 按当前选中模型的 `capabilities.optionDescriptors` 渲染 Effort/Options 行。
+fn effort_column(s: &AppState, p: Palette) -> El {
+    let (label, instance_id) = resolved_model(s);
+    let descriptors = s
+        .provider_snapshot
+        .providers
+        .iter()
+        .find(|provider| {
+            Some(provider.instance_id.as_str()) == instance_id.as_deref()
+                || provider
+                    .models
+                    .iter()
+                    .any(|model| model.name == label || model.slug == label)
+        })
+        .and_then(|provider| {
+            provider
+                .models
+                .iter()
+                .find(|model| model.name == label || model.slug == label)
+        })
+        .and_then(|model| model.capabilities.as_ref())
+        .map(|capabilities| capabilities.option_descriptors.as_slice())
+        .unwrap_or(&[]);
+
+    let primary = descriptors
+        .iter()
+        .find(|descriptor| descriptor.is_reasoning_control());
+    let column_title = if let Some(primary) = primary {
+        primary.label.clone()
+    } else if descriptors.is_empty() {
+        "Effort".to_owned()
+    } else {
+        "Options".to_owned()
+    };
+
+    let mut rows = col()
+        .key("composer-model-picker-effort-rows")
+        .w_full()
+        .gap(2.0)
+        .px(8.0)
+        .py(8.0);
+    let mut row_count = 0usize;
+    for descriptor in descriptors {
+        let selected_value = s
+            .composer_model_options
+            .iter()
+            .find(|option| option.id == descriptor.id)
+            .map(|option| match &option.value {
+                ProviderOptionSelectionValue::String(value) => value.clone(),
+                ProviderOptionSelectionValue::Boolean(value) => value.to_string(),
+            });
+        if descriptor.is_select() {
+            for choice in &descriptor.options {
+                let idx = row_count;
+                row_count += 1;
+                let selected = selected_value.as_deref() == Some(choice.id.as_str());
+                rows = rows.child(
+                    row()
+                        .key(format!("composer-model-picker-effort-{idx}"))
+                        .h(32.0)
+                        .w_full()
+                        .shrink()
+                        .items_center()
+                        .gap(8.0)
+                        .px(8.0)
+                        .radius(4.0)
+                        .role("radio")
+                        .label(choice.label.clone())
+                        .selection_enabled(false)
+                        .cursor(Cursor::Pointer)
+                        .hover_fill(p.hover)
+                        .child(
+                            text(choice.label.clone())
+                                .font(TextStyle::new(13.0, 400.0))
+                                .color(p.fg)
+                                .grow(1.0),
+                        )
+                        .child(if selected {
+                            icon(&icons::CHECK, 14.0)
+                                .key(format!("composer-model-picker-effort-check-{idx}"))
+                                .color(p.accent)
+                        } else {
+                            el()
+                        })
+                        .on_press({
+                            let descriptor_id = descriptor.id.clone();
+                            let choice_id = choice.id.clone();
+                            move |s: &mut AppState, _: &mut Tx| {
+                                choose_model_option(s, &descriptor_id, &choice_id);
+                            }
+                        }),
+                );
+            }
+        } else if descriptor.is_boolean() {
+            for (value, text_value) in [(true, "On"), (false, "Off")] {
+                let idx = row_count;
+                row_count += 1;
+                let selected = selected_value.as_deref() == Some(text_value);
+                rows = rows.child(
+                    row()
+                        .key(format!("composer-model-picker-effort-{idx}"))
+                        .h(32.0)
+                        .w_full()
+                        .shrink()
+                        .items_center()
+                        .gap(8.0)
+                        .px(8.0)
+                        .radius(4.0)
+                        .role("radio")
+                        .label(text_value)
+                        .selection_enabled(false)
+                        .cursor(Cursor::Pointer)
+                        .hover_fill(p.hover)
+                        .child(
+                            text(text_value)
+                                .font(TextStyle::new(13.0, 400.0))
+                                .color(p.fg)
+                                .grow(1.0),
+                        )
+                        .child(if selected {
+                            icon(&icons::CHECK, 14.0).color(p.accent)
+                        } else {
+                            el()
+                        })
+                        .on_press({
+                            let descriptor_id = descriptor.id.clone();
+                            move |s: &mut AppState, _: &mut Tx| {
+                                s.composer_model_options.retain(|o| o.id != descriptor_id);
+                                s.composer_model_options.push(ProviderOptionSelection {
+                                    id: descriptor_id.clone(),
+                                    value: ProviderOptionSelectionValue::Boolean(value),
+                                });
+                                send_current_model_selection(s);
+                            }
+                        }),
+                );
+            }
+        }
+    }
+    if row_count == 0 {
+        rows = rows.child(
+            row()
+                .key("composer-model-picker-effort-empty")
+                .h(32.0)
+                .px(8.0)
+                .items_center()
+                .child(
+                    text("No effort levels")
+                        .font(TextStyle::new(13.0, 400.0))
+                        .color(p.muted),
+                ),
+        );
+    }
+
+    col()
+        .key("composer-model-picker-effort")
+        .w(192.0)
+        .min_h(0.0)
+        .fill(p.card.mix(p.bg, 0.40))
+        .child(
+            row()
+                .key("composer-model-picker-effort-header")
+                .h(36.0)
+                .w_full()
+                .items_center()
+                .gap(8.0)
+                .px(12.0)
+                .border(1.0, p.border)
+                .child(
+                    text(column_title)
+                        .font(TextStyle::new(12.0, 500.0))
+                        .color(p.muted)
+                        .shrink(),
+                )
+                .child(
+                    text(label)
+                        .font(TextStyle::new(12.0, 400.0))
+                        .color(p.muted)
+                        .grow(1.0),
+                ),
+        )
+        .child(popover::fit_scroll(rows).key("composer-model-picker-effort-scroll"))
+}
+
+fn choose_model_option(s: &mut AppState, descriptor_id: &str, choice_id: &str) {
+    s.composer_model_options
+        .retain(|option| option.id != descriptor_id);
+    s.composer_model_options.push(ProviderOptionSelection {
+        id: descriptor_id.to_owned(),
+        value: ProviderOptionSelectionValue::String(choice_id.to_owned()),
+    });
+    send_current_model_selection(s);
+}
+
+/// 用当前 `composer_model_override`（或默认模型）与已选 options 发送 `server.updateSettings`。
+fn send_current_model_selection(s: &mut AppState) {
+    let (label, _) = resolved_model(s);
+    let option = composer_model_options(&s.provider_snapshot)
+        .into_iter()
+        .find(|option| option.label == label);
+    let (instance_id, model) = option
+        .map(|option| (option.instance_id, option.model))
+        .unwrap_or_else(|| (String::new(), label.clone()));
+    let patch = ServerSettingsPatch {
+        text_generation_model_selection: Some(ModelSelection {
+            instance_id,
+            model: model.clone(),
+            options: s.composer_model_options.clone(),
+        }),
+        ..Default::default()
+    };
+    let payload = t3_client::commands::update_settings_payload(&patch, None);
+    send_settings_update(s, payload, format!("已选择模型 {}", model));
+}
+
 fn choose_model(s: &mut AppState, index: usize) {
     let options = composer_model_options(&s.provider_snapshot);
     let Some(option) = options.get(index) else {
         return;
     };
-    let patch = ServerSettingsPatch {
-        text_generation_model_selection: Some(ModelSelection {
-            instance_id: option.instance_id.clone(),
-            model: option.model.clone(),
-            options: Vec::new(),
-        }),
-        ..Default::default()
-    };
     s.composer_model_override = Some(option.label.clone());
-    s.composer_model_picker_open = false;
-    let payload = t3_client::commands::update_settings_payload(&patch, None);
-    send_settings_update(s, payload, format!("已选择模型 {}", option.label));
+    s.composer_model_options.clear();
+    // 上游 `handleInstanceModelChange`：docked 弹层选模型后保持展开，以便继续在第三栏选 Effort。
+    send_current_model_selection(s);
 }
 
 #[cfg(test)]

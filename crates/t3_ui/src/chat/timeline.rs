@@ -15,6 +15,7 @@ use rune_kit::{Markdown, MarkdownStyle};
 use t3_shared::timeline::{
     TimelineFollow, TimelineRow, TimelineRowKind, attachment_chip_label,
     derive_timeline_minimap_items, is_steer_intent, resolve_assistant_message_copy_state,
+    worked_for_label, working_for_label,
 };
 
 use super::timeline_minimap::{observe_timeline_scroll, observe_turn_visibility};
@@ -37,6 +38,7 @@ pub(crate) fn timeline(s: &AppState, theme: &theme::Theme, rows: &[TimelineRow])
         // 空草稿线程不占据剩余高度，由 `chat_view` 将 hero + composer 一起垂直居中。
         return col().key("timeline").w_full().child(draft_hero(s, theme));
     }
+    let now_ms = crate::app::now_ms();
     let minimap_items = derive_timeline_minimap_items(rows);
     for (row_index, row) in rows.iter().enumerate() {
         let item_index = minimap_items
@@ -49,9 +51,18 @@ pub(crate) fn timeline(s: &AppState, theme: &theme::Theme, rows: &[TimelineRow])
                 &md_style,
                 s.word_wrap,
                 s.copied_message.as_deref(),
+                now_ms,
             ),
             item_index,
         ));
+    }
+    if let Some(phase) = t3_shared::thread_status::resolve_thread_sync_phase(
+        !s.threads.is_empty(),
+        !s.timeline.items.is_empty(),
+        s.thread_sync_synchronizing,
+        s.thread_sync_error,
+    ) {
+        col_el = col_el.child(sync_status_row(phase, theme));
     }
     let stick_bottom = s.timeline_follow == TimelineFollow::Following;
     if !stick_bottom && let Some(thread_key) = s.selected_thread.clone() {
@@ -74,6 +85,25 @@ pub(crate) fn timeline(s: &AppState, theme: &theme::Theme, rows: &[TimelineRow])
     observe_timeline_scroll(col_el.scroll(rune::ScrollSpec { stick_bottom }))
 }
 
+/// 时间线末尾同步提示（对齐上游 `threadSyncLabel` / `ThreadScreen.tsx:1253`）。
+fn sync_status_row(phase: t3_shared::thread_status::ThreadSyncPhase, theme: &theme::Theme) -> El {
+    let color = if phase == t3_shared::thread_status::ThreadSyncPhase::Failed {
+        theme.palette.destructive
+    } else {
+        theme.tok().text_secondary
+    };
+    row()
+        .key("thread-sync-status")
+        .w_full()
+        .py(8.0)
+        .center()
+        .child(
+            text(phase.label())
+                .font(theme::ui_font(type_::LABEL, false))
+                .color(color),
+        )
+}
+
 /// 上游 `MessagesTimeline.tsx:2196-2218` 的行底间距：`message && groupedWithNext` 用 `pb-1`，
 /// 普通用户消息用 `pb-4`，其余工作项/助手行用 `pb-2`。
 fn row_bottom_pad(timeline_row: &TimelineRow) -> f32 {
@@ -90,6 +120,7 @@ fn row_el(
     md_style: &MarkdownStyle,
     word_wrap: bool,
     copied_message: Option<&str>,
+    now_ms: i64,
 ) -> El {
     let t = theme.tok();
     let p = &theme.palette;
@@ -153,8 +184,12 @@ fn row_el(
             // 上游 `MessageAuthorHeading` 是 `<h3 class="sr-only">T3 Code</h3>`，无可见作者文字。
             let mut assistant = col().w_full().gap(4.0).help("T3 Code");
             if timeline_row.streaming {
-                assistant =
-                    assistant.child(row_header(timeline_row, t.text_secondary, t.indicator));
+                assistant = assistant.child(row_header(
+                    timeline_row,
+                    t.text_secondary,
+                    t.indicator,
+                    now_ms,
+                ));
             }
             assistant = assistant.child(content_el(&md, md_style, word_wrap, t.text_secondary));
             if let Some(copy_text) =
@@ -199,7 +234,12 @@ fn row_el(
                 .radius(8.0)
                 .fill(p.surface_raised)
                 .gap(3.0)
-                .child(row_header(timeline_row, t.text_secondary, t.indicator))
+                .child(row_header(
+                    timeline_row,
+                    t.text_secondary,
+                    t.indicator,
+                    now_ms,
+                ))
                 .child(content_el(&md, md_style, word_wrap, t.text_secondary))
         }
         TimelineRowKind::ProposedPlan => col()
@@ -210,7 +250,7 @@ fn row_el(
             .border(1.0, p.accent.alpha(0.55))
             .fill(p.accent_surface)
             .gap(4.0)
-            .child(row_header(timeline_row, p.accent, p.accent))
+            .child(row_header(timeline_row, p.accent, p.accent, now_ms))
             .child(content_el(&md, md_style, word_wrap, t.text_secondary)),
         TimelineRowKind::TodoList
         | TimelineRowKind::FileChange
@@ -221,7 +261,12 @@ fn row_el(
             .radius(8.0)
             .fill(p.card)
             .gap(3.0)
-            .child(row_header(timeline_row, t.text_secondary, t.indicator))
+            .child(row_header(
+                timeline_row,
+                t.text_secondary,
+                t.indicator,
+                now_ms,
+            ))
             .child(content_el(&md, md_style, word_wrap, t.text_secondary)),
         TimelineRowKind::Notification => col()
             .w_full()
@@ -231,7 +276,12 @@ fn row_el(
             .border(1.0, p.border)
             .fill(p.surface_overlay)
             .gap(3.0)
-            .child(row_header(timeline_row, t.text_secondary, t.indicator))
+            .child(row_header(
+                timeline_row,
+                t.text_secondary,
+                t.indicator,
+                now_ms,
+            ))
             .child(content_el(&md, md_style, word_wrap, t.text_secondary)),
         TimelineRowKind::SystemNotice => row().w_full().justify_center().child(
             label_text(
@@ -252,14 +302,25 @@ fn row_el(
             .border(1.0, p.destructive.alpha(0.55))
             .fill(p.destructive.alpha(0.08))
             .gap(3.0)
-            .child(row_header(timeline_row, p.destructive, p.destructive))
+            .child(row_header(
+                timeline_row,
+                p.destructive,
+                p.destructive,
+                now_ms,
+            ))
             .child(content_el(&md, md_style, word_wrap, t.text_secondary)),
         TimelineRowKind::WorkToggle => {
             let group = timeline_row.work_group.as_ref();
-            let summary = group
+            let mut summary = group
                 .map(|g| g.summary.clone())
                 .unwrap_or_else(|| timeline_row.label().to_owned());
             let expanded = group.is_some_and(|g| g.expanded);
+            if !expanded && timeline_row.created_at_ms.is_some() {
+                summary.push_str(&format!(
+                    " · {}",
+                    worked_for_label(timeline_row.created_at_ms, now_ms, false)
+                ));
+            }
             let chevron = if expanded { "▾" } else { "▸" };
             let toggle_key = group
                 .map(|g| format!("{}-toggle", g.group_id))
@@ -274,7 +335,12 @@ fn row_el(
                 .radius(8.0)
                 .fill(p.surface_raised)
                 .gap(3.0)
-                .child(row_header(timeline_row, t.text_secondary, t.indicator))
+                .child(row_header(
+                    timeline_row,
+                    t.text_secondary,
+                    t.indicator,
+                    now_ms,
+                ))
                 .child(
                     row()
                         .key(toggle_key)
@@ -296,20 +362,35 @@ fn row_el(
             .radius(8.0)
             .fill(p.card)
             .gap(3.0)
-            .child(row_header(timeline_row, t.text_secondary, t.indicator))
+            .child(row_header(
+                timeline_row,
+                t.text_secondary,
+                t.indicator,
+                now_ms,
+            ))
             .child(content_el(&md, md_style, word_wrap, t.text_secondary)),
     };
     row().key(key).w_full().pb(pad_bottom).child(inner)
 }
 
-fn row_header(timeline_row: &TimelineRow, label_color: Color, streaming_color: Color) -> El {
+fn row_header(
+    timeline_row: &TimelineRow,
+    label_color: Color,
+    streaming_color: Color,
+    now_ms: i64,
+) -> El {
     let mut header = row()
         .gap(6.0)
         .items_center()
         .child(label_text(timeline_row.label().to_owned(), label_color));
     if timeline_row.streaming {
+        let label = if timeline_row.kind == TimelineRowKind::AssistantMessage {
+            working_for_label(timeline_row.created_at_ms, now_ms)
+        } else {
+            "Streaming…".to_owned()
+        };
         header = header.child(
-            text("Streaming…")
+            text(label)
                 .font(theme::ui_font(type_::LABEL, false))
                 .color(streaming_color),
         );

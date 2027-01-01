@@ -1832,3 +1832,12 @@
       - `ClientEvent::Thread` 只接受当前 `thread_cursor_thread` 的事件，避免旧订阅迟到数据串台。
       新增冷打开与解码失败重订单测；`just e2e` 6 项通过，3773 实测点击大线程 3s 内
       渲染完整会话，快速切换线程无串台。
+
+- [x] MessagesTimeline：`Working for` / `Worked for` 计时（2027-01-01）：
+      用户指出 t3code 会显示这两个计时文案。按
+      `TimelineWorkGroupRows.tsx:421`、`MessagesTimeline.logic.ts:1655-1666`
+      与 `orchestrationTimingCopy.ts:22-47` 在 `t3_shared::timeline` 新增
+      `format_whole_seconds_duration` / `working_for_label` /
+      `worked_for_label` 与单测；`ProjectedTurnItem` / `TimelineRow` 补
+      `created_at_ms`；流式助手行显示 `Working for Xs`，折叠工作项摘要附加
+      `· Worked for Xs`。新增 `--scene timeline-timers` proof。

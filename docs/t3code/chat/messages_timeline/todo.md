@@ -70,8 +70,13 @@
 - [x] `WorkToggle` 折叠开关首层：`hidden_count` / `summary` / 展开条目与
       点击切换（上游 `TimelineWorkGroupRows` 的 `work-toggle` 核心）；
       默认折叠连续工具调用。
+- [x] `Working for …` / `Worked for …` 计时首层：`ProjectedTurnItem` /
+      `TimelineRow` 补 `created_at_ms`，`t3_shared::timeline` 新增
+      `format_whole_seconds_duration` / `working_for_label` / `worked_for_label`
+      与单测；流式助手行显示 `Working for Xs`，折叠工作项摘要附加
+      `· Worked for Xs`。新增 `--scene timeline-timers` proof。
 - [ ] `TimelineWorkGroupRows` 其余细节：`hasFailure` / thought 预览、
-      活跃工作计时（`formatWorkingTimerNow`）、`work-live` 活跃组。
+      `work-live` 活跃组、`You stopped after …` 接入停止命令。
 - [ ] 系统/生命周期行：`TimelineSystemDivider`、`V2LifecycleRow`、
       `TimelinePendingApprovalRow`、`TimelineOverlays`、`context-compaction` 行。
 - [ ] 消息操作菜单、选中工具栏、引用/朗读/从此处阅读、停止流式与复制快照。

@@ -78,6 +78,8 @@ pub struct TimelineRow {
     /// 稳定行 id（UI key 使用 `turn-item-{id}`）。
     pub id: String,
     pub position: u64,
+    /// 上游 `WorkLogEntry.createdAt`（毫秒 Unix 时间）；用于 Working for / Worked for 计时。
+    pub created_at_ms: Option<i64>,
     pub kind: TimelineRowKind,
     pub item: TurnItem,
     pub streaming: bool,
@@ -137,6 +139,7 @@ pub fn derive_timeline_rows(items: &[ProjectedTurnItem]) -> Vec<TimelineRow> {
             TimelineRow {
                 id,
                 position: projected.position,
+                created_at_ms: projected.created_at_ms,
                 kind: TimelineRowKind::from_item(&projected.item),
                 streaming: is_streaming(&projected.item),
                 item: projected.item.clone(),
@@ -195,6 +198,10 @@ pub fn derive_grouped_timeline_rows(
                     .find(|p| p.source_item_id == entry.id())
                     .map(|p| p.position)
                     .unwrap_or(idx as u64),
+                created_at_ms: items
+                    .iter()
+                    .find(|p| p.source_item_id == entry.id())
+                    .and_then(|p| p.created_at_ms),
                 kind,
                 item: row_item,
                 streaming: is_streaming(entry.item()),
@@ -852,6 +859,56 @@ pub fn attachment_chip_label(attachment: &t3_contracts::ChatAttachment) -> Strin
     }
 }
 
+/// 对齐 `@t3tools/shared/orchestrationTimingCopy.ts:22-47` 的
+/// `formatWholeSecondsDuration` / `formatDuration`。
+pub fn format_whole_seconds_duration(duration_ms: i64) -> String {
+    let total_seconds = if duration_ms > 0 {
+        duration_ms / 1_000
+    } else {
+        0
+    };
+    if total_seconds < 60 {
+        return format!("{total_seconds}s");
+    }
+    let hours = total_seconds / 3_600;
+    let minutes = (total_seconds % 3_600) / 60;
+    let seconds = total_seconds % 60;
+    if hours == 0 {
+        format!("{minutes}m {seconds}s")
+    } else if minutes > 0 {
+        format!("{hours}h {minutes}m {seconds}s")
+    } else {
+        format!("{hours}h {seconds}s")
+    }
+}
+
+/// 对齐 `TimelineWorkGroupRows.tsx:421` 的 `Working for <WorkingTimer />`。
+pub fn working_for_label(created_at_ms: Option<i64>, now_ms: i64) -> String {
+    match created_at_ms {
+        Some(started) => format!(
+            "Working for {}",
+            format_whole_seconds_duration(now_ms.saturating_sub(started))
+        ),
+        None => "Working…".to_owned(),
+    }
+}
+
+/// 对齐 `MessagesTimeline.logic.ts:1655-1666` 的 `Worked for` / `You stopped after` 折叠标签。
+pub fn worked_for_label(created_at_ms: Option<i64>, ended_at_ms: i64, stopped: bool) -> String {
+    if let Some(started) = created_at_ms {
+        let duration = format_whole_seconds_duration(ended_at_ms.saturating_sub(started));
+        if stopped {
+            format!("You stopped after {duration}")
+        } else {
+            format!("Worked for {duration}")
+        }
+    } else if stopped {
+        "You stopped this response".to_owned()
+    } else {
+        "Worked".to_owned()
+    }
+}
+
 /// 对齐 `MessagesTimeline.logic.ts:837-851` 的 `resolveAssistantMessageCopyState`。
 pub fn resolve_assistant_message_copy_state(
     text: &str,
@@ -1064,6 +1121,7 @@ mod tests {
             position,
             visibility: "local".into(),
             source_item_id: id.into(),
+            created_at_ms: None,
             item,
         }
     }
@@ -1314,6 +1372,25 @@ mod tests {
         assert!(
             (TIMELINE_MINIMAP_IDLE_STRIP_WIDTH - timeline_minimap_strip_width(3)).abs() < 0.001
         );
+    }
+
+    #[test]
+    fn working_and_worked_for_labels_match_upstream() {
+        assert_eq!(format_whole_seconds_duration(0), "0s");
+        assert_eq!(format_whole_seconds_duration(30_400), "30s");
+        assert_eq!(format_whole_seconds_duration(61_000), "1m 1s");
+        assert_eq!(format_whole_seconds_duration(3_661_000), "1h 1m 1s");
+        assert_eq!(working_for_label(Some(1000), 31_000), "Working for 30s");
+        assert_eq!(working_for_label(None, 31_000), "Working…");
+        assert_eq!(
+            worked_for_label(Some(1000), 31_000, false),
+            "Worked for 30s"
+        );
+        assert_eq!(
+            worked_for_label(Some(1000), 8_000, true),
+            "You stopped after 7s"
+        );
+        assert_eq!(worked_for_label(None, 31_000, false), "Worked");
     }
 
     #[test]

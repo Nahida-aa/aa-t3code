@@ -96,6 +96,15 @@ UI 上通常不显示「时间线」标题；无障碍/测试里出现过 `aria-
   本客户端已实现附件 chip（`name · 2 KB` / `name · 1.5 MB`）、steer 标签与
   `format_attachment_size` / `lone_image_frame_size` / `continues_steer` 纯逻辑，
   尚无缩略图与视频预览。
+
+- 计时文案（用户指出 t3code 会显示 `Working for …` / `Worked for …`）：
+  上游 `TimelineWorkGroupRows.tsx:421` 的 `Working for <WorkingTimer />`
+  与 `MessagesTimeline.logic.ts:1655-1666` 的 `Worked for {duration}` /
+  `You stopped after {duration}`，时长格式来自
+  `@t3tools/shared/orchestrationTimingCopy.ts:22-47`（`<60s` 为 `Ns`，
+  否则 `Nm Ns` / `Nh Nm Ns`）。本客户端按 `created_at_ms` 在流式助手行显示
+  `Working for Xs`、折叠工作项显示 `· Worked for Xs`；上游按服务器时钟
+  `toServerClock(environmentId, Date.now())` 校准，本地用主机时钟近似。
 - `TimelineAssistantRows.tsx` / `turnDetailAnnouncement.ts`：每个助手消息的
   `MessageAuthorHeading`（`sr-only` 的 `T3 Code`）、`assistant-meta` 复制按钮、
   流式状态、turn detail 无障碍播报（`turnDetail` / `nextTurnDetailAnnouncement`）。

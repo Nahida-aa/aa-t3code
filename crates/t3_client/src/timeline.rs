@@ -98,6 +98,7 @@ impl TimelineState {
             position,
             visibility: "local".into(),
             source_item_id: id.to_owned(),
+            created_at_ms: None,
             item,
         });
         true
@@ -168,6 +169,7 @@ mod tests {
             position: 0,
             visibility: "local".into(),
             source_item_id: id.into(),
+            created_at_ms: None,
             item: serde_json::from_value(item).unwrap(),
         }
     }

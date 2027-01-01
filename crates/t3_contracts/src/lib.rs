@@ -301,6 +301,9 @@ pub struct ProjectedTurnItem {
     pub visibility: String,
     #[serde(default)]
     pub source_item_id: String,
+    /// 上游 `WorkLogEntry.createdAt`（毫秒 Unix 时间，UI 计时用；缺失时不显示计时）。
+    #[serde(default)]
+    pub created_at_ms: Option<i64>,
     #[serde(default)]
     pub item: TurnItem,
 }
@@ -620,6 +623,11 @@ pub struct SubscribeThreadInput {
     pub after_sequence: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accept_text_deltas: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request_completion_marker: Option<bool>,
+    /// 紧凑 id 表：server 把 `id`/`*Id`/`*Ids` 替换为 `ids` 数组下标，客户端展开。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accept_compact_ids: Option<bool>,
 }
 
 /// `dispatchCommand` 输入（orchestrationV2.ts）。

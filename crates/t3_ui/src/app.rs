@@ -106,6 +106,10 @@ pub struct AppState {
     pub(crate) projects: Vec<ProjectRow>,
     pub(crate) threads: Vec<ThreadRow>,
     pub(crate) selected_thread: Option<String>,
+    /// 当前线程是否仍在同步（对齐上游 `EnvironmentThreadStatus::synchronizing`）。
+    pub(crate) thread_sync_synchronizing: bool,
+    /// 当前线程最近一次同步错误（对齐上游 `ThreadSyncError`）。
+    pub(crate) thread_sync_error: bool,
     pub(crate) timeline: TimelineState,
     /// 时间线 minimap 当前高亮的轮次（稳定行 key；缺省为最后一轮）。
     pub(crate) timeline_minimap_active: Option<String>,
@@ -322,6 +326,8 @@ impl AppState {
             );
         }
         self.selected_thread = next.clone();
+        self.thread_sync_synchronizing = next.is_some();
+        self.thread_sync_error = false;
         self.timeline.clear();
         self.timeline_follow = match next.as_deref() {
             Some(key) => self
@@ -529,6 +535,8 @@ fn state_from_prefs(
         projects: Vec::new(),
         threads: Vec::new(),
         selected_thread: None,
+        thread_sync_synchronizing: false,
+        thread_sync_error: false,
         timeline: TimelineState::new(),
         timeline_minimap_active: None,
         minimap: MinimapState::default(),
@@ -1139,6 +1147,10 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
             }
             ClientEvent::Thread { thread_id, item } => {
                 if s.selected_thread.as_deref() == Some(thread_id.as_str()) {
+                    if matches!(item, t3_contracts::ThreadStreamItem::Synchronized { .. }) {
+                        s.thread_sync_synchronizing = false;
+                        s.thread_sync_error = false;
+                    }
                     s.timeline.apply_stream_item(&item);
                 }
             }
@@ -1165,6 +1177,8 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
             }
             ClientEvent::ThreadSyncError(msg) => {
                 s.status = msg;
+                s.thread_sync_error = true;
+                s.thread_sync_synchronizing = true;
             }
             ClientEvent::State(RpcState::Failed(msg)) => {
                 s.status = format!("连接失败: {msg}");
@@ -1185,6 +1199,8 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
                 }
             }
             ClientEvent::ThreadDecodeFailed { .. }
+            | ClientEvent::TerminalAttach { .. }
+            | ClientEvent::TerminalMetadata { .. }
             | ClientEvent::State(_)
             | ClientEvent::Config(_)
             | ClientEvent::Cancelled { .. } => {}
@@ -1397,6 +1413,7 @@ fn scene_timeline_demo(s: &mut AppState) {
                 position,
                 visibility: "local".into(),
                 source_item_id: source_item_id.into(),
+                created_at_ms: None,
                 item,
             });
             position += 1;
@@ -1625,10 +1642,60 @@ fn scene_maintenance_demo(s: &mut AppState) {
     s.server_settings = t3_contracts::server_settings::ServerSettingsSnapshot::default();
 }
 
+fn scene_timeline_attachments(s: &mut AppState) {
+    use t3_contracts::ChatAttachment;
+    scene_timeline_demo(s);
+    s.timeline.items.push(t3_contracts::ProjectedTurnItem {
+        position: 100,
+        visibility: "local".into(),
+        source_item_id: "attach-user".into(),
+        created_at_ms: None,
+        item: t3_contracts::TurnItem::UserMessage {
+            text: "看看这两份附件".into(),
+            attachments: vec![
+                ChatAttachment::Image {
+                    id: "img-1".into(),
+                    name: "shot.png".into(),
+                    mime_type: "image/png".into(),
+                    size_bytes: 2048,
+                },
+                ChatAttachment::File {
+                    id: "file-1".into(),
+                    name: "notes.md".into(),
+                    mime_type: "text/markdown".into(),
+                    size_bytes: 1536 * 1024,
+                },
+            ],
+            input_intent: Some("steer".into()),
+        },
+    });
+}
+
+fn scene_timeline_timers(s: &mut AppState) {
+    scene_timeline_demo(s);
+    let started = now_ms() - 30_000;
+    for item in &mut s.timeline.items {
+        if item.source_item_id == "demo-assistant" || item.source_item_id == "demo-file" {
+            item.created_at_ms = Some(started);
+        }
+    }
+    if let Some(assistant) = s
+        .timeline
+        .items
+        .iter_mut()
+        .find(|item| item.source_item_id == "demo-assistant")
+        && let t3_contracts::TurnItem::AssistantMessage { streaming, .. } = &mut assistant.item
+    {
+        *streaming = true;
+    }
+}
+
 pub type UiScene = (&'static str, fn(&mut AppState));
 pub const SCENES: &[UiScene] = &[
     ("two-environments", scene_two_environments),
     ("timeline-demo", scene_timeline_demo),
+    ("timeline-attachments", scene_timeline_attachments),
+    ("timeline-timers", scene_timeline_timers),
     ("provider-demo", scene_provider_demo),
     ("maintenance-demo", scene_maintenance_demo),
 ];

@@ -176,7 +176,10 @@ pub fn fetch_http_thread_snapshot(
         .into_body()
         .read_to_string()
         .map_err(|e| AuthError::Http(e.to_string()))?;
-    serde_json::from_str(&raw).map_err(|e| AuthError::Json(e.to_string()))
+    let mut value: serde_json::Value =
+        serde_json::from_str(&raw).map_err(|e| AuthError::Json(e.to_string()))?;
+    crate::connection::id_table::expand_record_ids(&mut value);
+    serde_json::from_value(value).map_err(|e| AuthError::Json(e.to_string()))
 }
 
 #[cfg(test)]

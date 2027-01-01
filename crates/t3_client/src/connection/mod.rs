@@ -4,6 +4,7 @@
 
 pub mod catalog;
 pub mod environment_pool;
+pub(crate) mod id_table;
 pub mod model;
 pub mod presentation;
 pub mod pull_request_routing;

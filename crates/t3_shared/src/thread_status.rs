@@ -946,6 +946,44 @@ pub fn should_recede_thread_list_row(
     false
 }
 
+/// 上游 `client-runtime/src/state/threadState.ts:23` 的 `ThreadSyncPhase`：
+/// 时间线末尾在加载/同步/失败时的提示。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThreadSyncPhase {
+    Loading,
+    Syncing,
+    Failed,
+}
+
+impl ThreadSyncPhase {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Loading => "Loading messages...",
+            Self::Syncing => "Syncing messages...",
+            Self::Failed => "Could not sync messages",
+        }
+    }
+}
+
+/// 对齐上游 `resolveThreadSyncPhase`（threadState.ts:25）。
+pub fn resolve_thread_sync_phase(
+    shell_exists: bool,
+    detail_exists: bool,
+    synchronizing: bool,
+    has_error: bool,
+) -> Option<ThreadSyncPhase> {
+    if !shell_exists || !synchronizing {
+        return None;
+    }
+    if has_error {
+        Some(ThreadSyncPhase::Failed)
+    } else if detail_exists {
+        Some(ThreadSyncPhase::Syncing)
+    } else {
+        Some(ThreadSyncPhase::Loading)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1538,6 +1576,24 @@ mod tests {
                 ThreadListStatus::Failed
             ),
             SidebarSection::Active
+        );
+    }
+
+    #[test]
+    fn thread_sync_phase_matches_upstream_precedence() {
+        assert_eq!(resolve_thread_sync_phase(false, false, true, false), None);
+        assert_eq!(resolve_thread_sync_phase(true, false, false, false), None);
+        assert_eq!(
+            resolve_thread_sync_phase(true, false, true, false),
+            Some(ThreadSyncPhase::Loading)
+        );
+        assert_eq!(
+            resolve_thread_sync_phase(true, true, true, false),
+            Some(ThreadSyncPhase::Syncing)
+        );
+        assert_eq!(
+            resolve_thread_sync_phase(true, true, true, true),
+            Some(ThreadSyncPhase::Failed)
         );
     }
 }

@@ -89,9 +89,13 @@
       `CHAT_TIMELINE_ANCHOR_OFFSET`；`AppState::timeline_follow` 由
       `observe_timeline_scroll` 的 `ScrollPos::source`（Direct/Momentum）
       驱动，`stick_bottom` 仅在 Following 时开启，minimap 跳转释放跟随；单测覆盖。
-- [ ] 上游 6 类细粒度 `TimelineNavigation` 输入事件（wheel / key / pointer /
-      touch / scroll / command 的方向与 scrollbar 判定）尚未逐一映射到 Rune
-      事件；当前按 `ScrollSource` 粗粒度判定。
+- [x] `apply_timeline_navigation` 纯逻辑（组合 `navigation_releases_follow` +
+      `transition_timeline_follow`）与单测；Rune 侧按 `ScrollSource::Direct` /
+      `Momentum` + 偏移方向映射 wheel/scroll，按 `on_key` 映射 KeyUp/KeyDown，
+      minimap 跳转映射 command；`scroll_margin(24)` 落地
+      `CHAT_TIMELINE_ANCHOR_OFFSET` / `TIMELINE_MINIMAP_TARGET_OFFSET`。
+- [ ] `TimelineNavigation` 的 pointer 滚动条判定与 touch 独立事件（Rune
+      `ScrollSource::Direct` 未细分 pointer/touch，当前按方向近似）。
 - [x] `observe_timeline_run`（对齐 `timelineScrollAnchoring.ts:10-35`）与
       `remember_timeline_position`（100 项上限、`live_follow_enabled`）纯逻辑 + 单测；
       `AppState::select_thread` 统一切线程入口，保存旧线程滚动位置/释放态，

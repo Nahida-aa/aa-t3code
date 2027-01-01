@@ -18,10 +18,11 @@ use rune::{
     Color, El, Icon, PointerEvent, ScrollPos, ScrollSource, TextStyle, Tx, col, el, icon, row, text,
 };
 use t3_shared::timeline::{
-    TimelineFollowEvent, TimelineMinimapItem, TimelineRow, derive_timeline_minimap_items,
-    timeline_minimap_mark_count, timeline_minimap_mark_index, timeline_minimap_mark_top,
-    timeline_minimap_preview_text, timeline_minimap_rail_height, timeline_minimap_strip_alpha,
-    timeline_minimap_strip_width, timeline_minimap_turn_in_view, transition_timeline_follow,
+    TimelineFollowEvent, TimelineMinimapItem, TimelineNavigationSource, TimelineRow,
+    apply_timeline_navigation, derive_timeline_minimap_items, timeline_minimap_mark_count,
+    timeline_minimap_mark_index, timeline_minimap_mark_top, timeline_minimap_preview_text,
+    timeline_minimap_rail_height, timeline_minimap_strip_alpha, timeline_minimap_strip_width,
+    timeline_minimap_turn_in_view, transition_timeline_follow,
 };
 
 use crate::app::AppState;
@@ -70,6 +71,7 @@ pub(crate) struct MinimapState {
     pub(crate) turn_rects: Vec<[f32; 4]>,
     /// 滚动偏移与视口高度，驱动 `currentIndex` 与 in-view 判定。
     pub(crate) scroll_offset: f32,
+    pub(crate) scroll_max: f32,
     pub(crate) scroll_viewport_h: f32,
 }
 
@@ -456,23 +458,36 @@ pub(crate) fn observe_timeline_scroll(el: El) -> El {
     })
     .on_scroll_offset_state(|s: &mut AppState, pos: ScrollPos, tx: &mut Tx| {
         let at_end = pos.max[1] <= 0.0 || pos.offset[1] >= pos.max[1] - FOLLOW_END_BAND_PT;
-        // 对齐 `timelineViewport.ts:343-361`：
-        // 直接用户输入/惯性离开底部带 → Released{at_end:false}（navigated）；
-        // 用户滚动回底部带 → reachedEnd 重新武装（仅在已离开过底部带时生效）；
-        // 程序化滚动（含 stick_bottom 补帧）不产生 navigated。
+        let scrolls_up = pos.offset[1] < s.minimap.scroll_offset - 0.5;
+        let can_scroll_up = pos.offset[1] > 0.5;
+        let away_from_end = !at_end;
+        // 对齐 `timelineViewport.ts:299-361`：
+        // Direct = wheel/key/pointer/touch（按滚动方向与末端带区分），
+        // Momentum = scroll 惯性，Programmatic/None 不释放跟随。
         let before = s.timeline_follow;
         match pos.source {
-            ScrollSource::Direct | ScrollSource::Momentum => {
-                let event = if at_end {
-                    TimelineFollowEvent::ReachedEnd
+            ScrollSource::Direct => {
+                let source = if scrolls_up {
+                    TimelineNavigationSource::WheelUp
                 } else {
-                    TimelineFollowEvent::Navigated
+                    TimelineNavigationSource::WheelDown
                 };
-                s.timeline_follow = transition_timeline_follow(before, event);
+                s.timeline_follow =
+                    apply_timeline_navigation(before, source, can_scroll_up, away_from_end, at_end);
+            }
+            ScrollSource::Momentum => {
+                s.timeline_follow = apply_timeline_navigation(
+                    before,
+                    TimelineNavigationSource::Scroll,
+                    can_scroll_up,
+                    away_from_end,
+                    at_end,
+                );
             }
             _ => {}
         }
         s.minimap.scroll_offset = pos.offset[1];
+        s.minimap.scroll_max = pos.max[1];
         s.minimap.scroll_viewport_h = pos.viewport[1];
         if before == s.timeline_follow {
             tx.live_only();

@@ -1032,6 +1032,30 @@ pub fn navigation_releases_follow(
 /// t3code `timelineScrollAnchoring.ts:38`：对齐标题栏渐隐高度的新轮次锚定余量。
 pub const CHAT_TIMELINE_ANCHOR_OFFSET: f32 = 24.0;
 
+/// 把一次导航输入应用到跟随状态：先按来源判定是否释放跟随，
+/// 再依是否位于末端带执行 `reachedEnd` / `leftEnd` 转移（对齐上游
+/// `navigationReleasesFollow` + `transitionTimelineFollow` 的组合）。
+pub fn apply_timeline_navigation(
+    state: TimelineFollow,
+    source: TimelineNavigationSource,
+    content_scrolls_up: bool,
+    away_from_end: bool,
+    at_end: bool,
+) -> TimelineFollow {
+    let releases = navigation_releases_follow(source, content_scrolls_up, away_from_end);
+    let event = if matches!(state, TimelineFollow::Released { at_end: true }) && !at_end {
+        // 已释放但仍在末端带内，用户继续离开末端带 → leftEnd 解除等待重新武装。
+        TimelineFollowEvent::LeftEnd
+    } else if releases {
+        TimelineFollowEvent::Navigated
+    } else if at_end {
+        TimelineFollowEvent::ReachedEnd
+    } else {
+        TimelineFollowEvent::LeftEnd
+    };
+    transition_timeline_follow(state, event)
+}
+
 /// 对齐 `timelineScrollAnchoring.ts:4-8` 的 `TimelineRunObservation`。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TimelineRunObservation {
@@ -1673,6 +1697,46 @@ mod tests {
             true,
             true
         ));
+    }
+
+    #[test]
+    fn apply_timeline_navigation_releases_and_rearms_follow() {
+        use TimelineFollow as F;
+        use TimelineNavigationSource as S;
+
+        // 向上滚轮（内容确实还能上滚）释放跟随（上游 navigated → Released{at_end:true}）。
+        let released = apply_timeline_navigation(F::Following, S::WheelUp, true, true, false);
+        assert_eq!(released, F::Released { at_end: true });
+        // 向下滚轮在末端不释放。
+        assert_eq!(
+            apply_timeline_navigation(F::Following, S::WheelDown, false, false, true),
+            F::Following
+        );
+        // 刚释放时 at_end 仍为 true，立刻滚到末端不会重新武装（需先 leftEnd）。
+        assert_eq!(
+            apply_timeline_navigation(released, S::WheelDown, false, false, true),
+            F::Released { at_end: true }
+        );
+        // 释放后继续离开末端带（leftEnd），再滚回末端即重新武装。
+        let left_end = apply_timeline_navigation(released, S::WheelUp, true, true, false);
+        assert_eq!(left_end, F::Released { at_end: false });
+        assert_eq!(
+            apply_timeline_navigation(left_end, S::WheelDown, false, false, true),
+            F::Following
+        );
+        // 命令可显式不释放跟随（如锚定新轮次）。
+        assert_eq!(
+            apply_timeline_navigation(
+                F::Following,
+                S::Command {
+                    releases_follow: false
+                },
+                false,
+                true,
+                false
+            ),
+            F::Following
+        );
     }
 
     #[test]

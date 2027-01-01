@@ -13,9 +13,9 @@ use rune::tok::type_;
 use rune::{Color, El, col, row, text};
 use rune_kit::{Markdown, MarkdownStyle};
 use t3_shared::timeline::{
-    TimelineFollow, TimelineRow, TimelineRowKind, attachment_chip_label,
-    derive_timeline_minimap_items, is_steer_intent, resolve_assistant_message_copy_state,
-    worked_for_label, working_for_label,
+    TimelineFollow, TimelineNavigationSource, TimelineRow, TimelineRowKind,
+    apply_timeline_navigation, attachment_chip_label, derive_timeline_minimap_items,
+    is_steer_intent, resolve_assistant_message_copy_state, worked_for_label, working_for_label,
 };
 
 use super::timeline_minimap::{observe_timeline_scroll, observe_turn_visibility};
@@ -82,7 +82,38 @@ pub(crate) fn timeline(s: &AppState, theme: &theme::Theme, rows: &[TimelineRow])
             );
         }
     }
-    observe_timeline_scroll(col_el.scroll(rune::ScrollSpec { stick_bottom }))
+    // 对齐 `CHAT_TIMELINE_ANCHOR_OFFSET = 24` / `TIMELINE_MINIMAP_TARGET_OFFSET = 24`：
+    // 标题栏渐隐高度对应的视口 reveal inset，minimap/锚定跳转均留出该余量。
+    observe_timeline_scroll(
+        col_el
+            .scroll(rune::ScrollSpec { stick_bottom })
+            .scroll_margin(t3_shared::timeline::CHAT_TIMELINE_ANCHOR_OFFSET)
+            .on_key(
+                |s: &mut AppState, event: &rune::KeyEvent, _: &mut rune::Tx| {
+                    use rune::Key;
+                    let source = match event.key {
+                        Key::Up | Key::PageUp | Key::Home => Some(TimelineNavigationSource::KeyUp),
+                        Key::Down | Key::PageDown | Key::End => {
+                            Some(TimelineNavigationSource::KeyDown)
+                        }
+                        _ => None,
+                    };
+                    if let Some(source) = source {
+                        let at_end = s.minimap.scroll_max <= 0.0
+                            || s.minimap.scroll_offset >= s.minimap.scroll_max - 24.0;
+                        s.timeline_follow = t3_shared::timeline::apply_timeline_navigation(
+                            s.timeline_follow,
+                            source,
+                            s.minimap.scroll_offset > 0.5,
+                            !at_end,
+                            at_end,
+                        );
+                    }
+                    // 返回 false 让 Rune 继续执行原生滚动。
+                    false
+                },
+            ),
+    )
 }
 
 /// 时间线末尾同步提示（对齐上游 `threadSyncLabel` / `ThreadScreen.tsx:1253`）。

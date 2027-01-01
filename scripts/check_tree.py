@@ -2199,8 +2199,13 @@ def main() -> int:
         check("work-toggle:demo-file-toggle" in by_key, "时间线缺少工作项折叠开关")
         rects = [by_key[k]["rect"][1] for k in expected if k in by_key]
         check(rects == sorted(rects), "时间线行顺序与 TurnItem 顺序不一致")
-        for label in ["Assistant", "Thought", "Plan", "Todo", "Work", "1 file changes", "Error", "Streaming…"]:
+        for label in ["Thought", "Plan", "Todo", "Work", "1 file changes", "Error", "Streaming…"]:
             check(any(label in tx for tx in texts), f"时间线缺少行标签 {label}")
+        # 上游 MessageAuthorHeading 为 sr-only，助手作者名不出现在可见文本里。
+        check(
+            any(e.get("help") == "T3 Code" for e in elements),
+            "助手消息缺少 sr-only T3 Code 作者名",
+        )
         user_el = by_key.get("turn-item-demo-user")
         check(user_el is not None and user_el["rect"][0] >= 272.0, "用户消息气泡未占满时间线行")
         check(any("帮我检查 timeline 渲染" in tx for tx in texts), "用户消息正文未渲染")

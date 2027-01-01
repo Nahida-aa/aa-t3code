@@ -97,8 +97,10 @@ UI 上通常不显示「时间线」标题；无障碍/测试里出现过 `aria-
   `format_attachment_size` / `lone_image_frame_size` / `continues_steer` 纯逻辑，
   尚无缩略图与视频预览。
 - `TimelineAssistantRows.tsx` / `turnDetailAnnouncement.ts`：每个助手消息的
-  `MessageAuthorHeading`（`MESSAGE_HEADING_LEVEL`）、`assistant-meta` 复制按钮、
+  `MessageAuthorHeading`（`sr-only` 的 `T3 Code`）、`assistant-meta` 复制按钮、
   流式状态、turn detail 无障碍播报（`turnDetail` / `nextTurnDetailAnnouncement`）。
+  本客户端已实现 sr-only 作者名与 `assistant-meta` 复制按钮（`Copy` → `Copied`），
+  尚无 turn detail 播报与引用 chip。
 - `TimelineWorkGroupRows.tsx` / `TimelineWorkEntryRow.tsx` / `TimelineWorkEntryRow.logic.ts`：
   工具组折叠展开、`workEntryCommandDescription`、`buildToolCallExpandedBody`、
   `sliceThoughtPreviewSource`、`workToneIconClassName`、终端/diff/命令输出面板。

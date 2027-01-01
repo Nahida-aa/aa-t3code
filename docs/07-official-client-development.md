@@ -1812,3 +1812,11 @@
       或重试才出现）。按上游 `orchestrationV2.ts:1813` 改为 `summary` + 可选
       `detail` / `title` / `body`，`body()` 与 `markdown()` 同步兼容旧字段，
       新增 `title: null` 回归单测。3773 实测点击该线程 3s 即渲染完整会话。
+
+- [x] MessagesTimeline 助手消息作者与复制行（2027-01-01）：
+      `t3_shared::timeline::resolve_assistant_message_copy_state`（对齐
+      `MessagesTimeline.logic.ts:837-851`）与单测；`chat/timeline.rs` 按上游
+      `MessageAuthorHeading` 的 sr-only 语义提供 `T3 Code` a11y 名（无可见作者文字），
+      流式时显示 `Streaming…`，终端非空回复追加 `assistant-meta` 复制按钮
+      （`Copy` → `Copied` 1.5s，写入系统剪贴板）。新增
+      `--timeline-assistant-meta` proof。

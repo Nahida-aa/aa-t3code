@@ -852,6 +852,19 @@ pub fn attachment_chip_label(attachment: &t3_contracts::ChatAttachment) -> Strin
     }
 }
 
+/// 对齐 `MessagesTimeline.logic.ts:837-851` 的 `resolveAssistantMessageCopyState`。
+pub fn resolve_assistant_message_copy_state(
+    text: &str,
+    show_copy_button: bool,
+    streaming: bool,
+) -> Option<String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    (show_copy_button && !streaming).then(|| text.to_owned())
+}
+
 /// 对齐 `work-log/presentation.ts:534-549` 的 `HIDEABLE_TOOL_CALL_ITEM_TYPES`
 /// 与 `workEntryHiddenByToolCallVisibility`。
 /// 上游还按 `toolLifecycleStatus` 与 `workEntryDisplayIndicatesToolFailure`
@@ -1300,6 +1313,26 @@ mod tests {
         assert!((TIMELINE_MINIMAP_IDLE_STRIP_WIDTH - 7.992).abs() < 0.001);
         assert!(
             (TIMELINE_MINIMAP_IDLE_STRIP_WIDTH - timeline_minimap_strip_width(3)).abs() < 0.001
+        );
+    }
+
+    #[test]
+    fn assistant_copy_state_matches_upstream_conditions() {
+        assert_eq!(
+            resolve_assistant_message_copy_state("hello", true, false).as_deref(),
+            Some("hello")
+        );
+        assert_eq!(
+            resolve_assistant_message_copy_state("  \n ", true, false),
+            None
+        );
+        assert_eq!(
+            resolve_assistant_message_copy_state("hello", false, false),
+            None
+        );
+        assert_eq!(
+            resolve_assistant_message_copy_state("hello", true, true),
+            None
         );
     }
 

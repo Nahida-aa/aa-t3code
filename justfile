@@ -228,6 +228,14 @@ prove base="":
     python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/timeline_attachments.json" "--timeline-attachments"
     ./target/debug/aa-t3code-desktop \
         --scene timeline-demo \
+        --script "{{justfile_directory()}}/scripts/proof/timeline_assistant_meta.json" \
+        --tree "{{justfile_directory()}}/tmp/proof/timeline_assistant_meta.json" \
+        --at 30.0 \
+        --server="http://127.0.0.1:{{server_port}}" \
+        --token="$(cat {{token_file}})"
+    python3 "{{justfile_directory()}}/scripts/check_tree.py" "{{justfile_directory()}}/tmp/proof/timeline_assistant_meta.json" "--timeline-assistant-meta"
+    ./target/debug/aa-t3code-desktop \
+        --scene timeline-demo \
         --script "{{justfile_directory()}}/scripts/proof/minimap_inview.json" \
         --tree "{{justfile_directory()}}/tmp/proof/minimap_inview.json" \
         --at 30.0 \

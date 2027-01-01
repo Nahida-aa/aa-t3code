@@ -61,8 +61,11 @@
       新增 `--scene timeline-attachments` + `--timeline-attachments` proof。
 - [ ] 附件预览缩略图/视频播放、上下文 chips（`@file` 等）与
       `continuesSteer` 按连续消息折叠显示。
-- [ ] 助手消息行 `TimelineAssistantRows`：`MessageAuthorHeading`、
-      `assistant-meta` 复制按钮与流式态、Markdown 引用 chip、
+- [x] 助手消息行作者/复制首层：`MessageAuthorHeading` 语义（无可见作者文字，
+      a11y 名 `T3 Code`）、`assistant-meta` 复制按钮（`Copy` → `Copied` 1.5s）
+      与 `resolve_assistant_message_copy_state`（非空、非流式、终端回复才显示），
+      单测 + `--timeline-assistant-meta` proof。
+- [ ] `TimelineAssistantRows` 其余细节：Markdown 引用 chip、
       代码块复制与 diff/终端/命令输出面板（`TimelineWorkEntryRow`）。
 - [x] `WorkToggle` 折叠开关首层：`hidden_count` / `summary` / 展开条目与
       点击切换（上游 `TimelineWorkGroupRows` 的 `work-toggle` 核心）；

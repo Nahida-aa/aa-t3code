@@ -14,7 +14,7 @@ use rune::{Color, El, col, row, text};
 use rune_kit::{Markdown, MarkdownStyle};
 use t3_shared::timeline::{
     TimelineFollow, TimelineRow, TimelineRowKind, attachment_chip_label,
-    derive_timeline_minimap_items, is_steer_intent,
+    derive_timeline_minimap_items, is_steer_intent, resolve_assistant_message_copy_state,
 };
 
 use super::timeline_minimap::{observe_timeline_scroll, observe_turn_visibility};
@@ -43,7 +43,13 @@ pub(crate) fn timeline(s: &AppState, theme: &theme::Theme, rows: &[TimelineRow])
             .iter()
             .position(|item| item.row_index == row_index);
         col_el = col_el.child(observe_turn_visibility(
-            row_el(row, theme, &md_style, s.word_wrap),
+            row_el(
+                row,
+                theme,
+                &md_style,
+                s.word_wrap,
+                s.copied_message.as_deref(),
+            ),
             item_index,
         ));
     }
@@ -83,6 +89,7 @@ fn row_el(
     theme: &theme::Theme,
     md_style: &MarkdownStyle,
     word_wrap: bool,
+    copied_message: Option<&str>,
 ) -> El {
     let t = theme.tok();
     let p = &theme.palette;
@@ -142,11 +149,47 @@ fn row_el(
                 t.text_secondary,
             )))
         }
-        TimelineRowKind::AssistantMessage => col()
-            .w_full()
-            .gap(4.0)
-            .child(row_header(timeline_row, t.text_secondary, t.indicator))
-            .child(content_el(&md, md_style, word_wrap, t.text_secondary)),
+        TimelineRowKind::AssistantMessage => {
+            // 上游 `MessageAuthorHeading` 是 `<h3 class="sr-only">T3 Code</h3>`，无可见作者文字。
+            let mut assistant = col().w_full().gap(4.0).help("T3 Code");
+            if timeline_row.streaming {
+                assistant =
+                    assistant.child(row_header(timeline_row, t.text_secondary, t.indicator));
+            }
+            assistant = assistant.child(content_el(&md, md_style, word_wrap, t.text_secondary));
+            if let Some(copy_text) =
+                resolve_assistant_message_copy_state(&md, true, timeline_row.streaming)
+            {
+                let meta_key = format!("{}-assistant-meta", key);
+                let copy_key = format!("{}-copy", key);
+                let copied = copied_message == Some(key.as_str());
+                let row_key = key.clone();
+                assistant = assistant.child(
+                    row().key(meta_key).gap(6.0).items_center().child(
+                        row()
+                            .key(copy_key)
+                            .gap(4.0)
+                            .items_center()
+                            .px(6.0)
+                            .py(2.0)
+                            .radius(6.0)
+                            .cursor(rune::Cursor::Pointer)
+                            .help(if copied { "Copied" } else { "Copy message" })
+                            .on_press(move |s: &mut AppState, tx: &mut rune::Tx| {
+                                tx.copy_rich(rune::ClipboardContent::new(copy_text.clone()));
+                                s.copied_message = Some(row_key.clone());
+                                s.copied_until_ms = crate::app::now_ms() + 1500;
+                                tx.wake_after(std::time::Duration::from_millis(1500));
+                            })
+                            .child(label_text(
+                                if copied { "Copied" } else { "Copy" }.to_owned(),
+                                if copied { p.accent } else { t.text_secondary },
+                            )),
+                    ),
+                );
+            }
+            assistant
+        }
         TimelineRowKind::Reasoning => {
             // 思考过程是过程类工作项：低对比度紧凑卡片。
             col()

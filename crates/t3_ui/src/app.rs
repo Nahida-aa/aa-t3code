@@ -118,6 +118,9 @@ pub struct AppState {
         std::collections::HashMap<String, t3_shared::timeline::RememberedTimelinePosition>,
     /// 展开的工作项折叠组（`work-toggle:{entry_id}`）。
     pub(crate) expanded_work_groups: std::collections::HashSet<String>,
+    /// 最近点击复制的助手消息行 key 与过期时间（显示短暂的 Copied 反馈）。
+    pub(crate) copied_message: Option<String>,
+    pub(crate) copied_until_ms: i64,
     pub(crate) composer: TextEdit,
     /// Composer 模型选择器弹层是否展开（对齐上游 `ComposerModelPicker`）。
     pub(crate) composer_model_picker_open: bool,
@@ -532,6 +535,8 @@ fn state_from_prefs(
         timeline_follow: t3_shared::timeline::TimelineFollow::Following,
         remembered_timeline_positions: std::collections::HashMap::new(),
         expanded_work_groups: std::collections::HashSet::new(),
+        copied_message: None,
+        copied_until_ms: 0,
         composer: TextEdit::default(),
         composer_model_picker_open: false,
         composer_model_override: None,
@@ -768,7 +773,7 @@ fn project_rows(shell: &ShellState) -> Vec<ProjectRow> {
         .collect()
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -1158,6 +1163,9 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
                 }
                 changed = true;
             }
+            ClientEvent::ThreadSyncError(msg) => {
+                s.status = msg;
+            }
             ClientEvent::State(RpcState::Failed(msg)) => {
                 s.status = format!("连接失败: {msg}");
             }
@@ -1176,11 +1184,19 @@ pub fn poll(s: &mut AppState, _dt: f64, tx: &mut Tx) -> bool {
                     changed = true;
                 }
             }
-            ClientEvent::State(_) | ClientEvent::Config(_) | ClientEvent::Cancelled { .. } => {}
+            ClientEvent::ThreadDecodeFailed { .. }
+            | ClientEvent::State(_)
+            | ClientEvent::Config(_)
+            | ClientEvent::Cancelled { .. } => {}
         }
     }
     s.rx = Some(rx);
-    changed |= update_sidebar_clocks(s, now_ms());
+    let now = now_ms();
+    if s.copied_message.is_some() && now >= s.copied_until_ms {
+        s.copied_message = None;
+        changed = true;
+    }
+    changed |= update_sidebar_clocks(s, now);
     if s.settings_open && s.settings_section == crate::settings::SettingsNavSection::Voice {
         request_status(s);
     }

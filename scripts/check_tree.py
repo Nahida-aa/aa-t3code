@@ -83,6 +83,7 @@ def main() -> int:
     timeline_tool_call_visibility = "--timeline-tool-call-visibility" in sys.argv[1:]
     timeline_work_toggle = "--timeline-work-toggle" in sys.argv[1:]
     timeline_attachments = "--timeline-attachments" in sys.argv[1:]
+    timeline_assistant_meta = "--timeline-assistant-meta" in sys.argv[1:]
     minimap_medium = "--minimap-medium" in sys.argv[1:]
     provider_demo = "--providers-demo" in sys.argv[1:]
     providers_codex = "--providers-codex" in sys.argv[1:]
@@ -2109,6 +2110,11 @@ def main() -> int:
         check("provider-add-id-input" in by_key, "Add provider 缺少 ID 输入框")
         check("provider-add-submit" in by_key, "Add provider 缺少提交按钮")
         check("provider-add-cancel" in by_key, "Add provider 缺少取消按钮")
+    if timeline_assistant_meta:
+        check("turn-item-demo-assistant-assistant-meta" in by_key, "缺少 assistant-meta 行")
+        copy_btn = by_key.get("turn-item-demo-assistant-copy")
+        check(copy_btn is not None and copy_btn.get("help") == "Copy message", "缺少复制按钮/标签")
+        check(any("Copied" in tx for tx in texts), "点击复制后未反馈 Copied 状态")
     if timeline_attachments:
         check("turn-item-attach-user" in by_key, "附件场景缺少用户消息行")
         for label in ["Steer", "shot.png · 2 KB", "notes.md · 1.5 MB"]:

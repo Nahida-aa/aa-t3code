@@ -143,13 +143,23 @@ pub(crate) fn project_tile_for(
     fallback_name: &str,
     size: f32,
 ) -> El {
+    project_tile_for_dimmed(s, project_id, fallback_name, size, false)
+}
+
+pub(crate) fn project_tile_for_dimmed(
+    s: &AppState,
+    project_id: &str,
+    fallback_name: &str,
+    size: f32,
+    dimmed: bool,
+) -> El {
     let name = s
         .projects
         .iter()
         .find(|p| p.id == project_id)
         .map(|p| p.title.as_str())
         .unwrap_or(fallback_name);
-    project_tile_named(name, size)
+    crate::project_tile::project_tile_named_dimmed(name, size, dimmed)
 }
 
 pub(crate) fn project_tile(project: &ProjectRow, size: f32) -> El {

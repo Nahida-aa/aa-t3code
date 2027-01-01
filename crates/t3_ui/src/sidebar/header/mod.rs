@@ -153,10 +153,19 @@ pub(crate) fn search_row(s: &AppState, st: theme::SidebarStyle) -> El {
             s.projects_menu_open = !s.projects_menu_open;
         });
     if scoped.len() > 1 {
-        // t3code：多选项目时最多展示两个重叠的项目图标（`-ml-1 rounded-[25%] ring-sidebar`）。
-        projects_btn = projects_btn
-            .child(project_tile(scoped[0], 16.0))
-            .child(project_tile(scoped[1], 16.0));
+        // 上游 `SidebarProjectScopeMenu.tsx:284-300`：最多两个 `size-3.5` 图标，
+        // 第二个 `-ml-1 rounded-[25%] bg-sidebar ring-2 ring-sidebar`（总宽 14 + 10 = 24pt）。
+        projects_btn = projects_btn.child(
+            row()
+                .size(24.0, 16.0)
+                .child(project_tile(scoped[0], 14.0).pin(Some(0.0), Some(0.0), None, None))
+                .child(project_tile(scoped[1], 14.0).border(2.0, st.bg).pin(
+                    Some(10.0),
+                    Some(0.0),
+                    None,
+                    None,
+                )),
+        );
     } else if let Some(project) = scoped.first() {
         projects_btn = projects_btn.child(project_tile(project, 16.0));
     } else {

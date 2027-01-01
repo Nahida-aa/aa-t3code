@@ -142,6 +142,8 @@ pub struct AppState {
     /// Settings → Voice 的转写偏好（随每次 `/api/voice/transcribe` 上传）。
     pub(crate) voice_prefs: t3_shared::prefs::VoicePrefs,
     pub(crate) sidebar_search: TextEdit,
+    /// 当前悬停的侧边栏线程行（Rune 无 CSS `group-hover`，用于行内图标与标题恢复）。
+    pub(crate) sidebar_hovered_thread: Option<String>,
     pub(crate) sidebar_open: bool,
     /// 已展开的侧边栏货架（默认只有 Working；Snoozed / Settled 对齐上游默认折叠）。
     pub(crate) expanded_shelves: Vec<t3_shared::thread_status::SidebarSection>,
@@ -556,6 +558,7 @@ fn state_from_prefs(
         voice: VoiceState::default(),
         voice_prefs: prefs.voice.clone(),
         sidebar_search: TextEdit::default(),
+        sidebar_hovered_thread: None,
         sidebar_open: prefs.sidebar_open,
         expanded_shelves: vec![t3_shared::thread_status::SidebarSection::Working],
         right_panel_open: false,

@@ -100,9 +100,72 @@ Linux 上也能观察到这一差异，并非某个平台的特例。当前决�
 - [x] **搜索行结构**：上游 `SidebarThreadHeader.tsx:66-119` 只有搜索框 + 一个 `SidebarHeaderIconButton`（size-7 = 28pt）的 New thread；项目范围按钮 `SidebarProjectScopeMenu.tsx:275` 复用同一构造器，仅在 `hasProjects` 时出现。已按 `hasProjects` 条件渲染 `sidebar-projects`，筛选圆点改为 `top 4 / right 4 / 6pt + 2pt ring-sidebar`（`SidebarProjectScopeMenu.tsx:315-320`）；按钮仍是 28pt 独立构造，未复用同一函数（视觉等价）。
 - [x] **搜索框样式与状态**：上游 `SidebarThreadHeader.tsx:67` 为 `h-8 px-2 py-1.5 gap-2 rounded-md text-sm font-medium`，搜索图标用 `--sidebar-icon-color`（muted 与 sidebar 底色 85:15 混色）。已对齐 `h 32 / px 8 / gap 8 / radius 6`、14pt/500 输入字号与 `st.muted.mix(st.bg, 0.15)` 图标色。**剩余差异**：Rune 无 `focus-within` 样式选择器，未实现聚焦高亮与 `ring-1 ring-ring/70`。
 - [x] **货架标题**：上游 `collapsible-section-header.tsx:24-46` 为 `h-8 px-2 gap-2 rounded-md text-xs font-medium`，label 与计数之间有一条 `h-px min-w-2 flex-1 bg-sidebar-border/50` 细线，外层 `mx-0.5`。已补齐 1px 细线、`mx-0.5`、12/500 标题与 12/400 计数；折叠箭头仍切换两个 chevron 图标（上游是 `ChevronDownIcon` 旋转 -90°，视觉等价），计数无 `tabular-nums`（Rune 无该字体特性开关）。
-- [x] **线程行卡片**：已抽出 `sidebar/content/sidebar_thread_row.rs`，对齐 `px 10pt / py 8pt / radius 6pt`、`<li> py 2pt`、top 行 `h 20pt gap 6pt`、middle 行 `mt 4pt h 20pt`、bottom 行 `mt 2pt min-h 16pt`、无第三行 78pt 高、14pt 标题按 `shouldRecede` 用 400/500 字重。**剩余差异**：Rune 无 `group-hover`，recede 标题 hover 时不恢复 `text-sidebar-foreground`；状态槽沿用 `st.muted` 而非 `--secondary-label`（见下文单列字段说明）。
+- [x] **线程行卡片**：已抽出 `sidebar/content/sidebar_thread_row.rs`，对齐 `px 10pt / py 8pt / radius 6pt`、`<li> py 2pt`、top 行 `h 20pt gap 6pt`、middle 行 `mt 4pt h 20pt`、bottom 行 `mt 2pt min-h 16pt`、无第三行 78pt 高、14pt 标题按 `shouldRecede` 用 400/500 字重；recede 标题 hover 恢复与状态槽 `secondary_label` 见下文「行内图标」清单。
 - [x] **容器间距与 footer 图标尺寸**：`SidebarGroup` 对齐 `p 8pt`、`SidebarMenu` `gap 4pt`、列表项 `<li> py 2pt`；`SidebarIconButton` 新增 `.size(px)`，footer 设置按钮对齐 32pt（`ui/sidebar.tsx:932`），其余 header 按钮保持 28pt。
 - [x] **项目范围 chip**：上游 `Sidebar.tsx:3937-3962` 为 `mt-1 px-2` + `Button variant="outline" size="xs"`（h 28pt、radius 6pt、px 8pt、16pt 图标）；已对齐 `h 28 / px 8 / radius 6 / pt 4` 与 16pt 图标。
+
+## 待对齐：行内图标、草稿与悬停按钮
+
+### 本轮直接对齐（纯样式，不依赖新数据）
+
+- [x] **设备图标大小与第三行配色**：上游 `SidebarThreadRow.tsx:1610-1615` 的 `environment:wide` 为
+      `EnvironmentMachineIcon className="size-3.5 shrink-0 text-icon-muted"`（14pt，hover 详情卡里的
+      `SidebarThreadRow.tsx:398` 才是 12pt），环境文字为 `text-secondary-label text-xs`（12/400）。
+      已对齐 14pt `icon_muted` 图标与 12/400 `secondary_label` 文字。
+- [x] **项目 monogram 字体**：上游 `ProjectMonogram.tsx:21-47` 为 `size-4` 容器 + `rounded-[25%]` +
+      `currentColor 14%` 底色 + `font-mono 8.25pt / 700`（单字 `textLength=6`、双字 `12`）；
+      本地 `project_tile.rs` 改为 `Family::Mono` 8.25pt / 700（按 `size/16` 缩放）。
+- [x] **项目名与状态槽文本**：上游 `projectName` 为 `text-xs font-normal text-secondary-label`
+      （`SidebarThreadRow.tsx:1721-1731`）；状态槽时间为 `text-secondary-label text-xs tabular-nums`
+      （`:2327`）。已在 `t3_shared::theme::ThemePalette` / `t3_ui::theme::Palette` 单列
+      `secondary_label`（`themePalettes.ts` 的 `secondaryLabel`：dark `#818181`、light `#71717b`），
+      项目名、环境标签与活动时间均改用它；徽标标签保持 12/500 语义色。
+- [x] **非 active 行的项目图标弱化与标题 hover 恢复**：上游 `DIMMED_PROJECT_ICON_CLASS_NAME`
+      （`SidebarThreadRow.tsx:266`、`2050-2053`）为 `opacity-40 grayscale`，hover / focus-within 恢复；
+      标题 `text-sidebar-foreground/75` 在 hover 恢复（`:1466`）。Rune 无 `group-hover` / `grayscale`，
+      通过 `AppState::sidebar_hovered_thread` + `on_hover_change` 切换 0.4 alpha 与标题色近似。
+- [x] **多项目重叠图标**：上游 `SidebarProjectScopeMenu.tsx:284-300` 多选项目时最多两个
+      `size-3.5` 图标，第二个带 `-ml-1 rounded-[25%] bg-sidebar ring-2 ring-sidebar`；
+      本地 `sidebar/header/mod.rs` 用 24×16 容器 + 两个 14pt tile，第二个左移 4pt 并带 2pt `st.bg` 边框。
+
+### 依赖数据 / 命令接线（规划后续）
+
+- [ ] **第三行右侧图标**：默认 bottom 行 `environment:wide, spacer, terminals, subagents,
+      pullRequest, issues, agents`（`packages/shared/src/sidebarRowLayout.ts:49-62`），图标 12–14pt、
+      `gap-1.5` 6pt，整行带 `-mr-0.75 pr-0.75` 留白（`SidebarThreadRow.tsx:265`）。top 行右侧还有
+      `pinIndicator`（`PinIcon size-3` 12pt、`text-muted-foreground/65`，hover 切 `PinOffIcon`，
+      `:1570-1603`）、`hostPressureIcon`、`terminalStatusIcon`、`issueBadge`。
+      `t3_client::sidebar::thread_status_input` 已解析 `pinnedAt`，可先接 pin；其余需 shell 数据投影。
+- [ ] **草稿状态**：上游 `useThreadHasUnsentDraft`（`composerDraftStore.ts:5284`）是本地 composer 草稿
+      状态。有草稿时卡片底色 `bg-warning/4 hover:bg-warning/8`（`SidebarThreadRow.tsx:631,1371`）、
+      top 行首部 `SquarePenIcon size-3 text-warning-foreground`（`draftPenClassName` :632，
+      `draftIndicator` :1549-1567），status slot hover 替换出 `Discard draft`（`XIcon size-3.5`，
+      :2345-2363）。本地 `AppState` 尚无 composer 草稿状态，需先接线。
+- [ ] **悬停才显示的按钮**：上游 status slot 在 `settlementSupported || showSnoozeButton ||
+      hasUnsentDraft` 时，hover / focus-visible 将 `statusNode ?? RelativeTimeLabel`
+      （12pt `secondary-label` + `tabular-nums`）置为 `absolute right-0 opacity-0`，浮出按钮组
+      （`SidebarThreadRow.tsx:2310-2398`）：
+      `Discard draft`（`XIcon size-3.5`）、`Snooze`（`ClockIcon size-3`，Woke 时
+      `AlarmClockFilledIcon size-3 text-info-foreground`）、`Settle`（`CheckIcon size-3.5` + "Settle"）。
+      菜单打开期间保持按钮可见。需先有 Settle / Snooze 命令与草稿状态。
+
+## 后续规划（依赖数据 / 命令接线）
+
+按依赖顺序推进，不先做无功能占位：
+
+1. **pin 指示**：`t3_client::sidebar::thread_status_input` 已解析 `pinnedAt`，投影到 `ThreadRow::is_pinned` 后
+   在 top 行状态槽前渲染 `PinIcon size-3`（12pt，`text-muted-foreground/65`），hover 切 `PinOffIcon`；
+   取消置顶需对应 RPC 命令。
+2. **第三行右侧徽标与 top 行辅助图标**：从 shell 投影 `terminals` / `subagents` / `pullRequest` /
+   `issues` / `agents` / `hostPressure`，统一用 12–14pt + `gap-1.5` + `secondary-label` 渲染，
+   并给行加 `-mr-0.75 pr-0.75` 留白。
+3. **草稿状态**：在 `AppState` 引入 composer 草稿映射（对应上游 `composerDraftStore`），
+   有草稿时卡片底色 `warning/4 hover:warning/8`、top 行首部 12pt `SquarePenIcon warning-foreground`，
+   并在 status slot hover 组里提供 `Discard draft`（14pt `XIcon`）。
+4. **Settle / Snooze 悬停按钮组**：接对应 RPC 命令后，把 status slot 改为「标签 ↔ 操作组」原位替换
+   （`absolute right-0 opacity-0` + `group-any-hover`，菜单打开期间保持按钮可见），
+   按钮规格为 `Discard draft` 14pt `XIcon`、`Snooze` 12pt `ClockIcon` /
+   `AlarmClockFilledIcon`（Woke + `info-foreground`）、`Settle` 14pt `CheckIcon` + "Settle"。
 
 ## 参考
 

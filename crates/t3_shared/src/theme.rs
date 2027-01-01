@@ -178,6 +178,9 @@ pub struct ThemePalette {
     pub sidebar_row_hover: &'static str,
     pub sidebar_row_active: &'static str,
     pub sidebar_row_selected: &'static str,
+    /// 上游 `--app-theme-secondary-label`（`themePalettes.ts` 的 `secondaryLabel`）：
+    /// 行元数据（项目名、环境标签、活动时间）比 `sidebar_muted` 更弱一档。
+    pub secondary_label: &'static str,
 }
 
 /// 标准深色主题：`index.css` `:root/@variant dark` 的 `--background: #000` 为主画布，
@@ -214,6 +217,7 @@ fn t3_code_dark() -> ThemePalette {
         sidebar_row_hover: "#131313",
         sidebar_row_active: "#1a1b1b",
         sidebar_row_selected: "#111111",
+        secondary_label: "#818181",
     }
 }
 
@@ -247,6 +251,7 @@ fn t3_code_light() -> ThemePalette {
         sidebar_row_hover: "#fcfcfc",
         sidebar_row_active: "#ffffff",
         sidebar_row_selected: "#ffffff",
+        secondary_label: "#71717b",
     }
 }
 
@@ -300,6 +305,7 @@ fn tinted(
         sidebar_row_hover: sidebar_control,
         sidebar_row_active: sidebar_control,
         sidebar_row_selected: sidebar_control,
+        secondary_label: muted,
     }
 }
 

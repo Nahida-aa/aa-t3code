@@ -5,15 +5,16 @@
 //! - 内容区 `px-(--sidebar-row-content-inset)` = 10pt、`py-(--sidebar-content-inset)` = 8pt；
 //! - top 行 `h-5 gap-1.5` = 20pt / 6pt，middle 行 `mt-1` = 4pt，bottom 行 `mt-0.5` = 2pt；
 //! - 默认无第三行时卡片总高 78pt，有第三行时 96pt；
-//! - 标题 14pt（`text-sm`），`shouldRecede` 时 400 字重，否则 500 字重。
+//! - 标题 14pt（`text-sm`），`shouldRecede` 时 400 字重，否则 500 字重；
+//! - 行元数据（项目名、环境标签、活动时间）用 12/400 `secondary-label`，设备图标 14pt `icon-muted`，
+//!   非 active 行项目图标 `opacity-40`，hover / focus 恢复。
 
 use aa_ui_rune::icons;
-use rune::tok::type_;
 use rune::{Color, El, TextStyle, Tx, col, el, icon, row, text};
 use t3_shared::thread_status::{ThreadStatusIcon, ThreadStatusTone, should_recede_thread_list_row};
 
 use crate::app::{AppState, ThreadRow};
-use crate::chrome::project_tile_for;
+use crate::chrome::project_tile_for_dimmed;
 use crate::shared::environment_machine_icon::EnvironmentMachineIcon;
 use crate::theme;
 
@@ -51,13 +52,13 @@ fn status_tone_color(palette: &theme::Palette, tone: ThreadStatusTone) -> Color 
 }
 
 /// 行右上角槽位：有状态徽标时显示 `icon + label(+ duration)`，否则显示活动时间。
-/// 上游 `text-xs` 12/500 + `tabular-nums` + `text-secondary-label`。
-fn row_status_slot(row_data: &ThreadRow, st: theme::SidebarStyle, palette: &theme::Palette) -> El {
-    let label_font = theme::ui_font(TextStyle::new(12.0, 500.0), false);
+/// 上游 `text-xs` 12/400 + `tabular-nums` + `text-secondary-label`（未读徽标用语义色）。
+fn row_status_slot(row_data: &ThreadRow, palette: &theme::Palette) -> El {
+    let label_font = theme::ui_font(TextStyle::new(12.0, 400.0), false);
     let Some(badge) = &row_data.badge else {
         return text(row_data.updated_at.clone())
             .font(label_font)
-            .color(st.muted);
+            .color(palette.secondary_label);
     };
     let color = status_tone_color(palette, badge.tone);
     let mut slot = row()
@@ -72,7 +73,7 @@ fn row_status_slot(row_data: &ThreadRow, st: theme::SidebarStyle, palette: &them
         .child(
             text(badge.label)
                 .key(format!("status-label-{}", row_data.id))
-                .font(label_font)
+                .font(theme::ui_font(TextStyle::new(12.0, 500.0), false))
                 .color(color),
         );
     if let Some(duration) = &row_data.duration_label {
@@ -95,6 +96,7 @@ pub(super) fn thread_list_row(
     theme: &theme::Theme,
 ) -> El {
     let selected = s.selected_thread.as_deref() == Some(row_data.id.as_str());
+    let hovered = s.sidebar_hovered_thread.as_deref() == Some(row_data.id.as_str());
     let recede = should_recede_thread_list_row(
         row_data.status,
         row_data.is_unread,
@@ -106,9 +108,18 @@ pub(super) fn thread_list_row(
         TextStyle::new(14.0, if recede { 400.0 } else { 500.0 }),
         false,
     );
-    let title_color = if recede { st.fg.alpha(0.75) } else { st.fg };
+    // 上游 `SidebarThreadRow.tsx:1466`：recede 标题 hover / focus 恢复 `text-sidebar-foreground`。
+    let title_color = if recede && !hovered {
+        st.fg.alpha(0.75)
+    } else {
+        st.fg
+    };
     let id = row_data.id.clone();
-    let label_font = theme::ui_font(type_::LABEL, false);
+    let hover_id = row_data.id.clone();
+    let meta_font = theme::ui_font(TextStyle::new(12.0, 400.0), false);
+    let meta_color = theme.palette.secondary_label;
+    // 上游 `DIMMED_PROJECT_ICON_CLASS_NAME`：非 active 行 opacity-40，hover / focus 恢复。
+    let dimmed_project = !selected && !hovered;
     let mut lines = col()
         .key(format!("sidebar-row-lines-{}", row_data.id))
         .w_full()
@@ -119,19 +130,20 @@ pub(super) fn thread_list_row(
                 .h(20.0)
                 .gap(6.0)
                 .items_center()
-                .child(project_tile_for(
+                .child(project_tile_for_dimmed(
                     s,
                     &row_data.project_id,
                     &row_data.project_title,
                     16.0,
+                    dimmed_project,
                 ))
                 .child(
                     text(row_data.project_title.clone())
-                        .font(label_font)
-                        .color(st.muted),
+                        .font(meta_font)
+                        .color(meta_color),
                 )
                 .child(el().grow(1.0))
-                .child(row_status_slot(row_data, st, &theme.palette)),
+                .child(row_status_slot(row_data, &theme.palette)),
         )
         // 上游 middle 行 `mt-1` = 4pt。
         .child(el().h(4.0))
@@ -144,22 +156,21 @@ pub(super) fn thread_list_row(
             ),
         );
     if let Some(label) = s.environment_label.as_deref().filter(|l| !l.is_empty()) {
-        // 上游 bottom 行 `mt-0.5` = 2pt。
+        // 上游 bottom 行 `mt-0.5` = 2pt；`EnvironmentMachineIcon size-3.5 text-icon-muted`
+        // （行内是 14pt，hover 详情卡里的 `size-3` 才是 12pt）。
         lines = lines.child(el().h(2.0)).child(
             row()
                 .w_full()
                 .min_h(16.0)
                 .gap(6.0)
                 .items_center()
-                // 对齐 SidebarThreadRow.tsx:398 的 EnvironmentMachineIcon size-3：
-                // 与 Settings 共用同一构造器，不写死 SERVER。
                 .child(
                     EnvironmentMachineIcon::new(s.server_info.machine_kind)
-                        .size(12.0)
-                        .color(st.muted)
+                        .size(14.0)
+                        .color(theme.palette.icon_muted)
                         .build(&theme::kit(&theme.palette)),
                 )
-                .child(text(label.to_owned()).font(label_font).color(st.muted)),
+                .child(text(label.to_owned()).font(meta_font).color(meta_color)),
         );
     }
     list_item(
@@ -177,6 +188,13 @@ pub(super) fn thread_list_row(
             })
             .hover(st.hover)
             .press(st.active)
+            .on_hover_change(move |s: &mut AppState, is_hovered: bool, _: &mut Tx| {
+                if is_hovered {
+                    s.sidebar_hovered_thread = Some(hover_id.clone());
+                } else if s.sidebar_hovered_thread.as_deref() == Some(hover_id.as_str()) {
+                    s.sidebar_hovered_thread = None;
+                }
+            })
             .on_press(move |s: &mut AppState, _: &mut Tx| {
                 s.select_thread(Some(id.clone()));
             })

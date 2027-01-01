@@ -60,6 +60,8 @@ pub struct Palette {
     pub info_foreground: Color,
     pub guest_foreground: Color,
     pub indigo_foreground: Color,
+    /// 上游 `--app-theme-secondary-label`，行元数据专用色。
+    pub secondary_label: Color,
 }
 
 impl Palette {
@@ -96,6 +98,7 @@ impl Palette {
             info_foreground: color(info_foreground),
             guest_foreground: color(guest_foreground),
             indigo_foreground: color(indigo_foreground),
+            secondary_label: color(src.secondary_label),
         }
     }
 }

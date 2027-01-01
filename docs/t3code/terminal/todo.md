@@ -1,11 +1,13 @@
 # 终端对齐清单
 
-上游基准见 [components.md](./components.md)，全部为源码事实。
+上游基准见 [components.md](./components.md)（UI）、
+[data-model.md](./data-model.md)（契约与数据模型）、
+[capabilities.md](./capabilities.md)（运行时与渲染后端），全部为源码事实。
 按 `契约 → client-runtime 状态机 → 渲染后端 → UI → 验证` 推进，不做额外设计决策。
 
 ## 已完成
 
-- [x] 上游终端实现梳理与术语/分层记录（契约、client-runtime、Ghostty WASM、UI）。
+- [x] 上游终端实现梳理与文档分层记录（UI、契约、运行时、Ghostty WASM）。
 
 ## 待对齐
 
